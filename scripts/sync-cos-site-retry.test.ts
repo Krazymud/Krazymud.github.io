@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   cacheControl,
+  contentType,
   isHtmlEntry,
   isOptionalUpload,
   purgeUrlList,
@@ -63,10 +64,22 @@ describe('putWithRetries', () => {
 describe('isOptionalUpload', () => {
   it('marks fonts/vault/music optional and HTML/assets required', () => {
     expect(isOptionalUpload('fonts/lxgw-wenkai-regular.woff2')).toBe(true)
+    expect(isOptionalUpload('reel-shell/font/MaShanZheng-Regular.ttf')).toBe(true)
+    expect(isOptionalUpload('reel-shell/font/Allura.woff2')).toBe(true)
     expect(isOptionalUpload('vault/blobs/abc.bin')).toBe(true)
     expect(isOptionalUpload('darkroom/music/satie-gymnopedie-1.mp3')).toBe(true)
     expect(isOptionalUpload('assets/index-abc.js')).toBe(false)
     expect(isOptionalUpload('index.html')).toBe(false)
+  })
+})
+
+describe('contentType', () => {
+  it('maps audio, font, and gltf extensions accurately', () => {
+    expect(contentType('darkroom/music/satie.mp3')).toBe('audio/mpeg')
+    expect(contentType('reel-shell/static.wav')).toBe('audio/wav')
+    expect(contentType('reel-shell/font/a.ttf')).toBe('font/ttf')
+    expect(contentType('reel-shell/models/a.gltf')).toBe('model/gltf+json')
+    expect(contentType('reel-shell/models/a.glb')).toBe('model/gltf-binary')
   })
 })
 
@@ -102,6 +115,10 @@ describe('cacheControl / html put policy', () => {
     const urls = purgeUrlList('erinamae.site')
     expect(urls).toContain('https://erinamae.site/reel-shell/opening.html')
     expect(urls).toContain('https://erinamae.site/reel-shell/roll-link.js')
+    expect(urls).toContain('https://erinamae.site/reel-shell/frame-lists.html')
+    expect(urls).toContain('https://erinamae.site/reel-shell/paper-edit.js')
+    expect(urls).toContain('https://erinamae.site/reel-shell/portrait.css')
+    expect(urls).toContain('https://erinamae.site/reel-shell/zh.js')
   })
 })
 
@@ -116,6 +133,44 @@ describe('remoteMatchesLocal', () => {
       12,
     )
     expect(matched).toBe(false)
+    fetchSpy.mockRestore()
+  })
+
+  it('requires MD5 ETag match when localMd5 is given', async () => {
+    const md5 = 'd41d8cd98f00b204e9800998ecf8427e'
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 200,
+          headers: { 'content-length': '12', etag: '"00000000000000000000000000000000"' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 200,
+          headers: { 'content-length': '12', etag: `"${md5}"` },
+        }),
+      )
+
+    const mismatched = await remoteMatchesLocal(
+      { secretId: 'AKIDtest', secretKey: 'secret' },
+      'bucket',
+      'ap-shanghai',
+      'site/reel-shell/paper-edit.js',
+      12,
+      md5,
+    )
+    const matched = await remoteMatchesLocal(
+      { secretId: 'AKIDtest', secretKey: 'secret' },
+      'bucket',
+      'ap-shanghai',
+      'site/reel-shell/paper-edit.js',
+      12,
+      md5,
+    )
+    expect(mismatched).toBe(false)
+    expect(matched).toBe(true)
     fetchSpy.mockRestore()
   })
 })

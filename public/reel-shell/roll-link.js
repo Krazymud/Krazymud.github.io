@@ -157,7 +157,7 @@ if(window.top!==window&&window.parent===window.top){let live=window.ROLL.went;ad
   const cssDone=Promise.all(Z.fontCSS.map(u=>Promise.all([G?'':txt(u),txt(u.replace('result.css','roll.css'))]).then(([a,b])=>G?b+'\n'+(G[gid(u)]||''):minus(a,b)+'\n'+b).then(css=>{const st=document.createElement('style');
     st.textContent=cjkOnly(css).replace(/url\("\.\//g,`url("${u.replace(/[^/]*$/,'')}`);document.head.appendChild(st);
     const fam=(css.match(/font-family:"([^"]+)"/)||[])[1];if(fam)document.fonts.load(`20px "${fam}"`,chars).catch(()=>{})}).catch(()=>{})));
-  {const st=document.createElement('style');st.textContent="@font-face{font-family:'ZH Kai';src:url(font/LXGWWenKai-Regular.woff2) format('woff2');unicode-range:U+2E80-9FFF,U+3000-303F,U+FF00-FFEF}\n@font-face{font-family:'ZH Brush';src:url(font/MaShanZheng-Regular.ttf) format('truetype');unicode-range:U+2E80-9FFF,U+3000-303F,U+FF00-FFEF}";document.head.appendChild(st)}
+  {const st=document.createElement('style');st.textContent="@font-face{font-family:'ZH Kai';src:url(/fonts/lxgw-wenkai-regular.woff2) format('woff2');unicode-range:U+2E80-9FFF,U+3000-303F,U+FF00-FFEF}\n@font-face{font-family:'ZH Brush';src:url(font/MaShanZheng-Regular.woff2) format('woff2');unicode-range:U+2E80-9FFF,U+3000-303F,U+FF00-FFEF}";document.head.appendChild(st)}
   // 提前把要用到的字装好，画布上画字的时候字体已经在了
   const chars=[...new Set((ZHON?Object.values(D).join('')+'第天卷张晾干了你的从年月日开始':'')+(JSON.stringify(window.CONTENT||{}).match(/[\u2E80-\u9FFF\uFF00-\uFFEF]/g)||[]).join(''))].join('');
   addEventListener('load',()=>['Muyao-Softbrush','JasonHandwriting8','YShi-Written','ZH Kai','ZH Brush'].forEach(f=>document.fonts.load(`20px "${f}"`,chars).catch(()=>{})));

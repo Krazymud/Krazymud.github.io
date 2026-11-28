@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,9 +8,12 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -17,8 +21,12 @@ const MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  '.gltf': 'model/gltf+json',
+  '.glb': 'model/gltf-binary',
   '.txt': 'text/plain; charset=utf-8',
   '.bin': 'application/octet-stream',
 }
@@ -50,7 +58,7 @@ export function cacheControl(rel: string): string {
   return 'public, max-age=86400'
 }
 
-function contentType(rel: string): string {
+export function contentType(rel: string): string {
   const ext = path.extname(rel).toLowerCase()
   return MIME[ext] ?? 'application/octet-stream'
 }
@@ -92,6 +100,12 @@ export function purgeUrlList(domain: string | undefined): string[] {
     `${root}/reel-shell/vault-bridge.js`,
     `${root}/reel-shell/frame-c.html`,
     `${root}/reel-shell/frame-e.html`,
+    `${root}/reel-shell/frame-lists.html`,
+    `${root}/reel-shell/paper-edit.js`,
+    `${root}/reel-shell/portrait.css`,
+    `${root}/reel-shell/zh.js`,
+    `${root}/reel-shell/content.js`,
+    `${root}/reel-shell/pola.js`,
     `${root}/reel-shell/rolls.html`,
     `${root}/reel-shell/tray.html`,
     `${root}/reel-shell/wall.html`,
@@ -133,9 +147,10 @@ export function uploadOrder(relPaths: string[]): string[] {
 /** Fonts, vault, and large media must not block publishing a new index.html. */
 export function isOptionalUpload(rel: string): boolean {
   const ext = path.posix.extname(rel).toLowerCase()
-  if (ext === '.woff' || ext === '.woff2' || ext === '.bin') return true
+  if (ext === '.woff' || ext === '.woff2' || ext === '.ttf' || ext === '.otf' || ext === '.bin') return true
   if (ext === '.mp3' || ext === '.mp4' || ext === '.webm' || ext === '.wav') return true
   if (rel.startsWith('fonts/') || rel.includes('/fonts/')) return true
+  if (rel.startsWith('font/') || rel.includes('/font/')) return true
   if (rel.startsWith('vault/') || rel.includes('/vault/')) return true
   if (rel.includes('/darkroom/music/') || rel.startsWith('darkroom/music/')) return true
   return false
@@ -179,6 +194,7 @@ export async function remoteMatchesLocal(
   region: string,
   key: string,
   localBytes: number,
+  localMd5?: string,
 ): Promise<boolean> {
   try {
     const { url, headers } = await signedCosRequest({
@@ -195,7 +211,12 @@ export async function remoteMatchesLocal(
     })
     if (!response.ok) return false
     const remoteLen = response.headers.get('content-length')
-    return remoteLen !== null && Number(remoteLen) === localBytes
+    if (remoteLen === null || Number(remoteLen) !== localBytes) return false
+    if (localMd5) {
+      const etag = response.headers.get('etag')?.replaceAll('"', '').trim().toLowerCase() ?? ''
+      if (!/^[0-9a-f]{32}$/.test(etag) || etag !== localMd5.toLowerCase()) return false
+    }
+    return true
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     console.warn(`HEAD ${key} failed (${detail.slice(0, 80)}); will PUT`)
@@ -232,9 +253,10 @@ export async function syncCosSite(distDir: string): Promise<void> {
     const filePath = path.join(absDist, ...rel.split('/'))
     const key = `${prefix}/${rel}`
     const body = await readFile(filePath)
+    const localMd5 = createHash('md5').update(body).digest('hex')
     const mustPut = isHtmlEntry(rel)
-    if (!mustPut && (await remoteMatchesLocal(creds, bucket, region, key, body.byteLength))) {
-      console.log(`skip ${key} (same size)`)
+    if (!mustPut && (await remoteMatchesLocal(creds, bucket, region, key, body.byteLength, localMd5))) {
+      console.log(`skip ${key} (same size & md5)`)
       continue
     }
     try {
