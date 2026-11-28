@@ -136,6 +136,7 @@ describe('paper-edit saves', () => {
     click(ctx.win, '下一篇')
     click(ctx.win, '下一幕')
     click(ctx.win, '撕掉')
+    click(ctx.win, '确认撕掉？')
     await settle()
     expect(ctx.saves).toHaveLength(1)
     expect(ctx.saves[0]?.page?.source).toBe('')
@@ -176,6 +177,7 @@ describe('paper-edit saves', () => {
     expect(ctx.deletes).toEqual([])
     expect(field(ctx.win, '.pe-title')).toBe('同')
     click(ctx.win, '撕掉')
+    click(ctx.win, '确认撕掉？')
     await settle()
     expect(ctx.deletes.map((d) => d.source)).toEqual(['notes/old'])
     reply(ctx.win, ctx.deletes[0]!.id!)
@@ -209,10 +211,31 @@ describe('paper-edit saves', () => {
     reply(ctx.win, ctx.saves[0]!.id!)
     await settle()
     click(ctx.win, '撕掉')
+    click(ctx.win, '确认撕掉？')
     await settle()
     expect(field(ctx.win, '.pe-title')).toBe('夜')
     expect(ctx.deletes).toEqual([])
     vault(ctx.win, [{ source: 'notes/n1', title: '夜', date: '2026-03-01', body: '风' }])
+    await settle()
+    expect(ctx.deletes.map((d) => d.source)).toEqual(['notes/n1'])
+    reply(ctx.win, ctx.deletes[0]!.id!)
+    await settle()
+    expect(field(ctx.win, '.pe-title')).toBe('')
+  })
+
+  it('requires inline confirmation on 撕掉 for saved notes without window.confirm', async () => {
+    let confirmed = false
+    const ctx = boot([{ source: 'notes/n1', title: '旧信', date: '2026-03-01', body: '内容' }])
+    ctx.win.confirm = () => {
+      confirmed = true
+      return true
+    }
+    open.push(ctx.dom)
+    click(ctx.win, '撕掉')
+    await settle()
+    expect(confirmed).toBe(false)
+    expect(ctx.deletes).toEqual([])
+    click(ctx.win, '确认撕掉？')
     await settle()
     expect(ctx.deletes.map((d) => d.source)).toEqual(['notes/n1'])
     reply(ctx.win, ctx.deletes[0]!.id!)

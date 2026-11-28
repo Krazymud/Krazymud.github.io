@@ -32,12 +32,14 @@ it('gives the opening a readable portrait title and cue', () => {
   expect(css).toContain('#stage.portrait .mark{min-width:44px;min-height:44px}')
 })
 
-it('places the radio under the bulb with a 22px song', () => {
+it('places the radio under the bulb with a 22px song and drops deleted-scene rules', () => {
   const css = readFileSync(join(process.cwd(), 'public/reel-shell/portrait.css'), 'utf8')
   expect(css).toContain('#stage.portrait .now .song{font-size:22px}')
   expect(css).toContain('#stage.portrait .cord{min-width:44px;min-height:44px}')
   expect(css).toContain('#stage.portrait .radio{left:8%;top:36%;width:74%;height:auto;aspect-ratio:428/296}')
-  expect(css).toContain('#stage.portrait .how{left:16px;right:16px;top:96px')
+  expect(css).not.toContain('.credits')
+  expect(css).not.toContain('.thend')
+  expect(css).not.toContain('#desk')
   const radio = readFileSync(join(process.cwd(), 'public/reel-shell/frame-c.html'), 'utf8')
   expect(radio).toContain('ROLL.prep()')
   expect(radio).toContain("dy>64&&dy>dx*1.4")
@@ -79,13 +81,17 @@ it('keeps the envelope at desk size and scales the tear with it', () => {
   expect(css).toContain('#stage.portrait .frame>.strip{left:auto;right:3%;width:78px}')
   expect(css).not.toContain('#stage.portrait .strip{')
   expect(css).not.toMatch(/\.env\{[^}]*height:auto/)
-  for (const page of ['frame-e.html', 'frame-lists.html']) {
+  for (const page of ['frame-e.html']) {
     const html = readFileSync(join(process.cwd(), 'public/reel-shell', page), 'utf8')
     expect(html, page).toContain("es=box.mode==='portrait'?Math.min(1,(f.clientWidth-32)/470):1")
     expect(html, page).toContain('const tearX=e=>local(e)[0]/es')
     expect(html, page).toContain('startX=tearX(e)-p')
     expect(html, page).toContain('tearX(e)-startX')
   }
+  const lists = readFileSync(join(process.cwd(), 'public/reel-shell/frame-lists.html'), 'utf8')
+  expect(lists).toContain('class="letter ledger"')
+  expect(lists).toContain("PAPER.mount({ kind: 'list', root: fr })")
+  expect(lists).not.toContain('tearX')
 })
 
 it('warms the scene version of roll-link', () => {

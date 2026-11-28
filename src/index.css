@@ -770,3 +770,91 @@ html[data-sketch-fit='a'] .glass-panel-nav {
     mask-image: none;
   }
 }
+
+/* Unified Darkroom Phase 1 Surface & Controls */
+@keyframes dr-seal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dr-pulse {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.dr-seal-card {
+  background: rgba(22, 16, 12, 0.86);
+  border: 1px solid rgba(242, 230, 212, 0.14);
+  border-radius: 12px;
+  color: #f2e6d4;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 244, 230, 0.06);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  animation: dr-seal-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dr-seal-input {
+  border-bottom: 1px solid rgba(242, 230, 212, 0.22);
+  transition:
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dr-seal-input:focus {
+  border-bottom-color: #e5a96d;
+  box-shadow: 0 1px 0 0 rgba(229, 169, 109, 0.55);
+}
+
+.dr-btn-vermilion {
+  border: 1px solid rgba(217, 78, 59, 0.72);
+  border-radius: 9999px;
+  background: rgba(217, 78, 59, 0.16);
+  color: #f2e6d4;
+  transition:
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dr-btn-vermilion:hover:not(:disabled) {
+  background: rgba(217, 78, 59, 0.28);
+  border-color: #d94e3b;
+  box-shadow: 0 0 24px rgba(217, 78, 59, 0.24);
+}
+
+.dr-btn-vermilion:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.dr-amber-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #e5a96d;
+  box-shadow: 0 0 12px rgba(229, 169, 109, 0.75);
+  animation: dr-pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-seal-card,
+  .dr-amber-dot {
+    animation: none;
+  }
+}

@@ -5,11 +5,11 @@
 const MM=16,W=54*MM,H=86*MM,IX=4*MM,IY=6*MM,IW=46*MM,IH=62*MM;
 const getFrames=()=>{const C=window.CONTENT||{};const w=Array.isArray(C.wall)&&C.wall.length?C.wall:((C.rolls&&C.rolls[3]&&C.rolls[3].frames)||[]);return w.slice(-8)};
 const rollTitle=()=>{const C=window.CONTENT||{};return (C.rolls&&C.rolls[3]&&C.rolls[3].name)||'暗房'};
-const fontsReady=Promise.all([["Reenie","font/ReenieBeanie-normal.woff2"],["Courier Prime","font/CourierPrime-normal.woff2"],["JB Mono","font/jbmono.woff2"]]
+const fontsReady=Promise.all([["Reenie","font/ReenieBeanie-normal.woff2"],["LXGW WenKai","/fonts/lxgw-wenkai-regular.woff2"],["JB Mono","font/jbmono.woff2"]]
   .map(([n,u])=>new FontFace(n,`url(${u})`).load().then(f=>document.fonts.add(f)).catch(()=>{})));
 const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
 const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
-// 相纸：奶白底，一点点颗粒，四周一圈很淡的暗
+// 相纸：暖棉纸底，一点点颗粒，四周一圈很淡的暗
 function paper(x,tint){x.fillStyle=tint;x.fillRect(0,0,W,H);
   let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647;
   for(let i=0;i<2600;i++){x.fillStyle=`rgba(${r()<.5?'90,60,30':'255,255,255'},${r()*.05})`;x.fillRect(r()*W,r()*H,2,2)}
@@ -17,19 +17,19 @@ function paper(x,tint){x.fillStyle=tint;x.fillRect(0,0,W,H);
 // 一行一行往里放字，超宽就换行（中文没有空格就一个字一个字断）
 function wrap(x,text,maxW){const ls=[''];for(const ch of String(text||'')){const cur=ls[ls.length-1]+ch;if(x.measureText(cur).width<=maxW||!ls[ls.length-1]){ls[ls.length-1]=cur;continue}
   const sp=cur.lastIndexOf(' ');if(sp>0&&ch!==' '){ls[ls.length-1]=cur.slice(0,sp);ls.push(cur.slice(sp+1))}else ls.push(ch.trim())}return ls}
-async function front(fr,i){const C=window.CONTENT,c=mk(),x=c.getContext('2d');paper(x,'#f1eadc');
+async function front(fr,i){const C=window.CONTENT,c=mk(),x=c.getContext('2d');paper(x,'#F4ECDF');
   // 用压过的那份（长边 1600）：拍立得只有 54×86mm，打印绰绰有余。
   const im=await (window.ROLL&&ROLL.img?ROLL.img(fr.photo):img(fr.photo));
-  x.save();x.filter='sepia(.12) saturate(.95) contrast(1.03)';C.drawCrop(x,im,fr,IX,IY,IW,IH);x.restore();
+  x.save();x.filter='sepia(.08) saturate(.96) contrast(1.03)';C.drawCrop(x,im,fr,IX,IY,IW,IH);x.restore();
   // 照片四周一圈细细的阴影，像压在相纸里
-  x.strokeStyle='rgba(40,25,10,.25)';x.lineWidth=2;x.strokeRect(IX,IY,IW,IH);
-  x.fillStyle='#b0281e';x.font=`400 ${9*MM}px Reenie`;x.textBaseline='alphabetic';x.textAlign='right';x.fillText(fr.date||'',W-IX-MM,H-6*MM);
-  x.textAlign='left';x.fillStyle='rgba(60,40,20,.5)';x.font=`400 ${2.2*MM}px 'JB Mono'`;x.fillText(`${rollTitle().toUpperCase()} · ${String(i+1).padStart(2,'0')}`,IX+MM,H-6.2*MM);
+  x.strokeStyle='rgba(35,25,18,.22)';x.lineWidth=2;x.strokeRect(IX,IY,IW,IH);
+  x.fillStyle='#A83425';x.font=`400 ${9*MM}px Reenie`;x.textBaseline='alphabetic';x.textAlign='right';x.fillText(fr.date||'',W-IX-MM,H-6*MM);
+  x.textAlign='left';x.fillStyle='rgba(110,88,70,.72)';x.font=`400 ${2.2*MM}px 'JB Mono'`;x.fillText(`${rollTitle().toUpperCase()} · ${String(i+1).padStart(2,'0')}`,IX+MM,H-6.2*MM);
   return c}
-async function back(fr,i){const c=mk(),x=c.getContext('2d');paper(x,'#ece2cf');
-  x.fillStyle='#b0281e';x.font=`400 ${10*MM}px Reenie`;x.textAlign='left';x.textBaseline='alphabetic';x.fillText(fr.date||'',6*MM,16*MM);
-  x.fillStyle='#2a1a0e';x.font=`400 ${3.4*MM}px 'Courier Prime'`;wrap(x,fr.line,W-12*MM).slice(0,12).forEach((l,j)=>x.fillText(l,6*MM,26*MM+j*5.6*MM));
-  x.fillStyle='rgba(60,40,20,.45)';x.font=`400 ${2*MM}px 'JB Mono'`;x.fillText(`A ROLL FOR TWO · FRAME ${String(i+1).padStart(2,'0')}`,6*MM,H-7*MM);
+async function back(fr,i){const c=mk(),x=c.getContext('2d');paper(x,'#EAE0CE');
+  x.fillStyle='#A83425';x.font=`400 ${10*MM}px Reenie`;x.textAlign='left';x.textBaseline='alphabetic';x.fillText(fr.date||'',6*MM,16*MM);
+  x.fillStyle='#231912';x.font=`400 ${3.5*MM}px 'LXGW WenKai','ZH Kai',serif`;wrap(x,fr.line,W-12*MM).slice(0,11).forEach((l,j)=>x.fillText(l,6*MM,26*MM+j*5.8*MM));
+  x.fillStyle='rgba(110,88,70,.68)';x.font=`400 ${2*MM}px 'JB Mono'`;x.fillText(`A ROLL FOR TWO · FRAME ${String(i+1).padStart(2,'0')}`,6*MM,H-7*MM);
   return c}
 let made=null;
 const all=()=>made||(made=fontsReady.then(()=>Promise.all(getFrames().map(async(fr,i)=>({f:await front(fr,i),b:await back(fr,i)})))));
@@ -70,16 +70,20 @@ async function print(){const w=open('','_blank');if(!w)return;const T=s=>window.
 
 // ---- 面板 ----
 const st=document.createElement('style');st.textContent=`
-.pola{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(4,3,2,.82)}.pola.on{display:grid}
-.pola .box{width:min(920px,92vw);padding:30px 34px 28px;background:#1b1410;border:1px solid rgba(243,230,210,.12);border-radius:14px;color:#f3e6d2;text-align:center}
-.pola h3{margin:0;font:400 40px/1 'Reenie',cursive;color:#ee5546}.pola p{margin:8px 0 20px;font:400 11px/1.6 'JB Mono',monospace;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
-.pola .row8{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:24px}.pola .row8 img{width:100%;display:block;box-shadow:0 6px 12px rgba(0,0,0,.5);transition:transform .3s}
-.pola .row8 img:nth-child(odd){transform:rotate(-2deg)}.pola .row8 img:nth-child(even){transform:rotate(2deg)}.pola .row8 img:hover{transform:scale(1.08)}
-.pola button{font:400 11px 'JB Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:#f3e6d2;background:none;border:1px solid rgba(243,230,210,.3);border-radius:999px;padding:10px 20px;margin:0 6px;cursor:pointer}
-.pola button:hover{border-color:#f3e6d2}.pola button:disabled{opacity:.4;cursor:default}.pola .x{position:absolute;right:26px;top:20px;border:0;font-size:18px}`;
+.pola{position:fixed;inset:0;z-index:30;display:none;place-items:center;padding:16px;background:rgba(7,5,4,.8);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.pola.on{display:grid}
+.pola .box{position:relative;width:min(760px,92vw);max-height:88dvh;overflow-y:auto;padding:28px 30px 26px;box-sizing:border-box;background:var(--dr-surface);border:1px solid var(--dr-border);border-radius:var(--dr-radius);box-shadow:var(--dr-shadow);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:var(--dr-cream);text-align:center}
+.pola h3{margin:0;font:italic 400 28px/1.2 var(--dr-font-display);color:var(--dr-cream)}.pola p{margin:8px 0 22px;font:400 12px/1.6 var(--dr-font-body);letter-spacing:.08em;color:var(--dr-cream-soft)}
+.pola .row8{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}.pola .row8 img{width:100%;display:block;border-radius:2px;box-shadow:0 10px 20px rgba(0,0,0,.5);transition:transform .3s var(--dr-ease)}
+.pola .row8 img:nth-child(odd){transform:rotate(-1.5deg)}.pola .row8 img:nth-child(even){transform:rotate(1.5deg)}.pola .row8 img:hover{transform:scale(1.05)}
+.pola-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.pola button{font:400 12px/1.2 var(--dr-font-body);letter-spacing:.08em;color:var(--dr-cream);background:none;border:1px solid var(--dr-border-hi);border-radius:999px;padding:10px 22px;cursor:pointer;transition:border-color .24s var(--dr-ease),background-color .24s var(--dr-ease)}
+.pola button:hover:not(:disabled){border-color:var(--dr-cream)}.pola button.prim{border-color:rgba(217,78,59,.75);background:var(--dr-vermilion-soft)}.pola button.prim:hover:not(:disabled){border-color:var(--dr-vermilion);background:rgba(217,78,59,.28)}.pola button:disabled{opacity:.4;cursor:default}
+.pola .x{position:absolute;right:14px;top:14px;width:36px;height:36px;padding:0;display:grid;place-items:center;border:1px solid transparent;border-radius:50%;font-size:16px;color:var(--dr-cream-soft)}
+.pola .x:hover{color:var(--dr-cream);border-color:var(--dr-border)}
+@media (max-width:640px){.pola .box{padding:22px 18px 20px}.pola .row8{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}`;
 document.head.appendChild(st);
-const el=document.createElement('div');el.className='pola';el.innerHTML=`<div class="box"><h3>take them home</h3><p>the eight from the wall · front and back</p>
-<div class="row8" id="pola8"></div><button id="polaDl">download photos</button><button id="polaPr">print &amp; cut</button></div><button class="x" id="polaX">✕</button>`;
+const el=document.createElement('div');el.className='pola';el.innerHTML=`<div class="box"><button class="x" id="polaX" aria-label="关闭">✕</button><h3>take them home</h3><p>the eight from the wall · front and back</p>
+<div class="row8" id="pola8"></div><div class="pola-acts"><button class="prim" id="polaDl">download photos</button><button id="polaPr">print &amp; cut</button></div></div>`;
 document.body.appendChild(el);
 const busy=async(b,fn)=>{b.disabled=true;const t=b.textContent;b.textContent='just a moment…';try{await fn()}catch(e){console.error(e)}b.textContent=t;b.disabled=false};
 document.getElementById('polaDl').onclick=e=>busy(e.target,download);

@@ -10,6 +10,7 @@ import type { VaultFile } from '../vault/types'
 import { UnlockGate } from './overlays/UnlockGate'
 import { ReelShellHost } from './reel/ReelShellHost'
 import { vaultToReelContent } from './reel/vaultToReelContent'
+import { DR_COLORS, DR_FONTS } from './theme'
 import { VaultBridge } from './VaultBridge'
 
 type DarkroomState =
@@ -29,7 +30,7 @@ interface DarkroomAppProps {
 // preloads the radio scene and, a few seconds later, three.js. On iOS that
 // stack crashes the tab, Safari reloads it, and then shows “a problem
 // repeatedly occurred” for this URL.
-const OPENING_SRC = '/reel-shell/opening.html?v=gate1'
+const OPENING_SRC = '/reel-shell/opening.html?v=design3'
 
 function FilmOpening({ children }: { children: ReactNode }) {
   try {
@@ -38,7 +39,7 @@ function FilmOpening({ children }: { children: ReactNode }) {
     /* the opening still paints if storage is blocked */
   }
   return (
-    <div data-testid="film-opening" className="relative min-h-dvh" style={{ background: '#040302' }}>
+    <div data-testid="film-opening" className="relative min-h-dvh" style={{ background: DR_COLORS.void }}>
       <iframe title="暗房" src={OPENING_SRC} className="fixed inset-0 h-dvh w-full border-0" />
       {children}
     </div>
@@ -48,15 +49,22 @@ function FilmOpening({ children }: { children: ReactNode }) {
 function Notice({ children }: { children: ReactNode }) {
   return (
     <section
-      className="dr-opening relative flex min-h-dvh items-center justify-center overflow-hidden px-4"
-      style={{ background: '#0b0705', color: '#f3e6d2' }}
+      className="relative flex min-h-dvh items-center justify-center overflow-hidden px-5"
+      style={{ background: DR_COLORS.void, color: DR_COLORS.cream }}
     >
-      <div className="dr-opening-bokeh" aria-hidden />
-      <div className="relative z-10 mx-auto max-w-md px-5 py-8 text-center">
-        <p className="text-xs tracking-[0.2em]" style={{ fontFamily: 'Fraunces, serif' }}>
+      <div className="dr-seal-card relative z-10 mx-auto w-full max-w-sm px-7 py-8 text-center">
+        <p
+          className="text-xs tracking-[0.24em]"
+          style={{ fontFamily: DR_FONTS.display, color: DR_COLORS.creamSoft }}
+        >
           {copy.siteName}
         </p>
-        <div className="mt-4 text-sm opacity-80">{children}</div>
+        <div
+          className="mt-4 text-sm leading-relaxed"
+          style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.cream }}
+        >
+          {children}
+        </div>
       </div>
     </section>
   )
@@ -135,9 +143,18 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
   switch (state.status) {
     case 'loading':
       return (
-        <p className="mt-10 text-center text-sm" style={{ color: '#c4b39c' }}>
-          {copy.darkroom.opening}
-        </p>
+        <div
+          className="flex min-h-dvh flex-col items-center justify-center gap-3.5 px-4"
+          style={{ background: DR_COLORS.void }}
+        >
+          <span className="dr-amber-dot" aria-hidden />
+          <p
+            className="text-xs tracking-[0.2em]"
+            style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.creamSoft }}
+          >
+            {copy.darkroom.opening}
+          </p>
+        </div>
       )
     case 'empty':
       return <Notice>{copy.darkroom.empty}</Notice>
@@ -151,7 +168,8 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
               setState({ status: 'loading' })
               setAttempt((n) => n + 1)
             }}
-            className="mt-4 border border-[#ee5546]/70 px-6 py-2 text-sm text-[#f3e6d2]"
+            className="dr-btn-vermilion mt-5 px-6 py-2 text-sm tracking-[0.16em]"
+            style={{ fontFamily: DR_FONTS.body }}
           >
             重试
           </button>

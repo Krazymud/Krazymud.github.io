@@ -9,7 +9,7 @@ window.ROLL_LANG=lang;
 window.ZH_FONT={
   // 英文字体缺中文字的时候用哪个中文字体顶上：好玩的手写 → 沐瑶软笔；花体签名 → 清松手写体 8；衬线、打字机 → 霞鹜文楷；小标签 → 写意体
   fonts:[
-    [/Reenie|Allura|Sacramento|Corinthia|Ephesis|Herr Von|Mrs Saint/i,'ZH Brush'],
+    [/Reenie|Allura|Sacramento|Corinthia|Ephesis|Herr Von|Mrs Saint/i,'ZH Kai'],
     [/./,'ZH Kai']],
   // 某一幕想换别的中文字体就写在这里，比如 'tray.html':[[/Reenie/i,'JasonHandwriting8']]（10.31 试过清松，她说还是原来的好）
   fontsFor:{},
@@ -22,22 +22,22 @@ window.ZH={
   // 每一幕自己的句子（按网页文件名分开，免得一个短词在别的地方被误换）
   page:{
     'roll.html':{
-      'settings':'设置','music':'音乐','on':'开','off':'关','volume':'音乐音量','sound':'音效音量','clarity':'清晰度',
+      'settings':'设置','audio':'声音','view':'画面与纪念','vault':'暗房','music':'音乐','on':'开','off':'关','volume':'音乐音量','sound':'音效音量','clarity':'清晰度',
       'smooth':'流畅','standard':'标准','sharp':'清晰','polaroids':'拍立得','take them home':'带它们回家','scenes':'幕次',
       'opening':'片头','radio':'收音机','notes':'留言','lists':'清单','wall':'照片墙','language':'语言',
       'sync':'同步','darkroom':'暗房','lock':'上锁','retry':'重试',
-      'loading the next reel':'下一卷正在装片',
+      'developing the next frame…':'正在显影…','loading the next reel':'正在显影…',
       'the eight from the wall · front and back':'照片墙上那八张 · 正面和背面','download photos':'下载照片','print & cut':'打印下来剪',
       'just a moment…':'稍等一下…','getting the prints ready…':'正在冲印…',
       'cut along the dashed line · fold on the dotted line · glue the backs together · print at 100% (actual size)':'沿虚线剪下 · 在点线处对折 · 背面粘起来 · 打印时选「实际大小」',
       'Gymnopédie No.1 · Erik Satie':'《吉诺佩蒂》第一号 · 萨蒂','Liebestraum No.3 · Franz Liszt':'《爱之梦》第三号 · 李斯特',
       'Let Me Call You Sweetheart · Lewis James, 1924':'《让我叫你甜心》· 刘易斯·詹姆斯，1924','Comfort · imaboo':'《Comfort》· imaboo'},
     'index.html':{
-      'settings':'设置','music':'音乐','on':'开','off':'关','volume':'音乐音量','sound':'音效音量','clarity':'清晰度',
+      'settings':'设置','audio':'声音','view':'画面与纪念','vault':'暗房','music':'音乐','on':'开','off':'关','volume':'音乐音量','sound':'音效音量','clarity':'清晰度',
       'smooth':'流畅','standard':'标准','sharp':'清晰','polaroids':'拍立得','take them home':'带它们回家','scenes':'幕次',
       'opening':'片头','radio':'收音机','notes':'留言','lists':'清单','wall':'照片墙','language':'语言',
       'sync':'同步','darkroom':'暗房','lock':'上锁','retry':'重试',
-      'loading the next reel':'下一卷正在装片',
+      'developing the next frame…':'正在显影…','loading the next reel':'正在显影…',
       'the eight from the wall · front and back':'照片墙上那八张 · 正面和背面','download photos':'下载照片','print & cut':'打印下来剪',
       'just a moment…':'稍等一下…','getting the prints ready…':'正在冲印…',
       'cut along the dashed line · fold on the dotted line · glue the backs together · print at 100% (actual size)':'沿虚线剪下 · 在点线处对折 · 背面粘起来 · 打印时选「实际大小」',
@@ -53,7 +53,8 @@ window.ZH={
     'wall.html':{
       'follow the red thread →':'顺着红线走 →','tap to turn it over':'点一下，翻过来','something on the back. tap to turn it over':'背面写了字，点一下翻过来',
       'tap anywhere to pin it back':'随便点哪儿，把它钉回去','tap outside to pin it back':'点外面，钉回去','buy more film. (and snacks)':'再买点胶卷。（还有零食）',
-      'for the next one.':'留给下一张。','for the first one.':'留给第一张。','add photo':'+ 挂新照片','to end →':'到末尾 →','delete photo':'撕下这张'},
+      'for the next one.':'留给下一张','for the first one.':'留给第一张','add photo':'+ 挂新照片','to end →':'到末尾 →','polaroids':'拍立得',
+      'remove photo':'从墙上取下','confirm remove?':'确认取下？','delete photo':'撕下这张'},
   },
   // 带数字、拼起来的句子
   rx:{},

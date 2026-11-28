@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDarkroomVault } from '../VaultBridge'
 import { vaultToReelContent, type ReelPhotoUrls } from './vaultToReelContent'
 import type { ListContent, ListEntry, NoteEntry, PhotoEntry } from '../../vault/types'
+import { DR_COLORS, DR_FONTS } from '../theme'
 
 const STORAGE_KEY = 'reel-vault-content'
-const SHELL_SRC = '/reel-shell/index.html?vault=1&embed=1&v=onekey1'
+const SHELL_SRC = '/reel-shell/index.html?vault=1&embed=1&v=design3'
 const BLOB_MS = 5_000
 const BUILD_MS = 12_000
 
@@ -396,20 +397,41 @@ export function ReelShellHost() {
 
   if (error) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-[#f3e6d2]" style={{ background: '#040302' }}>
-        <p className="text-sm opacity-80">{error}</p>
-        <button type="button" className="border border-[#ee5546]/70 px-4 py-2 text-sm" onClick={lock}>
-          锁上
-        </button>
+      <div
+        className="flex min-h-dvh items-center justify-center px-5"
+        style={{ background: DR_COLORS.void, color: DR_COLORS.cream }}
+      >
+        <div className="dr-seal-card flex w-full max-w-sm flex-col items-center gap-4 px-7 py-7 text-center">
+          <p className="text-sm" style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.creamSoft }}>
+            {error}
+          </p>
+          <button
+            type="button"
+            className="dr-btn-vermilion px-6 py-2 text-sm tracking-[0.16em]"
+            style={{ fontFamily: DR_FONTS.body }}
+            onClick={lock}
+          >
+            锁上
+          </button>
+        </div>
       </div>
     )
   }
 
   if (!payload) {
     return (
-      <p className="flex min-h-dvh items-center justify-center text-sm tracking-[0.2em] text-[#f3e6d2]/70" style={{ background: '#040302' }}>
-        loading the next reel…
-      </p>
+      <div
+        className="flex min-h-dvh flex-col items-center justify-center gap-3.5 px-4"
+        style={{ background: DR_COLORS.void }}
+      >
+        <span className="dr-amber-dot" aria-hidden />
+        <p
+          className="text-xs tracking-[0.2em]"
+          style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.creamSoft }}
+        >
+          正在显影…
+        </p>
+      </div>
     )
   }
 

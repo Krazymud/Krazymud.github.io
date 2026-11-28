@@ -1,0 +1,84 @@
+/* Darkroom unified design tokens & typography shared across reel-shell scenes */
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('/fonts/lxgw-wenkai-regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Source Serif 4';
+  src: url('/fonts/source-serif-4-latin-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'JB Mono';
+  src: url('font/jbmono.woff2') format('woff2');
+  font-display: swap;
+}
+
+:root {
+  --dr-void: #070504;
+  --dr-chamber: #120D0A;
+  --dr-surface: rgba(22, 16, 12, 0.86);
+  --dr-surface-hi: rgba(30, 22, 16, 0.92);
+  --dr-border: rgba(242, 230, 212, 0.14);
+  --dr-border-hi: rgba(242, 230, 212, 0.34);
+  --dr-border-focus: rgba(242, 230, 212, 0.56);
+
+  --dr-cream: #F2E6D4;
+  --dr-cream-soft: rgba(242, 230, 212, 0.66);
+  --dr-cream-faint: rgba(242, 230, 212, 0.38);
+
+  --dr-vermilion: #D94E3B;
+  --dr-vermilion-soft: rgba(217, 78, 59, 0.16);
+  --dr-vermilion-ink: #A83425;
+  --dr-amber: #E5A96D;
+  --dr-sage: #7DA882;
+
+  --dr-paper: #F4ECDF;
+  --dr-paper-aged: #EAE0CE;
+  --dr-ink-paper: #231912;
+  --dr-ink-muted: #6E5846;
+
+  --dr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dr-radius: 12px;
+  --dr-shadow: 0 24px 64px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 244, 230, 0.06);
+
+  --dr-font-display: 'Fraunces', 'LXGW WenKai', 'ZH Kai', Georgia, serif;
+  --dr-font-body: 'LXGW WenKai', 'ZH Kai', 'Source Serif 4', Georgia, serif;
+  --dr-font-hand: 'Reenie', 'LXGW WenKai', 'ZH Kai', cursive;
+  --dr-font-mono: 'JB Mono', ui-monospace, monospace;
+
+  /* Legacy scene aliases mapped to unified darkroom tokens */
+  --cream: var(--dr-cream);
+  --ink: var(--dr-void);
+  --red: var(--dr-vermilion);
+}
+
+.dr-corner,
+.corner.dr-corner {
+  position: absolute;
+  z-index: 20;
+  font-family: var(--dr-font-body);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  color: var(--dr-cream);
+  opacity: 0.48;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grain,
+  .veil-dot {
+    animation: none !important;
+  }
+}

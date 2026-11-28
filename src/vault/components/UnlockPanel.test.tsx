@@ -28,4 +28,16 @@ describe('UnlockPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '进入' }))
     expect(onUnlock).toHaveBeenCalledWith('iceland aurora penguin goodnight', true)
   })
+
+  it('toggles passphrase visibility without altering submit value', () => {
+    const onUnlock = renderPanel()
+    const input = screen.getByLabelText('口令') as HTMLInputElement
+    expect(input.type).toBe('password')
+    fireEvent.click(screen.getByRole('button', { name: '显示口令' }))
+    expect(input.type).toBe('text')
+    fireEvent.click(screen.getByRole('button', { name: '隐藏口令' }))
+    expect(input.type).toBe('password')
+    fireEvent.click(screen.getByRole('button', { name: '进入' }))
+    expect(onUnlock).toHaveBeenCalledWith('iceland aurora penguin goodnight', true)
+  })
 })

@@ -69,8 +69,8 @@
       if (nameW) nameW.textContent = isList ? '清单' : '留言'
 
       const corners = root.querySelectorAll('.corner')
-      if (corners[0]) corners[0].textContent = isList ? '第 4 幕' : '第 3 幕'
-      if (corners[1]) corners[1].textContent = isList ? '4 / 5' : '3 / 5'
+      if (corners[0]) corners[0].textContent = isList ? '04 · 清单' : '03 · 来信'
+      if (corners[1]) corners[1].textContent = isList ? '04 / 05' : '03 / 05'
 
       const pages = (() => {
         const src =
@@ -146,6 +146,23 @@
         })
       }
 
+      if (!document.getElementById('pe-style')) {
+        const st = document.createElement('style')
+        st.id = 'pe-style'
+        st.textContent = [
+          '.pe-title:empty::before,.pe-text:empty::before,.pe-list [contenteditable]:empty::before{content:attr(data-placeholder);color:rgba(110,88,70,.52);pointer-events:none}',
+          '.pe-done{text-decoration:line-through;color:rgba(110,88,70,.68)!important}',
+          '.pe-list .pe-row-del{opacity:.28;transition:opacity .2s}',
+          '.pe-list > div:hover .pe-row-del,.pe-list > div:focus-within .pe-row-del{opacity:.85}',
+          '@media (hover:none){.pe-list .pe-row-del{opacity:.72}}',
+          '.pe-add::after{content:" 添一项";font:400 12px/1 var(--dr-font-body,LXGW WenKai,serif);letter-spacing:.06em}',
+          '.pe-bar button.pe-armed{color:#A83425!important;font-weight:600;text-decoration:underline;text-underline-offset:4px}',
+          '.pe-bar.coarse button.pe-armed{color:#D94E3B!important}',
+          '.pe-bar button[data-dis="1"]{opacity:.28!important;cursor:default!important}',
+        ].join('')
+        document.head.appendChild(st)
+      }
+
       const pageHead = letter.querySelector('.head')
       if (pageHead) pageHead.style.display = 'none'
       const oldPre = document.getElementById('type')
@@ -153,10 +170,41 @@
       const oldSign = document.getElementById('signW')
       if (oldSign) oldSign.remove()
 
+      const meta = document.createElement('div')
+      meta.className = 'pe-meta'
+      meta.style.cssText =
+        'position:absolute;left:40px;right:40px;top:66px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;font:400 10.5px/1.4 var(--dr-font-mono,"JB Mono",monospace);letter-spacing:.1em;color:var(--dr-ink-muted,#6E5846);pointer-events:none'
+      const pagePos = document.createElement('span')
+      pagePos.className = 'pe-pos'
+      const metaRight = document.createElement('span')
+      metaRight.style.cssText = 'display:flex;align-items:center;gap:10px'
+      const listProg = document.createElement('span')
+      listProg.className = 'pe-prog'
+      listProg.style.cssText = 'font-family:var(--dr-font-body,"LXGW WenKai",serif);letter-spacing:.04em'
+      const saveState = document.createElement('span')
+      saveState.className = 'pe-saved'
+      saveState.style.cssText =
+        'font-family:var(--dr-font-body,"LXGW WenKai",serif);letter-spacing:.04em;color:var(--dr-vermilion-ink,#A83425);opacity:0;transition:opacity .3s'
+      metaRight.append(listProg, saveState)
+      meta.append(pagePos, metaRight)
+      letter.appendChild(meta)
+
+      let savedFade = 0
+      const showSaved = (msg, autoHide) => {
+        clearTimeout(savedFade)
+        saveState.textContent = msg || ''
+        saveState.style.opacity = msg ? '.88' : '0'
+        if (msg && autoHide) {
+          savedFade = setTimeout(() => {
+            saveState.style.opacity = '0'
+          }, 2400)
+        }
+      }
+
       const err = document.createElement('div')
       err.className = 'pe-err'
       err.style.cssText =
-        'position:absolute;left:40px;right:40px;top:54px;z-index:5;font:400 12px/1.5 "Courier Prime",monospace;color:#d8432f;min-height:1.2em'
+        'position:absolute;left:40px;right:40px;top:83px;z-index:5;font:400 12px/1.4 var(--dr-font-body,"LXGW WenKai",serif);color:var(--dr-vermilion-ink,#A83425);min-height:1.2em'
       letter.appendChild(err)
       const setErr = (m) => {
         err.textContent = m || ''
@@ -175,49 +223,51 @@
       const titleEl = document.createElement('div')
       titleEl.className = 'pe-title'
       titleEl.contentEditable = 'true'
-      titleEl.setAttribute('data-placeholder', '标题')
+      titleEl.setAttribute('data-placeholder', isList ? '清单标题…' : '写一个标题…')
       titleEl.style.cssText =
-        'position:absolute;left:40px;right:40px;top:28px;z-index:5;font:600 20px/1.3 Fraunces,serif;color:#3a2510;outline:none;border-bottom:1px dashed rgba(74,46,22,.35);padding-bottom:4px'
+        'position:absolute;left:40px;right:40px;top:28px;z-index:5;font:400 22px/1.35 var(--dr-font-display,Fraunces,"LXGW WenKai",serif);color:var(--dr-ink-paper,#231912);outline:none;border-bottom:1px solid rgba(110,88,70,.28);padding-bottom:6px'
 
       const bodyWrap = document.createElement('div')
       bodyWrap.className = 'pe-body'
-      bodyWrap.style.cssText = 'position:absolute;left:40px;right:30px;top:88px;bottom:88px;z-index:4;overflow:auto'
+      bodyWrap.style.cssText = 'position:absolute;left:40px;right:32px;top:102px;bottom:76px;z-index:4;overflow:auto'
 
       const dateEl = document.createElement('div')
       dateEl.className = 'pe-date'
       dateEl.contentEditable = 'true'
       dateEl.style.cssText =
-        'font:400 10px/1.6 "JB Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:#5a3a1c;margin-bottom:10px;outline:none'
+        'font:400 10.5px/1.6 var(--dr-font-mono,"JB Mono",monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--dr-ink-muted,#6E5846);margin-bottom:10px;outline:none'
 
       const bodyEl = document.createElement('div')
       bodyEl.className = 'pe-text'
       bodyEl.contentEditable = 'true'
+      bodyEl.setAttribute('data-placeholder', '写点什么…')
       bodyEl.style.cssText =
-        'font:400 15px/1.65 "Courier Prime",monospace;color:#150e08;min-height:120px;outline:none;white-space:pre-wrap'
+        'font-weight:400;font-size:15px;line-height:1.85;font-family:var(--dr-font-body,"LXGW WenKai","Source Serif 4",serif);letter-spacing:.02em;color:var(--dr-ink-paper,#231912);min-height:140px;outline:none;white-space:pre-wrap'
 
       const listEl = document.createElement('div')
       listEl.className = 'pe-list'
-      listEl.style.cssText = 'display:flex;flex-direction:column;gap:6px'
+      listEl.style.cssText = 'display:flex;flex-direction:column;gap:8px'
 
       const addRow = document.createElement('button')
       addRow.type = 'button'
+      addRow.className = 'pe-add'
       addRow.textContent = '+'
       addRow.style.cssText =
-        'align-self:flex-start;margin-top:6px;border:1px dashed rgba(74,46,22,.45);background:transparent;color:#4a2e16;font:400 18px/1 "Reenie",cursive;cursor:pointer;padding:2px 12px'
+        'align-self:stretch;margin-top:8px;border:1px dashed rgba(110,88,70,.35);border-radius:6px;background:rgba(110,88,70,.03);color:var(--dr-ink-muted,#6E5846);font-weight:400;font-size:15px;line-height:1;font-family:var(--dr-font-hand,Reenie,cursive);cursor:pointer;padding:8px 12px;text-align:left;transition:border-color .2s,color .2s'
 
       const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
       const bar = document.createElement('div')
-      bar.className = 'pe-bar'
+      bar.className = coarse ? 'pe-bar coarse' : 'pe-bar'
       bar.style.cssText = coarse
-        ? 'position:fixed;left:12px;right:12px;bottom:max(12px, env(safe-area-inset-bottom));z-index:40;display:flex;flex-wrap:wrap;gap:10px 14px;justify-content:center;padding:12px 10px;background:rgba(12,8,6,.9);border-radius:14px'
-        : 'position:absolute;left:24px;right:24px;bottom:18px;z-index:6;display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center'
+        ? 'position:fixed;left:12px;right:12px;bottom:max(12px, env(safe-area-inset-bottom));z-index:40;display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;padding:10px 10px;background:rgba(22,16,12,.9);border:1px solid rgba(242,230,212,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.55)'
+        : 'position:absolute;left:28px;right:28px;bottom:16px;z-index:6;display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;padding-top:10px;border-top:1px solid rgba(110,88,70,.16)'
       const mkBtn = (label) => {
         const b = document.createElement('button')
         b.type = 'button'
         b.textContent = label
         b.style.cssText = coarse
-          ? 'border:0;background:transparent;color:#f3e6d2;font-size:16px;line-height:1;font-family:"JB Mono",monospace;letter-spacing:.08em;cursor:pointer;padding:10px 8px'
-          : 'border:0;background:transparent;color:#4a2e16;font:400 11px/1 "JB Mono",monospace;letter-spacing:.08em;cursor:pointer;padding:4px 6px;opacity:.85'
+          ? 'border:0;background:transparent;color:#F2E6D4;font-size:16px;line-height:1.2;font-family:var(--dr-font-body,"LXGW WenKai",serif);letter-spacing:.06em;cursor:pointer;padding:10px 8px'
+          : 'border:0;background:transparent;color:#6E5846;font-weight:400;font-size:11px;line-height:1.2;font-family:var(--dr-font-body,"LXGW WenKai",serif);letter-spacing:.06em;cursor:pointer;padding:4px 6px;opacity:.85;transition:opacity .2s,color .2s'
         b.onmouseenter = () => {
           b.style.opacity = '1'
         }
@@ -231,6 +281,8 @@
       const bNew = mkBtn('新的一篇')
       const bRip = mkBtn('撕掉')
       const bScene = mkBtn('下一幕')
+      if (!coarse) bScene.style.color = '#A83425'
+      else bScene.style.color = '#E5A96D'
       ;[bPrev, bNext, bNew, bRip, bScene].forEach((b) => bar.appendChild(b))
       const btnFont = new Map()
       bar.querySelectorAll('button').forEach((b) => btnFont.set(b, b.style.fontSize))
@@ -306,48 +358,80 @@
         }
       } else letter.appendChild(bar)
 
+      function updateMeta(itemsOverride) {
+        pagePos.textContent = String(idx + 1).padStart(2, '0') + ' / ' + String(pages.length).padStart(2, '0')
+        bPrev.setAttribute('data-dis', idx <= 0 ? '1' : '0')
+        bNext.setAttribute('data-dis', idx >= pages.length - 1 ? '1' : '0')
+        if (isList) {
+          const items = itemsOverride || (pages[idx] && pages[idx].items) || []
+          const clean = normItems(items)
+          const doneCount = clean.filter((it) => it.done).length
+          listProg.textContent = clean.length ? doneCount + ' / ' + clean.length + ' 已完成' : ''
+        } else {
+          listProg.textContent = ''
+        }
+      }
+
+      let ripArmTimer = 0
+      function resetRipArm() {
+        clearTimeout(ripArmTimer)
+        delete bRip.dataset.armed
+        bRip.classList.remove('pe-armed')
+        bRip.textContent = '撕掉'
+      }
+
       function renderListItems(items) {
         listEl.innerHTML = ''
         items.forEach((it, i) => {
           const row = document.createElement('div')
-          row.style.cssText = 'display:flex;align-items:center;gap:8px'
+          row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:3px 0'
           const box = document.createElement('button')
           box.type = 'button'
           box.style.cssText =
-            'width:14px;height:14px;border:1px solid #4a2e16;background:transparent;cursor:pointer;flex:none;padding:0;position:relative'
+            'width:16px;height:16px;border-radius:4px;border:1.2px solid ' +
+            (it.done ? '#A83425' : 'rgba(110,88,70,.55)') +
+            ';background:' +
+            (it.done ? 'rgba(168,52,37,.1)' : 'transparent') +
+            ';cursor:pointer;flex:none;padding:0;position:relative;transition:all .2s'
           if (it.done) {
-            box.innerHTML = '<span style="position:absolute;left:-1px;top:-10px;font:400 18px/1 Reenie,cursive;color:#d8432f">✓</span>'
+            box.innerHTML = '<span style="position:absolute;left:1px;top:-4px;font:400 15px/1 Reenie,cursive;color:#A83425">✓</span>'
           }
           box.onclick = () => {
             it.done = !it.done
             syncList(items)
             renderListItems(items)
+            updateMeta(items)
             noteListClick()
           }
           const txt = document.createElement('div')
           txt.contentEditable = 'true'
           txt.setAttribute('contenteditable', 'true')
+          txt.setAttribute('data-placeholder', '记一条想做的事…')
+          if (it.done) txt.className = 'pe-done'
           txt.textContent = it.text
           txt.style.cssText =
-            'flex:1;font:400 15px/1.5 "Courier Prime",monospace;color:#150e08;outline:none;border-bottom:1px dotted rgba(74,46,22,.25);min-height:1.4em'
+            'flex:1;font-weight:400;font-size:15px;line-height:1.6;font-family:var(--dr-font-body,"LXGW WenKai","Source Serif 4",serif);color:var(--dr-ink-paper,#231912);outline:none;border-bottom:1px dotted rgba(110,88,70,.24);min-height:1.5em'
           txt.addEventListener('input', () => {
             it.text = txt.textContent || ''
           })
           const del = document.createElement('button')
           del.type = 'button'
+          del.className = 'pe-row-del'
           del.textContent = '×'
           del.style.cssText =
-            'border:0;background:transparent;color:#d8432f;font:400 16px/1 sans-serif;cursor:pointer;opacity:.7;padding:0 4px'
+            'border:0;background:transparent;color:#A83425;font:400 16px/1 sans-serif;cursor:pointer;padding:0 5px'
           del.onclick = () => {
             items.splice(i, 1)
             syncList(items)
             renderListItems(items)
+            updateMeta(items)
             noteListClick()
           }
           if (liveBodySize) txt.style.fontSize = liveBodySize
           row.append(box, txt, del)
           listEl.appendChild(row)
         })
+        updateMeta(items)
       }
 
       function collectListItems() {
@@ -380,12 +464,14 @@
 
       function showPage() {
         setErr('')
+        resetRipArm()
         const page = pages[idx]
         titleEl.textContent = page.title || ''
         if (isList) renderListItems(page.items.map((it) => ({ ...it })))
         else {
           dateEl.textContent = page.date || ''
           bodyEl.textContent = page.body || ''
+          updateMeta()
         }
         letter.classList.add('done')
       }
@@ -643,10 +729,12 @@
 
         const hadSource = !!page.source
         saving++
+        showSaved('保存中…', false)
         try {
           const { res } = await postSave(page)
           if (!pages.includes(target)) return false
           if (!res.ok) {
+            showSaved('', false)
             setErr(failMsg(res.reason))
             return false
           }
@@ -669,6 +757,7 @@
           slot.token = hadSource ? target.token || '' : token
           assignPage(target, slot)
           setErr('')
+          showSaved('已存妥', true)
           return true
         } finally {
           saving--
@@ -714,9 +803,18 @@
       bRip.onclick = async () => {
         const page = pages[idx]
         if (!page) return
+        const needsConfirm = !!(page.source || saveFlight || (page.token && held.has(page.token)))
+        if (needsConfirm && !bRip.dataset.armed) {
+          bRip.dataset.armed = '1'
+          bRip.classList.add('pe-armed')
+          bRip.textContent = '确认撕掉？'
+          clearTimeout(ripArmTimer)
+          ripArmTimer = setTimeout(resetRipArm, 3200)
+          return
+        }
+        resetRipArm()
         if (saveFlight) await saveFlight
         if (!page.source && page.token && held.has(page.token)) {
-          if (!window.confirm('撕掉这一篇？')) return
           const source = await waitHeldSource(page.token)
           if (!source) {
             setErr('没写上')
@@ -740,7 +838,6 @@
           if (pages.includes(page)) removePage(page)
           return
         }
-        if (!window.confirm('撕掉这一篇？')) return
         const source = page.source
         const res = await postDelete(source)
         if (!res.ok) {

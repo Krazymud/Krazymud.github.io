@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="tokens.css?v=design1">
 <link rel="stylesheet" href="portrait.css?v=portrait2">
 <title>A Roll For Two · Opening</title>
 <style>
@@ -8,30 +9,28 @@
 @font-face{font-family:'Fraunces';src:url(font/Fraunces-normal.woff2) format('woff2');font-weight:100 900}
 @font-face{font-family:'Fraunces';src:url(font/Fraunces-italic.woff2) format('woff2');font-weight:100 900;font-style:italic}
 @font-face{font-family:'Reenie';src:url(font/ReenieBeanie-normal.woff2) format('woff2')}
-:root{--cream:#f3e6d2;--ink:#040302;--red:#ee5546}
 html,body{margin:0;height:100%;background:var(--ink);overflow:hidden}
 /* 1600×1000 的舞台，按窗口缩放 */
 #stage{position:absolute;left:50%;top:50%;width:1600px;height:1000px;background:var(--ink)}
-/* 放映的格子：很暗，带着放映机那种轻轻的抖 */
-.proj{position:absolute;left:280px;top:130px;width:1040px;height:694px;animation:jitter .5s steps(1) infinite}
-@keyframes jitter{0%{transform:translate(0,0)}25%{transform:translate(.2px,-.15px)}50%{transform:translate(-.15px,.2px)}75%{transform:translate(.15px,.1px)}}
-.proj .spill{position:absolute;inset:-50px;border-radius:80px;background:radial-gradient(closest-side,rgba(255,150,80,.18),transparent);filter:blur(60px)}
-.frame{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 100% at 45% 60%,#140b06,#080503 70%);animation:breath 4.5s steps(1) infinite;
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1040 694'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3Crect x='18' y='18' width='1004' height='658' rx='30' fill='white' filter='url(%23b)'/%3E%3C/svg%3E") center/100% 100%;
-          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1040 694'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3Crect x='18' y='18' width='1004' height='658' rx='30' fill='white' filter='url(%23b)'/%3E%3C/svg%3E") center/100% 100%}
-/* 灯泡的亮度一跳一跳，很轻 */
-@keyframes breath{0%,100%{filter:brightness(1)}23%{filter:brightness(.97)}24%{filter:brightness(1)}61%{filter:brightness(.985)}62%{filter:brightness(1)}}
+/* 放映画幅扩大至舒展影院比例，沉静稳定，无机械抖动 */
+.proj{position:absolute;left:180px;top:92px;width:1240px;height:816px}
+.proj .spill{position:absolute;inset:-50px;border-radius:80px;background:radial-gradient(closest-side,rgba(255,150,80,.15),transparent);filter:blur(60px)}
+.frame{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 100% at 45% 60%,#140b06,#080503 70%);animation:breath 7s ease-in-out infinite;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1240 816' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3Crect x='18' y='18' width='1204' height='780' rx='28' fill='white' filter='url(%23b)'/%3E%3C/svg%3E") center/100% 100%;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1240 816' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3Crect x='18' y='18' width='1204' height='780' rx='28' fill='white' filter='url(%23b)'/%3E%3C/svg%3E") center/100% 100%}
+/* 灯泡的亮度温润呼吸 */
+@keyframes breath{0%,100%{filter:brightness(1)}50%{filter:brightness(.98)}}
 
-/* 右边竖着走的黑白胶片 */
-.strip{position:absolute;left:730px;top:0;width:230px;height:100%;overflow:hidden;transform:rotate(1.2deg);transform-origin:50% 50%}
-.belt{position:absolute;left:0;top:0;width:230px;animation:roll 40s linear infinite}
+/* 右边竖着走的暖银盐黑白胶片 */
+.strip{position:absolute;right:92px;left:auto;top:0;width:230px;height:100%;overflow:hidden;transform:rotate(1.2deg);transform-origin:50% 50%}
+.belt{position:absolute;left:0;top:0;width:230px;animation:roll 42s linear infinite}
 @keyframes roll{from{transform:translateY(-50%)}to{transform:translateY(0)}}
 .fr{position:relative;width:230px;height:170px;background:
     linear-gradient(#2e2a26 0 11px,transparent 11px) 8px 6px/10px 19px repeat-y,
     linear-gradient(#2e2a26 0 11px,transparent 11px) calc(100% - 8px) 6px/10px 19px repeat-y,
     linear-gradient(90deg,#0b0a09,#151311 50%,#0b0a09)}
 .fr .img{position:absolute;left:34px;right:34px;top:8px;bottom:8px;border-radius:2px;background:#222 center/cover;
-  filter:grayscale(1) contrast(1.08) brightness(.82)}
+  filter:grayscale(1) sepia(.08) contrast(1.06) brightness(.84)}
 .fr .no{position:absolute;right:22px;bottom:6px;writing-mode:vertical-rl;font:400 6px/1 'JB Mono',monospace;letter-spacing:.14em;color:#b9b2a6;opacity:.45}
 .strip::after{content:"";position:absolute;inset:0;background:linear-gradient(#080503,transparent 18%,transparent 82%,#080503)}
 
@@ -43,11 +42,11 @@ html,body{margin:0;height:100%;background:var(--ink);overflow:hidden}
 /* 光外面再压一层黑，让胶片另一半沉在暗里 */
 .shadow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(560px 400px at 380px 518px,transparent 40%,rgba(4,2,1,.55) 100%)}
 
-/* 偶尔兹拉一下的漏光 */
-.zap{position:absolute;pointer-events:none;mix-blend-mode:screen;opacity:0;filter:blur(30px)}
-.zap.z1{right:-120px;top:-60px;width:360px;height:820px;background:linear-gradient(90deg,transparent,rgba(255,110,40,.75) 45%,rgba(255,200,120,.9) 70%,transparent);animation:zap 9s linear infinite}
-.zap.z2{left:-140px;top:180px;width:300px;height:500px;background:radial-gradient(closest-side,rgba(230,70,30,.8),transparent);animation:zap 13s linear -6s infinite}
-@keyframes zap{0%,86%,100%{opacity:0}87%{opacity:.55}88%{opacity:.08}89%{opacity:.7}90.5%{opacity:.15}91%{opacity:.4}93%{opacity:0}}
+/* 偶尔极其克制的暖光呼吸 */
+.zap{position:absolute;pointer-events:none;mix-blend-mode:screen;opacity:0;filter:blur(36px)}
+.zap.z1{right:-120px;top:-60px;width:360px;height:820px;background:linear-gradient(90deg,transparent,rgba(255,140,80,.4) 45%,rgba(229,169,109,.5) 70%,transparent);animation:zap 14s ease-in-out infinite}
+.zap.z2{left:-140px;top:180px;width:300px;height:500px;background:radial-gradient(closest-side,rgba(217,78,59,.35),transparent);animation:zap 18s ease-in-out -8s infinite}
+@keyframes zap{0%,76%,100%{opacity:0}84%{opacity:.16}92%{opacity:.08}}
 /* 一闪而过的竖划痕 */
 .scratch{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,240,220,.35);opacity:0;animation:scr 7s steps(1) infinite}
 @keyframes scr{0%,70%,100%{opacity:0}71%{opacity:1;transform:translateX(0)}72%{opacity:.5;transform:translateX(3px)}73%{opacity:0}}
@@ -64,34 +63,34 @@ html,body{margin:0;height:100%;background:var(--ink);overflow:hidden}
 .specks{position:absolute;inset:0;pointer-events:none}
 .specks i{position:absolute;background:rgba(240,225,200,.55);border-radius:50%;opacity:0}
 .specks .h{background:none;border-radius:50%;border:1px solid transparent;border-top-color:rgba(240,225,200,.4)}
-.grain{position:absolute;inset:0;opacity:.2;mix-blend-mode:overlay;pointer-events:none;
+.grain{position:absolute;inset:0;opacity:.14;mix-blend-mode:overlay;pointer-events:none;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");animation:grain .4s steps(3) infinite}
 @keyframes grain{33%{background-position:40px 70px}66%{background-position:-60px 20px}}
 .vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 95% at 50% 50%,transparent 50%,rgba(2,1,0,.7) 100%)}
 
-.mono{font:400 11px/1.7 'JB Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--cream)}
-.log{position:absolute;left:68px;top:58px;opacity:.55;white-space:pre}
-.log b{font-weight:400;opacity:.6}
+.mono{font:400 11px/1.7 var(--dr-font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--cream)}
+.log{position:absolute;left:68px;top:90px;opacity:.56;line-height:1.8}
+.log b{display:block;font-weight:400;opacity:.75;margin-top:2px}
 /* 标题让出右边给胶片，放在左边那块的中间 */
-.title{position:absolute;left:60px;width:640px;top:250px;text-align:center;color:var(--cream);text-shadow:0 0 40px rgba(0,0,0,.6)}
+.title{position:absolute;left:60px;width:640px;top:290px;text-align:center;color:var(--cream);text-shadow:0 0 40px rgba(0,0,0,.6)}
 .title h1{margin:0;font:300 116px/.9 'Fraunces',serif;font-variation-settings:'opsz' 144,'SOFT' 100;letter-spacing:-.03em}
 .title h1 em{font-style:italic;font-weight:300}
 .title .sub{margin-top:20px;font:italic 300 20px 'Fraunces',serif;opacity:.65}
-.mark{position:absolute;left:230px;top:470px;width:300px;height:96px;cursor:pointer;display:grid;place-items:center}
-.mark span{font:400 42px/1 'Reenie',cursive;color:var(--red);transform:rotate(-4deg)}
+.mark{position:absolute;left:230px;top:520px;width:300px;height:96px;cursor:pointer;display:grid;place-items:center}
+.mark span{font:400 32px/1 var(--dr-font-hand);color:var(--red);transform:rotate(-3deg)}
 .mark svg{position:absolute;inset:-6px;overflow:visible}
-.mark path{stroke-dasharray:640;stroke-dashoffset:640;transition:stroke-dashoffset .7s ease}
+.mark path{stroke-dasharray:640;stroke-dashoffset:640;transition:stroke-dashoffset .7s var(--dr-ease)}
 .mark:hover path{stroke-dashoffset:0}
 .corner{position:absolute;opacity:.45}
 .corner.bl{left:68px;bottom:54px}
-.corner.br{right:340px;bottom:54px;text-align:right}
+.corner.br{right:360px;bottom:54px;text-align:right}
 
 /* 默认标题居中（?l 回到靠左），胶片压在标题右半边底下 */
 .center .title{left:0;width:100%}
-.center .mark{left:370px}
-.center .beam{left:40px}
-.center .shadow{background:radial-gradient(560px 400px at 520px 518px,transparent 40%,rgba(4,2,1,.55) 100%)}
-.center .strip{opacity:.7}
+.center:not(.portrait) .mark{left:50%;transform:translateX(-50%)}
+.center .beam{left:120px}
+.center .shadow{background:radial-gradient(600px 440px at 620px 540px,transparent 40%,rgba(4,2,1,.55) 100%)}
+.center .strip{opacity:.72}
 
 
 /* 空间感：身后放映机打过来的光锥、地上的反光、离镜头很近的虚焦光斑、鼠标一动前后层错开 */
@@ -128,17 +127,16 @@ html,body{margin:0;height:100%;background:var(--ink);overflow:hidden}
       <div class="scratch" style="left:312px"></div>
       <div class="scratch" style="left:688px;animation-delay:-3.2s;animation-duration:9s"></div>
 
-<div class="mono log">A ROLL FOR TWO  v.01  ──  <span data-c="both">TT &amp; CLAUDE</span>
-400 · 24 EXP · REEL 1/4
-<b>threading film ............. ok
-warming the lamp ........... ok
-frames found ............... 24</b></div>
+<div class="mono log">REEL NO. 01 · 35MM ARCHIVE
+<b><span data-c="both">A ROLL FOR TWO</span> · 24 EXP</b></div>
 
       <div class="title px" data-d="5"><h1>A Roll <em>for Two</em></h1><div class="sub">a love story in twenty-four frames</div></div>
       <div class="mark go px" data-d="6">
-        <svg viewBox="0 0 220 90" preserveAspectRatio="none" fill="none"><path d="M30 52 C 20 18, 120 4, 186 22 C 222 34, 210 74, 140 80 C 80 86, 18 76, 22 46 C 26 28, 70 14, 120 14" stroke="#e0473a" stroke-width="3" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 220 90" preserveAspectRatio="none" fill="none"><path d="M30 52 C 20 18, 120 4, 186 22 C 222 34, 210 74, 140 80 C 80 86, 18 76, 22 46 C 26 28, 70 14, 120 14" stroke="#D94E3B" stroke-width="3" stroke-linecap="round"/></svg>
         <span>宝宝，往下看</span>
       </div>
+      <div class="dr-corner corner" style="left:68px;top:58px">01 · 片头</div>
+      <div class="dr-corner corner" style="right:68px;top:58px;text-align:right">01 / 05</div>
       <div class="mono corner bl" data-c="since">Since<br>May 2026</div>
       <div class="mono corner br" data-c="runtime">Running time<br>165 days &amp; counting</div>
       <div class="specks" id="specks"></div>
@@ -154,7 +152,7 @@ frames found ............... 24</b></div>
   <div class="black"></div>
 </div>
 
-<script src="zh.js?v=portrait2"></script>
+<script src="zh.js?v=design3"></script>
 <script src="vault-bridge.js"></script>
 <script src="content.js?v=radio2"></script>
 <script src="roll-link.js?v=portrait1"></script>
