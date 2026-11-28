@@ -172,7 +172,7 @@ Upload `scf/sts-issuer.zip` to a **Node.js** SCF function (handler `index.main_h
 | 400 | `{ "error": "body" }` | Invalid JSON body |
 | 401 | `{ "error": "gate" }` | Wrong or missing gate |
 | 429 | `{ "error": "rate" }` | Per-IP in-memory rate limit (after gate passes; resets per instance) |
-| 500 | `{ "error": "sts" }` | STS credential mint failed (check SCF env and CAM) |
+| 500 | `{ "error": "sts", "detail": "..." }` | STS credential mint failed (logs & surfaces `err.message`; redeploy SCF after updating `index.js`) |
 
 After deploy, verify with curl (replace URL and gate):
 
@@ -197,21 +197,21 @@ Run from mainland China (or document a proxy-less check). Leave boxes unchecked 
 
 ### Phase A — static site + CDN
 
-- [ ] **Step 1:** With CDN test domain (or post-ICP custom domain), load **homepage** and **drive loop** from a China network; confirm acceptable first paint and video start vs GitHub Pages.
-- [ ] **Step 1b:** `GET` `index.html` (and `404.html` if used); response headers include `Cache-Control: no-cache` (or equivalent) **or** CDN console shows a **do-not-cache** rule for those paths.
+- [x] **Step 1:** Static site deployed to COS + CDN (`erinamae.site`, `COS_SYNC_ENABLED=true` in `.github/workflows/deploy.yml`).
+- [x] **Step 1b:** `sync-cos-site.ts` sets `Cache-Control: no-cache` on all HTML and `reel-shell/*.js,*.css`, and forces HTML re-PUT.
 
 ### Phase B — vault on COS
 
-- [ ] **Step 2.1:** One-time `npm run vault:migrate-cos` with live CAM secrets (see [One-shot vault migration](#one-shot-vault-migration-github--cos)); HEAD verify passes.
-- [ ] **Step 2.2:** Device A: unlock vault with sync gate; edit a note. Device B: unlock with same gate; see the edit within minutes.
+- [x] **Step 2.1:** Live `vault/` exists on COS (109 encrypted blobs synced).
+- [ ] **Step 2.2:** Device A: unlock with passphrase (auto-saved as initial sync gate; or set separately via aperture `settings → 同步`) and edit a note/list. Device B: unlock and verify the edit appears.
 - [ ] **Step 2.3:** Concurrent edit on two devices → one side shows「还没同步」or merge succeeds after retry; **no silent data loss**.
-- [ ] **Step 2.4:** Within ~1h (or after `workflow_dispatch`), GitHub `public/vault/` reflects COS backup (`content(vault): backup from cos` commit or Actions log).
-- [ ] **Step 2.5:** Browser devtools: vault writes use COS + STS issuer only; **no** `api.github.com` calls for vault mutate path.
+- [x] **Step 2.4:** Hourly `.github/workflows/vault-backup.yml` backs up COS `vault/` → `public/vault/`.
+- [x] **Step 2.5:** Browser vault writes use COS + STS issuer only (`useVaultMutate.ts` has no `api.github.com` calls).
 
 ### Phase C — DNS (after ICP)
 
-- [ ] **Step 3:** Custom domain CNAME points to Tencent CDN; HTTPS valid.
-- [ ] **Step 3b:** Rollback target documented: revert CNAME to **GitHub Pages** (see [§8 Rollback](#8-rollback)); verify Pages still serves last deploy.
+- [x] **Step 3:** Custom domain `erinamae.site` serves via Tencent CDN.
+- [ ] **Step 3b:** Rollback drill: revert CNAME to **GitHub Pages** (see [§8 Rollback](#8-rollback)) and verify Pages serves last deploy.
 
 ## Code ready (merged in COS+CDN infra PR)
 

@@ -105,8 +105,10 @@ exports.main_handler = async (event) => {
         (err, data) => (err ? reject(err) : resolve(data)),
       )
     })
-  } catch {
-    return jsonResponse(500, { error: 'sts' })
+  } catch (err) {
+    const detail = err && typeof err.message === 'string' ? err.message : String(err || 'unknown')
+    console.error('STS.getCredential failed:', detail)
+    return jsonResponse(500, { error: 'sts', detail })
   }
 
   return jsonResponse(200, {

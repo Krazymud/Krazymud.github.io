@@ -19,7 +19,8 @@ export async function fetchStsTicket(options: {
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) throw new GitHubWriteError(GATE_DENIED)
     const err = typeof data.error === 'string' ? data.error : 'sts'
-    throw new Error(`STS issuer ${res.status}: ${err}`)
+    const detail = typeof data.detail === 'string' && data.detail ? ` (${data.detail})` : ''
+    throw new Error(`STS issuer ${res.status}: ${err}${detail}`)
   }
   return {
     secretId: String(data.secretId),

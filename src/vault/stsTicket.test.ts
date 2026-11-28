@@ -36,6 +36,19 @@ describe('fetchStsTicket', () => {
       }),
     ).rejects.toEqual(new GitHubWriteError(GATE_DENIED))
   })
+
+  it('surfaces detail on 500 sts errors', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ error: 'sts', detail: 'AuthFailure.SecretIdNotFound' }, { status: 500 }),
+    )
+    await expect(
+      fetchStsTicket({
+        fetch: fetchImpl as unknown as typeof fetch,
+        issuerUrl: 'https://example.com/sts',
+        gate: 'secret',
+      }),
+    ).rejects.toThrow('STS issuer 500: sts (AuthFailure.SecretIdNotFound)')
+  })
 })
 
 describe('ticketValid', () => {

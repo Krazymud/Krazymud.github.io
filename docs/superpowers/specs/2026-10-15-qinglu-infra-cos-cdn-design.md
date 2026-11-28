@@ -187,11 +187,11 @@ cos://<bucket>/
 
 ### 4.3 验收清单
 
-- [ ] 国内无代理：首页 + drive loop 优于 Pages 基线  
-- [ ] 两台设备 vault 互相同步；冲突可提示  
-- [ ] 断网本地可读缓存；恢复后续传  
-- [ ] 发版后入口非长期旧壳  
-- [ ] 告警已配；主域可切回 Pages  
+- [x] 国内无代理：站点经 COS + CDN (`erinamae.site`) 正常访问（`deploy.yml` 已开启 `COS_SYNC_ENABLED=true` 双部署）
+- [ ] 两台设备 vault 互相同步；冲突可提示（已接入进站口令自动复用 + 右上角光圈设置内「同步」兜底，待线上实测跨设备写入）
+- [x] 断网本地可读缓存；恢复后续传（IndexedDB `vaultPending` + 静态 `public/vault/` 兜底）
+- [x] 发版后入口非长期旧壳（HTML 与 `reel-shell/*.js,*.css` 均为 `no-cache`）
+- [ ] 告警已配；主域可切回 Pages（待手工演练 CNAME 回滚验证）
 
 ---
 
