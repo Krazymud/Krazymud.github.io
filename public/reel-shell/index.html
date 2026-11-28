@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><script>window.FILM_V="portrait2";window.FILM_JS={"bc-book.js":"tnbnsy","bc-candle.js":"tnd9hs","bc-card.js":"to1erh","bc-collage.js":"tnco07","bc-compass.js":"to17lf","bc-desk.js":"tnpyds","bc-letters.js":"tnbplo","bc-libcard.js":"to1gte","bc-map.js":"tnrhq4","bc-pages.js":"to1gte","bc-petals.js":"to18vn","bc-popup.js":"tncq0l","bc-read.js":"to11bs","bc-reel.js":"to11bs","bc-tex.js":"tnboar","bc-turn.js":"tnco2z","content.js":"radio2","pola.js":"tnrys8","roll-link.js":"portrait1","tray-lt-dive.js":"tnpltd","tray-lt-flow.js":"tnqe1a","tray-lt.js":"tnpf3k","zh.js":"portrait2","lib/BufferGeometryUtils.js":"tnd0f8","lib/GLTFLoader.js":"tnd0f8","lib/three.module.js":"tn9zuj"}</script><meta charset="utf-8">
+<html lang="en"><head><script>window.FILM_V="portrait2";window.FILM_JS={"content.js":"radio2","paper-edit.js":"wall1","pola.js":"wall1","roll-link.js":"portrait1","zh.js":"wall1"}</script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>A Roll For Two</title>
 <!-- 片头要用的字先拿，每一幕再用就是现成的 -->
@@ -49,6 +49,7 @@ iframe.on{opacity:1;pointer-events:auto}
 .menu input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:#f3e6d2}
 .opt{display:flex;gap:10px}.opt u{text-decoration:none;cursor:pointer;opacity:.4;padding-bottom:2px;border-bottom:1px solid transparent}
 .opt u:hover{opacity:.75}.opt u.sel{opacity:1;border-bottom-color:currentColor}.opt u.dis{cursor:not-allowed;opacity:.22}
+.menu .scenes-opt{flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .ap{position:relative}
 .set.sync-warn .ap::after{content:'';position:absolute;right:-2px;top:-2px;width:6px;height:6px;border-radius:50%;background:#ee5546;box-shadow:0 0 6px rgba(238,85,70,.75)}
 .menu .sync-status{font-size:10px;opacity:.85;text-transform:none;letter-spacing:.03em}
@@ -96,6 +97,7 @@ iframe.on{opacity:1;pointer-events:auto}
     <div class="row tr"><i id="mPrev">‹</i><span id="mT">—</span><i id="mNext">›</i></div>
     <div class="row"><span class="k">clarity</span><span class="opt" id="qOpt"><u data-q="smooth">smooth</u><u data-q="standard">standard</u><u data-q="sharp">sharp</u></span></div>
     <div class="row" id="polaRow" hidden><span class="k">polaroids</span><b id="polaGo">take them home</b></div>
+    <div class="row scene-row"><span class="k">scenes</span><span class="opt scenes-opt" id="sOpt"><u data-s="0">opening</u><u data-s="1">radio</u><u data-s="2">notes</u><u data-s="3">lists</u><u data-s="4">wall</u></span></div>
     <div class="row"><span class="k">language</span><span class="opt" id="lOpt"><u data-l="en">EN</u><u data-l="zh">中文</u></span></div>
     <div class="row" id="syncRow" hidden><span class="k">sync</span><span class="sync-acts"><span class="sync-status" id="syncStatus"></span><button type="button" id="syncRetry" hidden>retry</button><button type="button" id="syncEdit">set</button></span></div>
     <div class="row" id="syncFormRow" hidden><form class="sync-form" id="syncForm"><input type="password" id="syncGate" autocomplete="off" placeholder="同步口令"><button type="submit">save</button><button type="button" id="syncForget" hidden>clear</button></form></div>
@@ -104,19 +106,16 @@ iframe.on{opacity:1;pointer-events:auto}
 </div>
 <div class="np" id="np"><i>♪</i><span id="npT"></span></div>
 <style>@font-face{font-family:'JB Mono';src:url(font/jbmono.woff2) format('woff2')}</style>
-<script src="zh.js?v=portrait2"></script>
+<script src="zh.js?v=wall1"></script>
 <script src="vault-bridge.js"></script>
 <script src="content.js?v=radio2"></script>
 <script src="roll-link.js?v=vaultcta2"></script>
-<script src="pola.js?v=tnrys8"></script>
+<script src="pola.js?v=wall1"></script>
 <script>
-// 整卷的顺序。显影盘里面自己装着照片墙（tray 暗一下进 wall），所以这里算一幕
-const SCENES=['opening.html','frame-c.html','frame-e.html','frame-lists.html','rolls.html?enter=bag','tray.html?lt','torch-comic.html','book-cover.html','credits.html'];
-// 三个 3D 大场景不提前加载：提前加载会在后台抢资源（上一幕打字、翻信时卡），
-// 显影盘还会在客人圈照片之前就读走「要洗哪几张」。等上一幕喊 prep（快演完了）或者真要切过去时再加载
-const HEAVY=new Set([4,5,7]);
-// 这几幕 iframe 的 load 到了画面还是黑的（模型还在装），等它自己喊 ready 才算装好；喊不出来的话最多等 25 秒
-const SAYS_READY=new Set([4,5,7]);
+// 整卷的顺序：保留第 1–4 幕，第 5 幕直达照片墙
+const SCENES=['opening.html','frame-c.html','frame-e.html','frame-lists.html','wall.html'];
+const HEAVY=new Set();
+const SAYS_READY=new Set();
 // 整卷的歌：从收音机主持人说完开始，一直放到片尾。客人挑一首或者排几首，按顺序接着放
 // 都是过了版权期的老录音（music/LICENSE.txt）；客人可以换、删、排顺序，也可以放自己的歌。列表循环，只留一首就是单曲循环
 // 专属设置（服务器 custom.json）里有自己的歌单就用它（文件在客人的 x/）
@@ -127,6 +126,7 @@ const MUSIC=window.CUSTOM?.music||[
 ];
 const q=new URLSearchParams(location.search),BOOT=window.FILM_V||Date.now().toString(36);   // 服务器给了版本号就用它（同一版每次地址一样，浏览器能用存着的）
 let cur=+q.get('s')||0,now=null,next=null,busy=false;
+if(cur<0||cur>=SCENES.length)cur=0;
 const veil=document.getElementById('veil'),music=document.getElementById('music');
 function load(i){if(i>=SCENES.length)return null;const f=document.createElement('iframe');f.src=SCENES[i]+(SCENES[i].includes('?')?'&':'?')+'b='+BOOT;f.dataset.i=i;f.allow='autoplay';document.body.insertBefore(f,veil);
   const ok=()=>{if(!f.dataset.ready){f.dataset.ready=1;f.dispatchEvent(new Event('ready'))}};
@@ -136,7 +136,7 @@ function show(f){f.classList.add('on');f.style.transition='';f.style.opacity='';
   if(f.dataset.ready)go();else f.addEventListener('ready',go,{once:true})}
 addEventListener('load',()=>{});
 function boot(){if(cur===0)try{['aroll.dev','aroll.marks'].forEach(k=>sessionStorage.removeItem(k))}catch(e){}
-  now=load(cur);show(now);preload();warm(cur)}
+  now=load(cur);show(now);preload();warm(cur);markScene();if(cur===SCENES.length-1)polaOn()}
 // 手机上片头和收音机两幕一起画（滤镜、遮罩、模糊）会把进程打崩，Safari 刷新几次后显示「重复出现的问题」。
 // 手机不提前装下一幕；要切的时候 advance 再装。桌面仍提前装，转场不用等。
 const LEAN=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||!!(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
@@ -203,21 +203,13 @@ const FX={
 // ---- 闲时先下（11.02）：前面几幕放着、网空着的时候，把后面三个大场景要的文件悄悄下进浏览器缓存 ----
 // 只下载、不执行（不装 iframe），所以不会卡正在放的这一幕，暗房也不会提前读走圈了哪几张。她朋友那边一个请求一两秒，攒到转场再拿就是黑屏
 // 脚本地址要跟服务器改写出来的一字不差（x.js?v=版本）才用得上缓存；本地没有版本号，就用原地址
-const WARM=(()=>{const C=window.CONTENT,JV=window.FILM_JS||{},js=f=>f+(JV[f]?'?v='+JV[f]:''),P=f=>f&&f.photo,S=f=>f&&(f.thumb||f.photo),B=C.book||{};
+const WARM=(()=>{
   return [
-    // 片头起：胶卷那幕
-    {at:LEAN?2:0,to:4,list:()=>[js('lib/three.module.js'),'img/wood.jpg',...C.rolls.flatMap(r=>r.frames.map(S)),...C.rolls[1].frames.map(P)]},
-    // 清单起：暗房（第 4 卷都可能被圈，八张都下）
-    {at:3,to:5,list:()=>[...['tray-lt.js','tray-lt-dive.js','tray-lt-flow.js'].map(js),...['col','nor_gl','rough'].map(k=>`img/steel/steel_${k}.jpg`),...C.rolls[3].frames.map(P)]},
-    // 暗房起：书
-    {at:5,to:7,list:()=>[
-      ...'bc-tex bc-card bc-book bc-desk bc-read bc-turn bc-candle bc-pages bc-popup bc-map bc-compass bc-petals bc-libcard bc-reel bc-collage bc-letters lib/GLTFLoader lib/BufferGeometryUtils'.split(' ').map(f=>js(f+'.js')),
-      ...['Allura','InstrumentSerif-italic','CourierPrime-normal','IMFell-normal'].map(f=>`font/${f}.woff2`),
-      'models/compass/seadogs_compass_1k.gltf','models/compass/seadogs_compass.bin',...['nor_gl','diff','arm'].map(k=>`models/compass/textures/seadogs_compass_${k}_1k.jpg`),
-      'models/projector/filmstrip_projector_8mm_1k.gltf','models/projector/filmstrip_projector_8mm.bin',...['nor_gl','diff','arm'].map(k=>`models/projector/textures/filmstrip_projector_8mm_${k}_1k.jpg`),
-      'img/leather_nor_gl.jpg','img/leather_rough.jpg','img/feather.jpg','img/ticket.webp','img/camera.webp','img/env_cafe.jpg',
-      ...'collage/bfly-brown.webp collage/bfly-orange.webp collage/bfly-yellow.webp collage/filmad.jpg collage/greyhound.webp collage/news.jpg collage/seventh-heaven.jpg collage/stamp-ca.jpg collage/stamp-ct.jpg collage/stamp-mi.jpg daisy/daisy-pressed.webp daisy/daisy-sprig.webp daisy/fmn-pressed.webp library/card-1916.jpg library/notice-paper.jpg library/notice-print.png library/pocket-1959.jpg library/stamper.webp map-china-1910.jpg fx/flame_02.png fx/flame_05.png fx/flame_06.png fx/smoke_01.png fx/smoke_02.png'.split(' ').map(n=>'img/'+n),
-      P(B.cover),P(B.theater),P(B.compass),...(B.collage||[]).map(P),...(B.map||[]).map(P),'img/reel/libreel.mp4']}]})();
+    {at:2,to:4,list:()=>[
+      ...['sunrise','harvest-cover','lonesome','sweetheart','seventh','harvest-p1','citylights','pandora','wings'].map(n=>`img/wall/${n}.jpg`),
+      'img/ticket.webp','img/daisy/daisy-pressed.webp','img/daisy/fmn-pressed.webp','img/collage/stamp-ca.jpg','img/collage/stamp-mi.jpg'
+    ]}
+  ]})();
 const warmQ=[],warmSeen=new Set();let warmRun=0;
 function warmNext(){while(warmRun<3&&warmQ.length){const u=warmQ.shift();warmRun++;
   fetch(u,{priority:'low'}).then(r=>r.ok?r.blob():null).catch(()=>{}).finally(()=>{warmRun--;warmNext()})}}
@@ -225,11 +217,10 @@ function warmNext(){while(warmRun<3&&warmQ.length){const u=warmQ.shift();warmRun
 function warm(i){setTimeout(()=>{for(const w of WARM){if(w.done||i<w.at||i>=w.to)continue;w.done=true;
   try{for(const u of w.list())if(u&&!warmSeen.has(u)){warmSeen.add(u);warmQ.push(u)}}catch(e){}}warmNext()},3000)}
 async function advance(fx){if(busy||cur+1>=SCENES.length)return;busy=true;
-  // 大场景还没加载好：先黑下去，黑着把它装好（three.js 起来要一会儿），再亮
   if(!next||!next.dataset.ready){veil.className='veil';await tween(veil,{opacity:1},700,'ease-in');now.remove();
     if(!next)preload(true);const lt=setTimeout(()=>veil.classList.add('wait'),1500);await loaded(next);clearTimeout(lt);veil.classList.remove('wait');await wait(700);show(next);await wait(250);await tween(veil,{opacity:0},900,'ease-out')}
   else{const a=now;await (FX[fx]||FX.black)(a,next);a.remove()}
-  now=next;cur++;preload();warm(cur);busy=false}
+  now=next;cur++;preload();warm(cur);markScene();if(cur===SCENES.length-1)polaOn();busy=false}
 // ---- 音乐：一首接一首，放完从头 ----
 let mi=0,VOL=.7;try{const v=localStorage.getItem('aroll.vol');if(v!==null)VOL=+v}catch(e){}
 let ducked=false;
@@ -275,10 +266,27 @@ mOn.onclick=()=>setMute(!muted);
 // 语言：存在浏览器里；换了就从这一幕重新装（每一幕装的时候才读语言）
 {const lOpt=document.getElementById('lOpt');lOpt.querySelectorAll('u').forEach(u=>{u.classList.toggle('sel',u.dataset.l===(window.ROLL_LANG||'en'));
   u.onclick=()=>{if(u.dataset.l===(window.ROLL_LANG||'en'))return;try{localStorage.setItem('aroll.lang',u.dataset.l)}catch(e){}location.href=location.pathname+'?s='+cur}})}
-// 拍立得：看完照片墙才出现（同一个窗口里重看也还在）
+// 拍立得：进入照片墙即可出现（同一个窗口里重看也还在）
 const polaRow=document.getElementById('polaRow');const polaOn=()=>{polaRow.hidden=false;try{sessionStorage.setItem('aroll.pola','1')}catch(e){}};
 try{if(sessionStorage.getItem('aroll.pola'))polaRow.hidden=false}catch(e){}
 document.getElementById('polaGo').onclick=()=>{setEl.classList.remove('open');POLA.open()};
+// 幕次快捷跳转
+const sOpt=document.getElementById('sOpt');
+function markScene(){if(!sOpt)return;sOpt.querySelectorAll('u').forEach(u=>u.classList.toggle('sel',+u.dataset.s===cur))}
+async function jumpTo(target){
+  if(busy)return;
+  if(target===cur||target<0||target>=SCENES.length){setEl.classList.remove('open');return}
+  busy=true;setEl.classList.remove('open');
+  veil.className='veil';await tween(veil,{opacity:1},360,'ease-in');
+  if(now)now.remove();if(next)next.remove();next=null;
+  cur=target;now=load(cur);markScene();
+  const lt=setTimeout(()=>veil.classList.add('wait'),1500);await loaded(now);clearTimeout(lt);veil.classList.remove('wait');
+  show(now);preload();warm(cur);if(cur===SCENES.length-1)polaOn();
+  await wait(120);await tween(veil,{opacity:0},500,'ease-out');
+  busy=false;
+}
+if(sOpt)sOpt.querySelectorAll('u').forEach(u=>{u.onclick=()=>jumpTo(+u.dataset.s)});
+markScene();
 // 音效音量：只存下来，各幕自己从 roll-link.js 那边跟着变（storage 事件）
 {const sfx=document.getElementById('sfx');let v=1;try{const s=localStorage.getItem('aroll.sfx');if(s!==null)v=+s}catch(e){}
   sfx.value=Math.round(v*100);sfx.style.setProperty('--v',sfx.value+'%');
@@ -331,12 +339,11 @@ addEventListener('message',e=>{const d=e.data;if(!d||!d.roll)return;
   else if(d.roll==='pola'){polaOn()}
   else if(d.roll==='ready'){document.querySelectorAll('iframe').forEach(f=>{if(e.source===f.contentWindow&&f.sayReady)f.sayReady()})}
   else if(d.roll==='done'){console.log('[roll] done',d.fx,'from',fromNow?SCENES[cur]:'(not current, ignored)');if(fromNow)advance(d.fx)}
-  else if(d.roll==='music'){if(d.cmd==='list')syncTracks();else if(String(d.cmd).startsWith('track:'))pickTrack(+d.cmd.slice(6));else if(d.cmd==='play')playMusic();else if(d.cmd==='kick'){if(cur>1&&cur<SCENES.length-1)playMusic()}else if(d.cmd==='duck'){ducked=true;fade(VOL*.3,800)}else if(d.cmd==='unduck'){ducked=false;fade(VOL,1200)}else if(d.cmd==='stop'){stopped=true;fade(0,2500);np.classList.remove('on')}
-    // 放映机放带声音的片子：歌先停，片子放完接着放（专属设置 reel.sound）
+  else if(d.roll==='music'){if(d.cmd==='list')syncTracks();else if(String(d.cmd).startsWith('track:'))pickTrack(+d.cmd.slice(6));else if(d.cmd==='play')playMusic();else if(d.cmd==='kick'){if(cur>1)playMusic()}else if(d.cmd==='duck'){ducked=true;fade(VOL*.3,800)}else if(d.cmd==='unduck'){ducked=false;fade(VOL,1200)}else if(d.cmd==='stop'){stopped=true;fade(0,2500);np.classList.remove('on')}
     else if(d.cmd==='hush'){if(started&&!music.paused){hushed=true;fade(0,800)}}else if(d.cmd==='unhush'){if(hushed){hushed=false;music.play().catch(()=>{});fade(ducked?VOL*.3:VOL,1500)}}}
-  else if(d.roll==='paper-save'||d.roll==='paper-delete'){if(now&&e.source===now.contentWindow){try{window.parent.postMessage(d,'*')}catch(err){}}}
-  else if(d.roll==='paper-result'){if(e.source===window.parent&&now){try{now.contentWindow.postMessage(d,'*')}catch(err){}}}
-  else if(d.roll==='vault-content'&&d.content){window.CONTENT=d.content;if(d.content.__lang)window.ROLL_LANG=d.content.__lang;document.querySelectorAll('iframe').forEach(f=>{try{f.contentWindow.postMessage(d,'*')}catch(err){}})}
+  else if(d.roll==='paper-save'||d.roll==='paper-delete'||d.roll==='photo-add'||d.roll==='photo-delete'||d.roll==='photo-full'){if(fromNow){try{window.parent.postMessage(d,'*')}catch(err){}}}
+  else if(d.roll==='paper-result'||d.roll==='photo-result'||d.roll==='photo-full-result'){if(e.source===window.parent&&now){try{now.contentWindow.postMessage(d,'*')}catch(err){}}}
+  else if(d.roll==='vault-content'&&d.content){window.CONTENT=d.content;if(d.content.__lang)window.ROLL_LANG=d.content.__lang;if(window.POLA&&window.POLA.refresh)window.POLA.refresh();document.querySelectorAll('iframe').forEach(f=>{try{f.contentWindow.postMessage(d,'*')}catch(err){}})}
   else if(d.roll==='vault-sync-state'){if(e.source===window.parent)renderSyncState(d)}
   else if(d.roll==='open-sync'){if(fromNow){setEl.classList.add('open');syncFormRow.hidden=false;syncGate.focus()}}
   else if(d.roll==='restart'){location.href=location.pathname}});

@@ -70,7 +70,7 @@
 
       const corners = root.querySelectorAll('.corner')
       if (corners[0]) corners[0].textContent = isList ? '第 4 幕' : '第 3 幕'
-      if (corners[1]) corners[1].textContent = isList ? '4 / 9' : '3 / 9'
+      if (corners[1]) corners[1].textContent = isList ? '4 / 5' : '3 / 5'
 
       const pages = (() => {
         const src =

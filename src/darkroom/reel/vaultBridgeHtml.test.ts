@@ -8,7 +8,7 @@ describe('reel-shell vault-bridge wiring', () => {
   it('loads vault-bridge before content.js on every scene html', () => {
     const htmlFiles = readdirSync(shellDir).filter((f) => f.endsWith('.html'))
     const withContent = htmlFiles.filter((f) => readFileSync(join(shellDir, f), 'utf8').includes('content.js'))
-    expect(withContent.length).toBeGreaterThan(5)
+    expect(withContent.length).toBe(6)
     for (const file of withContent) {
       const html = readFileSync(join(shellDir, file), 'utf8')
       const bridge = html.indexOf('<script src="vault-bridge.js"')

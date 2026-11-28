@@ -3,7 +3,8 @@
 // 尺寸照 mini 拍立得：54×86mm，照片 46×62mm（上 6、左右 4、下 18 留白）。画的时候 1mm = 16px
 (()=>{
 const MM=16,W=54*MM,H=86*MM,IX=4*MM,IY=6*MM,IW=46*MM,IH=62*MM;
-const C=window.CONTENT,R4=C.rolls[3],FRAMES=R4.frames.slice(0,8);
+const getFrames=()=>{const C=window.CONTENT||{};const w=Array.isArray(C.wall)&&C.wall.length?C.wall:((C.rolls&&C.rolls[3]&&C.rolls[3].frames)||[]);return w.slice(-8)};
+const rollTitle=()=>{const C=window.CONTENT||{};return (C.rolls&&C.rolls[3]&&C.rolls[3].name)||'暗房'};
 const fontsReady=Promise.all([["Reenie","font/ReenieBeanie-normal.woff2"],["Courier Prime","font/CourierPrime-normal.woff2"],["JB Mono","font/jbmono.woff2"]]
   .map(([n,u])=>new FontFace(n,`url(${u})`).load().then(f=>document.fonts.add(f)).catch(()=>{})));
 const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
@@ -16,22 +17,22 @@ function paper(x,tint){x.fillStyle=tint;x.fillRect(0,0,W,H);
 // 一行一行往里放字，超宽就换行（中文没有空格就一个字一个字断）
 function wrap(x,text,maxW){const ls=[''];for(const ch of String(text||'')){const cur=ls[ls.length-1]+ch;if(x.measureText(cur).width<=maxW||!ls[ls.length-1]){ls[ls.length-1]=cur;continue}
   const sp=cur.lastIndexOf(' ');if(sp>0&&ch!==' '){ls[ls.length-1]=cur.slice(0,sp);ls.push(cur.slice(sp+1))}else ls.push(ch.trim())}return ls}
-async function front(fr,i){const c=mk(),x=c.getContext('2d');paper(x,'#f1eadc');
-  // 用压过的那份（长边 1600）：拍立得只有 54×86mm，打印绰绰有余。以前拿 3200 的原片，一张一两兆，有一张没拿到整个面板就空着（11.03 悦玩的时候）
+async function front(fr,i){const C=window.CONTENT,c=mk(),x=c.getContext('2d');paper(x,'#f1eadc');
+  // 用压过的那份（长边 1600）：拍立得只有 54×86mm，打印绰绰有余。
   const im=await (window.ROLL&&ROLL.img?ROLL.img(fr.photo):img(fr.photo));
   x.save();x.filter='sepia(.12) saturate(.95) contrast(1.03)';C.drawCrop(x,im,fr,IX,IY,IW,IH);x.restore();
   // 照片四周一圈细细的阴影，像压在相纸里
   x.strokeStyle='rgba(40,25,10,.25)';x.lineWidth=2;x.strokeRect(IX,IY,IW,IH);
   x.fillStyle='#b0281e';x.font=`400 ${9*MM}px Reenie`;x.textBaseline='alphabetic';x.textAlign='right';x.fillText(fr.date||'',W-IX-MM,H-6*MM);
-  x.textAlign='left';x.fillStyle='rgba(60,40,20,.5)';x.font=`400 ${2.2*MM}px 'JB Mono'`;x.fillText(`${(R4.name||'').toUpperCase()} · ${String(i+1).padStart(2,'0')}`,IX+MM,H-6.2*MM);
+  x.textAlign='left';x.fillStyle='rgba(60,40,20,.5)';x.font=`400 ${2.2*MM}px 'JB Mono'`;x.fillText(`${rollTitle().toUpperCase()} · ${String(i+1).padStart(2,'0')}`,IX+MM,H-6.2*MM);
   return c}
 async function back(fr,i){const c=mk(),x=c.getContext('2d');paper(x,'#ece2cf');
   x.fillStyle='#b0281e';x.font=`400 ${10*MM}px Reenie`;x.textAlign='left';x.textBaseline='alphabetic';x.fillText(fr.date||'',6*MM,16*MM);
   x.fillStyle='#2a1a0e';x.font=`400 ${3.4*MM}px 'Courier Prime'`;wrap(x,fr.line,W-12*MM).slice(0,12).forEach((l,j)=>x.fillText(l,6*MM,26*MM+j*5.6*MM));
-  x.fillStyle='rgba(60,40,20,.45)';x.font=`400 ${2*MM}px 'JB Mono'`;x.fillText(`A ROLL FOR TWO · ROLL 04 · FRAME ${String(i+1).padStart(2,'0')}`,6*MM,H-7*MM);
+  x.fillStyle='rgba(60,40,20,.45)';x.font=`400 ${2*MM}px 'JB Mono'`;x.fillText(`A ROLL FOR TWO · FRAME ${String(i+1).padStart(2,'0')}`,6*MM,H-7*MM);
   return c}
 let made=null;
-const all=()=>made||(made=fontsReady.then(()=>Promise.all(FRAMES.map(async(fr,i)=>({f:await front(fr,i),b:await back(fr,i)})))));
+const all=()=>made||(made=fontsReady.then(()=>Promise.all(getFrames().map(async(fr,i)=>({f:await front(fr,i),b:await back(fr,i)})))));
 const blob=(c,q=.92)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
 
 // ---- zip：只存不压（jpg 本来就压过了），自己拼文件头，不用外面的库 ----
@@ -86,6 +87,6 @@ document.getElementById('polaPr').onclick=e=>busy(e.target,print);
 document.getElementById('polaX').onclick=()=>el.classList.remove('on');
 el.onclick=e=>{if(e.target===el)el.classList.remove('on')};
 // _all / _zip 留给调试：拿画好的正反面、拼 zip，不用真的点下载
-window.POLA={_all:all,_zip:zip,open(){el.classList.add('on');const box=document.getElementById('pola8');if(box.children.length)return;
+window.POLA={_all:all,_zip:zip,refresh(){made=null;const box=document.getElementById('pola8');if(box)box.innerHTML=''},open(){el.classList.add('on');const box=document.getElementById('pola8');if(box.children.length)return;
   all().then(P=>P.forEach(p=>{const i=new Image();i.src=p.f.toDataURL('image/jpeg',.7);box.appendChild(i)}))}};
 })();

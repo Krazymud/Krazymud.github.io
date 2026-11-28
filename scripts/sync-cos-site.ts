@@ -106,12 +106,7 @@ export function purgeUrlList(domain: string | undefined): string[] {
     `${root}/reel-shell/zh.js`,
     `${root}/reel-shell/content.js`,
     `${root}/reel-shell/pola.js`,
-    `${root}/reel-shell/rolls.html`,
-    `${root}/reel-shell/tray.html`,
     `${root}/reel-shell/wall.html`,
-    `${root}/reel-shell/torch-comic.html`,
-    `${root}/reel-shell/book-cover.html`,
-    `${root}/reel-shell/credits.html`,
   ]
 }
 

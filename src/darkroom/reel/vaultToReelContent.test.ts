@@ -49,6 +49,11 @@ describe('vaultToReelContent', () => {
     expect(blob).not.toMatch(/Tong|CCC|u\/[0-9a-f]{8}/)
     expect(content.rolls[0].frames[0].photo).toBe('blob:a')
     expect(content.picks.opening[0].photo).toBe('blob:a')
+    expect(content.wall.map((w) => ({ hash: w.hash, month: w.month, isoDate: w.isoDate, line: w.line }))).toEqual([
+      { hash: 'a', month: '2026-03', isoDate: '2026-03-01', line: '海' },
+      { hash: 'b', month: '2026-04', isoDate: '2026-04-02', line: '' },
+      { hash: 'c', month: '2026-05', isoDate: '2026-05-03', line: '山' },
+    ])
   })
 
   it('offers one blank page when notes or lists are empty', () => {

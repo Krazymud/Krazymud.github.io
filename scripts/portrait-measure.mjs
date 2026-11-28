@@ -62,19 +62,7 @@ const letter = await letterPage.evaluate(() => {
 await phoneCtx.close()
 if (letter.font < 16 || letter.n < 5 || !letter.inView || !letter.paperInView || !letter.clear) throw new Error('letter ' + JSON.stringify(letter))
 
-for (const path of ['/rolls.html', '/tray.html?lt', '/book-cover.html']) {
-  await open(path)
-  await page.waitForTimeout(2000)
-  const gl = await page.evaluate(() => {
-    const c = document.querySelector('canvas')
-    const b = c ? c.getBoundingClientRect() : { width: 0, height: 0 }
-    const f = document.querySelector('.frame').getBoundingClientRect()
-    return { w: b.width, h: b.height, fw: f.width, fh: f.height, portrait: document.getElementById('stage').classList.contains('portrait') }
-  })
-  if (!gl.portrait || Math.abs(gl.w - gl.fw) > 2 || Math.abs(gl.h - gl.fh) > 2) throw new Error(path + ' canvas ' + JSON.stringify(gl))
-}
-
-const SCENES = ['/opening.html', '/frame-c.html', '/frame-e.html', '/frame-lists.html', '/rolls.html', '/tray.html', '/torch-comic.html', '/book-cover.html', '/credits.html']
+const SCENES = ['/opening.html', '/frame-c.html', '/frame-e.html', '/frame-lists.html', '/wall.html']
 await page.setViewportSize({ width: 844, height: 390 })
 const wide = []
 for (const path of SCENES) {

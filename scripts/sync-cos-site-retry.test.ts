@@ -119,6 +119,8 @@ describe('cacheControl / html put policy', () => {
     expect(urls).toContain('https://erinamae.site/reel-shell/paper-edit.js')
     expect(urls).toContain('https://erinamae.site/reel-shell/portrait.css')
     expect(urls).toContain('https://erinamae.site/reel-shell/zh.js')
+    expect(urls).toContain('https://erinamae.site/reel-shell/wall.html')
+    expect(urls).not.toContain('https://erinamae.site/reel-shell/rolls.html')
   })
 })
 

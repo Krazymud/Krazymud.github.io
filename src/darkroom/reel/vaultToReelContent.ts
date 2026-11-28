@@ -64,7 +64,9 @@ function frameFromPhoto(photo: PhotoEntry | undefined, urls: ReelPhotoUrls, i: n
 }
 
 function sortedPhotos(photos: PhotoEntry[]): PhotoEntry[] {
-  return [...photos].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.hash.localeCompare(b.hash))
+  return [...photos].sort(
+    (a, b) => Date.parse(a.date) - Date.parse(b.date) || a.source.localeCompare(b.source) || a.hash.localeCompare(b.hash),
+  )
 }
 
 function earliestSince(photos: PhotoEntry[], fallback: string): string {
@@ -127,11 +129,25 @@ export function vaultToReelContent(input: ReelContentInput) {
   const cover = frameFromPhoto(photos[0], input.urls, 0)
   const torchPhoto = frameFromPhoto(photos[photos.length - 1] ?? photos[0], input.urls, photos.length || 0)
 
+  const wall = photos.map((photo, i) => {
+    const f = frameFromPhoto(photo, input.urls, i, photo.caption || '')
+    return {
+      ...f,
+      source: photo.source,
+      hash: photo.hash,
+      isoDate: photo.date,
+      month: /^\d{4}-\d{2}/.test(photo.date) ? photo.date.slice(0, 7) : '',
+      width: photo.width || 4,
+      height: photo.height || 3,
+    }
+  })
+
   return {
     __vault: true,
     names: { to: '', from: '', both: copy.siteName, sign: '·' },
     since,
     rolls,
+    wall,
     picks: {
       opening: pick(8, 0),
       radio: pick(7, 1),

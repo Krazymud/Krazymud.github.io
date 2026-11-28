@@ -44,6 +44,8 @@ const vault = vi.hoisted(() => ({
   saveList: vi.fn(),
   deleteNote: vi.fn(),
   deleteList: vi.fn(),
+  addPhoto: vi.fn(),
+  deletePhoto: vi.fn(),
   tokenSaved: false,
   syncing: false,
   unsynced: false,
@@ -307,5 +309,86 @@ describe('ReelShellHost', () => {
     expect(vault.forgetToken).toHaveBeenCalledTimes(1)
     expect(vault.retrySync).toHaveBeenCalledTimes(1)
     expect(vault.lock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps iframe mounted across photo updates and handles photo-add, photo-delete, and photo-full', async () => {
+    vault.addPhoto.mockResolvedValue({ ok: true })
+    vault.deletePhoto.mockResolvedValue({ ok: true })
+    const { rerender } = render(<ReelShellHost />)
+    const iframe = await screen.findByTestId('reel-shell')
+
+    vault.photos = [
+      ...vault.photos,
+      {
+        source: 'web/photos/p3',
+        thumb: 'photos/p3-thumb',
+        full: 'photos/p3-full',
+        caption: '新',
+        date: '2026-11-28',
+        width: 800,
+        height: 600,
+        hash: 'ph3',
+      },
+    ]
+    rerender(<ReelShellHost />)
+    await waitFor(() => expect(vault.readBlob).toHaveBeenCalledWith('photos/p3-thumb'))
+    expect(screen.getByTestId('reel-shell')).toBe(iframe)
+
+    const fullBuf = new Uint8Array([1, 2, 3]).buffer
+    const thumbBuf = new Uint8Array([4, 5]).buffer
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          roll: 'photo-add',
+          id: 'pa1',
+          photo: { caption: '海边', date: '2026-11-28', width: 1200, height: 900, full: fullBuf, thumb: thumbBuf },
+        },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+    await waitFor(() =>
+      expect(vault.addPhoto).toHaveBeenCalledWith({
+        caption: '海边',
+        date: '2026-11-28',
+        width: 1200,
+        height: 900,
+        full: new Uint8Array([1, 2, 3]),
+        thumb: new Uint8Array([4, 5]),
+      }),
+    )
+    await waitFor(() =>
+      expect(mockContentWindow.postMessage).toHaveBeenCalledWith(
+        { roll: 'photo-result', id: 'pa1', ok: true, reason: undefined },
+        '*',
+      ),
+    )
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { roll: 'photo-full', id: 'pf1', hash: 'ph1' },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+    await waitFor(() => expect(vault.readBlob).toHaveBeenCalledWith('photos/p1-full'))
+    await waitFor(() =>
+      expect(mockContentWindow.postMessage).toHaveBeenCalledWith(
+        { roll: 'photo-full-result', id: 'pf1', hash: 'ph1', url: 'blob:test' },
+        '*',
+      ),
+    )
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { roll: 'photo-delete', id: 'pd1', source: 'photos/p1' },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+    await waitFor(() => expect(vault.deletePhoto).toHaveBeenCalledWith('photos/p1'))
+    await waitFor(() =>
+      expect(mockContentWindow.postMessage).toHaveBeenCalledWith(
+        { roll: 'photo-result', id: 'pd1', ok: true, reason: undefined },
+        '*',
+      ),
+    )
   })
 })

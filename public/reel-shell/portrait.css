@@ -64,3 +64,11 @@
 #stage.portrait .rollup .role{font-size:12px}
 #stage.portrait .thend{left:12%;width:76%}
 #stage.portrait .thend p{font-size:40px}
+#stage.portrait .wall-bar{left:14px;right:14px;bottom:14px;gap:8px;padding:6px 10px}
+#stage.portrait .wall-bar button{min-height:44px;padding:0 12px;font-size:12px}
+#stage.portrait .wall-bar .scrub{min-width:60px}
+#stage.portrait .hint.wall-hint{bottom:74px;font-size:24px}
+#stage.portrait .peek .big{width:min(360px,88vw);height:min(280px,68vw);margin:0;transform:translate(-50%,-54%)}
+#stage.portrait .up-box{width:min(420px,92vw);padding:18px 16px}
+#stage.portrait .up-acts button{min-height:44px}
+#stage.phonewide .wall-bar{left:18px;right:18px;bottom:10px}
