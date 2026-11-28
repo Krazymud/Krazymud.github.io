@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><script>window.FILM_V="portrait2";window.FILM_JS={"content.js":"radio2","paper-edit.js":"wall1","pola.js":"wall1","roll-link.js":"portrait1","zh.js":"wall1"}</script><meta charset="utf-8">
+<html lang="en"><head><script>window.FILM_V="onekey1";window.FILM_JS={"content.js":"radio2","paper-edit.js":"onekey1","pola.js":"wall1","roll-link.js":"portrait1","zh.js":"onekey1"}</script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>A Roll For Two</title>
 <!-- 片头要用的字先拿，每一幕再用就是现成的 -->
@@ -55,12 +55,9 @@ iframe.on{opacity:1;pointer-events:auto}
 .menu .sync-status{font-size:10px;opacity:.85;text-transform:none;letter-spacing:.03em}
 .menu .sync-status.warn{color:#ffcf8f;opacity:1}
 .menu .sync-acts{display:flex;align-items:center;gap:8px}
-.menu .sync-acts button,.menu .sync-form button{background:none;border:0;padding:2px 4px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:#f3e6d2;opacity:.75;cursor:pointer}
-.menu .sync-acts button:hover,.menu .sync-form button:hover{opacity:1}
-.menu .sync-acts button[hidden],.menu .sync-form button[hidden]{display:none}
-.menu .sync-form{display:flex;align-items:center;gap:6px;width:100%}
-.menu .sync-form input[type=password]{flex:1;min-width:0;padding:4px 6px;border-radius:4px;border:1px solid rgba(243,230,210,.25);background:rgba(0,0,0,.35);color:#f3e6d2;font:inherit;text-transform:none;letter-spacing:.03em;outline:none}
-.menu .sync-form input[type=password]:focus{border-color:rgba(243,230,210,.6)}
+.menu .sync-acts button{background:none;border:0;padding:2px 4px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:#f3e6d2;opacity:.75;cursor:pointer}
+.menu .sync-acts button:hover{opacity:1}
+.menu .sync-acts button[hidden]{display:none}
 /* 左下角一行小字：正在放哪首。点一下静音/再点放回来 */
 .np{display:none;position:fixed;left:22px;bottom:16px;z-index:20;font:400 10px/1.5 'JB Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#f3e6d2;opacity:0;transition:opacity 1.5s;cursor:pointer;user-select:none}
 .np.on{opacity:.38}.np.on:hover{opacity:.75}
@@ -99,14 +96,13 @@ iframe.on{opacity:1;pointer-events:auto}
     <div class="row" id="polaRow" hidden><span class="k">polaroids</span><b id="polaGo">take them home</b></div>
     <div class="row scene-row"><span class="k">scenes</span><span class="opt scenes-opt" id="sOpt"><u data-s="0">opening</u><u data-s="1">radio</u><u data-s="2">notes</u><u data-s="3">lists</u><u data-s="4">wall</u></span></div>
     <div class="row"><span class="k">language</span><span class="opt" id="lOpt"><u data-l="en">EN</u><u data-l="zh">中文</u></span></div>
-    <div class="row" id="syncRow" hidden><span class="k">sync</span><span class="sync-acts"><span class="sync-status" id="syncStatus"></span><button type="button" id="syncRetry" hidden>retry</button><button type="button" id="syncEdit">set</button></span></div>
-    <div class="row" id="syncFormRow" hidden><form class="sync-form" id="syncForm"><input type="password" id="syncGate" autocomplete="off" placeholder="同步口令"><button type="submit">save</button><button type="button" id="syncForget" hidden>clear</button></form></div>
+    <div class="row" id="syncRow" hidden><span class="k">sync</span><span class="sync-acts"><span class="sync-status" id="syncStatus"></span><button type="button" id="syncRetry" hidden>retry</button></span></div>
     <div class="row" id="lockRow" hidden><span class="k">darkroom</span><b id="lockBtn">lock</b></div>
   </div>
 </div>
 <div class="np" id="np"><i>♪</i><span id="npT"></span></div>
 <style>@font-face{font-family:'JB Mono';src:url(font/jbmono.woff2) format('woff2')}</style>
-<script src="zh.js?v=wall1"></script>
+<script src="zh.js?v=onekey1"></script>
 <script src="vault-bridge.js"></script>
 <script src="content.js?v=radio2"></script>
 <script src="roll-link.js?v=vaultcta2"></script>
@@ -298,7 +294,7 @@ document.getElementById('mPrev').onclick=()=>skip(-1);document.getElementById('m
 music.addEventListener('play',()=>{mT.textContent=MUSIC[mi].title});
 let fadeT,fading=false,hushed=false;const fadeT0=()=>fading;function fade(to,ms){clearInterval(fadeT);fading=true;const from=music.volume,t0=performance.now();fadeT=setInterval(()=>{const u=Math.min(1,(performance.now()-t0)/ms);music.volume=from+(to-from)*u;if(u>=1){clearInterval(fadeT);fading=false;if(to===0)music.pause()}},40)}
 // 同步状态与上锁：由外层 VaultBridge 通过 postMessage 同步进来
-const syncRow=document.getElementById('syncRow'),syncStatus=document.getElementById('syncStatus'),syncRetry=document.getElementById('syncRetry'),syncEdit=document.getElementById('syncEdit'),syncFormRow=document.getElementById('syncFormRow'),syncForm=document.getElementById('syncForm'),syncGate=document.getElementById('syncGate'),syncForget=document.getElementById('syncForget'),lockRow=document.getElementById('lockRow'),lockBtn=document.getElementById('lockBtn');
+const syncRow=document.getElementById('syncRow'),syncStatus=document.getElementById('syncStatus'),syncRetry=document.getElementById('syncRetry'),lockRow=document.getElementById('lockRow'),lockBtn=document.getElementById('lockBtn');
 let syncState=null;
 function renderSyncState(d){
   syncState=d;
@@ -308,28 +304,12 @@ function renderSyncState(d){
   setEl.classList.toggle('sync-warn',warn);
   syncStatus.classList.toggle('warn',warn);
   if(d.syncing)syncStatus.textContent='正在同步…';
-  else if(d.tokenError)syncStatus.textContent='口令不对';
+  else if(d.tokenError)syncStatus.textContent='云端校验失败';
   else if(d.unsynced)syncStatus.textContent='还没同步';
   else if(d.tokenSaved)syncStatus.textContent='已连接';
-  else syncStatus.textContent='未设置';
-  syncRetry.hidden=!(d.unsynced&&d.tokenSaved&&!d.syncing&&!d.tokenError);
-  syncEdit.textContent=d.tokenSaved?'change':'set';
-  syncForget.hidden=!d.tokenSaved;
-  if(d.tokenError&&setEl.classList.contains('open'))syncFormRow.hidden=false;
+  else syncStatus.textContent='请重新解锁';
+  syncRetry.hidden=!(d.unsynced&&d.tokenSaved&&!d.syncing);
 }
-syncEdit.onclick=()=>{
-  syncFormRow.hidden=!syncFormRow.hidden;
-  if(!syncFormRow.hidden)syncGate.focus();
-};
-syncForm.onsubmit=e=>{
-  e.preventDefault();
-  const gate=syncGate.value.trim();
-  if(!gate)return;
-  try{window.parent.postMessage({roll:'vault-save-token',gate},'*')}catch(err){}
-  syncGate.value='';
-  syncFormRow.hidden=true;
-};
-syncForget.onclick=()=>{try{window.parent.postMessage({roll:'vault-forget-token'},'*')}catch(err){}};
 syncRetry.onclick=()=>{try{window.parent.postMessage({roll:'vault-retry-sync'},'*')}catch(err){}};
 lockBtn.onclick=()=>{try{window.parent.postMessage({roll:'vault-lock'},'*')}catch(err){}};
 addEventListener('message',e=>{const d=e.data;if(!d||!d.roll)return;
@@ -345,7 +325,7 @@ addEventListener('message',e=>{const d=e.data;if(!d||!d.roll)return;
   else if(d.roll==='paper-result'||d.roll==='photo-result'||d.roll==='photo-full-result'){if(e.source===window.parent&&now){try{now.contentWindow.postMessage(d,'*')}catch(err){}}}
   else if(d.roll==='vault-content'&&d.content){window.CONTENT=d.content;if(d.content.__lang)window.ROLL_LANG=d.content.__lang;if(window.POLA&&window.POLA.refresh)window.POLA.refresh();document.querySelectorAll('iframe').forEach(f=>{try{f.contentWindow.postMessage(d,'*')}catch(err){}})}
   else if(d.roll==='vault-sync-state'){if(e.source===window.parent)renderSyncState(d)}
-  else if(d.roll==='open-sync'){if(fromNow){setEl.classList.add('open');syncFormRow.hidden=false;syncGate.focus()}}
+  else if(d.roll==='open-sync'){if(fromNow)setEl.classList.add('open')}
   else if(d.roll==='restart'){location.href=location.pathname}});
 function startReel(){if(window.__reelStarted)return;window.__reelStarted=1;boot()}
 (function(){

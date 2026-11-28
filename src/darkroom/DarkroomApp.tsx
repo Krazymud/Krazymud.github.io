@@ -75,10 +75,20 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
       if (!file) return { status: 'empty' }
       const saved = store ? await store.load().catch(() => null) : null
       if (saved) {
-        try {
-          return { status: 'ready', file, session: await unlockWithKey(file, saved) }
-        } catch {
-          await store?.clear().catch(() => undefined)
+        const savedGate = resolvedWebStore
+          ? await resolvedWebStore.loadToken().catch(() => null)
+          : null
+        if (resolvedWebStore === null || Boolean(savedGate)) {
+          try {
+            return {
+              status: 'ready',
+              file,
+              session: await unlockWithKey(file, saved),
+              ...(savedGate ? { gate: savedGate } : {}),
+            }
+          } catch {
+            await store?.clear().catch(() => undefined)
+          }
         }
       }
       return { status: 'locked', file }
@@ -90,7 +100,7 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
     return () => {
       alive = false
     }
-  }, [fetchBytes, store, attempt])
+  }, [fetchBytes, store, resolvedWebStore, attempt])
 
   const unlock = useCallback(
     async (file: VaultFile, passphrase: string, _remember: boolean) => {
@@ -104,10 +114,7 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
       if (store) await store.save(session.dek).catch(() => undefined)
       const trimmed = passphrase.trim()
       if (resolvedWebStore && trimmed !== '') {
-        const existing = await resolvedWebStore.loadToken().catch(() => null)
-        if (!existing) {
-          await resolvedWebStore.saveToken(trimmed).catch(() => undefined)
-        }
+        await resolvedWebStore.saveToken(trimmed).catch(() => undefined)
       }
       void play('unseal')
       setState({ status: 'ready', file, session, ...(trimmed !== '' ? { gate: trimmed } : {}) })

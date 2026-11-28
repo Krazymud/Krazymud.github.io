@@ -167,7 +167,7 @@
           try {
             shell().postMessage({ roll: 'open-sync' }, '*')
           } catch (e) {}
-          return '先在右上角设置里填同步口令'
+          return '请先点右上角上锁后重新输入口令'
         }
         return '没写上'
       }

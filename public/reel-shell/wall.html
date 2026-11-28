@@ -182,7 +182,7 @@ svg.thread{position:absolute;left:0;top:0;z-index:4;pointer-events:none;overflow
   </div></div>
 </div>
 
-<script src="zh.js?v=wall1"></script>
+<script src="zh.js?v=onekey1"></script>
 <script src="vault-bridge.js"></script>
 <script src="content.js?v=radio2"></script>
 <script src="roll-link.js?v=vaultcta2"></script>
@@ -239,7 +239,7 @@ let sections=[],sway=[],lazy=[];
 function updateBounds(){MAX=Math.max(0,WALL_W-frameW);x=Math.max(0,Math.min(MAX,x));scrub.classList.toggle('dis',MAX<=2)}
 
 let openPeek=null;
-function failMsg(reason){if(reason==='locked')return '先在右上角设置里填同步口令';if(reason==='date')return '日期格式不对';return '操作失败，请重试'}
+function failMsg(reason){if(reason==='locked')return '请先点右上角上锁后重新输入口令';if(reason==='date')return '日期格式不对';return '操作失败，请重试'}
 
 function paintVisible(){
   for(const item of lazy){

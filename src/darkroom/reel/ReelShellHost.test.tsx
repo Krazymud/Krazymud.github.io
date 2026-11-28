@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { GATE_DENIED } from '../../vault/vaultErrors'
 import { ReelShellHost } from './ReelShellHost'
 
 const mockContentWindow = vi.hoisted(() => ({ postMessage: vi.fn() }))
@@ -263,7 +264,7 @@ describe('ReelShellHost', () => {
   it('posts vault-sync-state and handles sync and lock messages from the shell', async () => {
     vault.tokenSaved = true
     vault.unsynced = true
-    vault.tokenError = '同步口令不对'
+    vault.tokenError = GATE_DENIED
     render(<ReelShellHost />)
     await screen.findByTestId('reel-shell')
 
@@ -274,7 +275,7 @@ describe('ReelShellHost', () => {
           tokenSaved: true,
           syncing: false,
           unsynced: true,
-          tokenError: '同步口令不对',
+          tokenError: GATE_DENIED,
         },
         '*',
       ),

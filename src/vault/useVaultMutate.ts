@@ -330,17 +330,14 @@ export function useVaultMutate(options: {
     const id = ++generation.current
     void (async () => {
       const current = store
-      let savedGate: string | null = null
-      if (current) {
+      const explicitGate = initialGate?.trim() || null
+      let savedGate: string | null = explicitGate
+      if (!savedGate && current) {
         try {
           savedGate = await current.loadToken()
         } catch {
           savedGate = null
         }
-      }
-      if (!savedGate) {
-        const fallback = initialGate?.trim()
-        if (fallback) savedGate = fallback
       }
       if (generation.current !== id) return
 

@@ -259,7 +259,7 @@ describe('paper-edit saves', () => {
     expect(ctx.saves).toHaveLength(1)
     ctx.win.postMessage({ roll: 'paper-result', id: ctx.saves[0]!.id!, ok: false, reason: 'locked' }, '*')
     await settle()
-    expect(status(ctx.win)).toBe('先在右上角设置里填同步口令')
+    expect(status(ctx.win)).toBe('请先点右上角上锁后重新输入口令')
     expect(ctx.openedSync).toHaveLength(1)
     expect(ctx.scene).toEqual([])
   })
