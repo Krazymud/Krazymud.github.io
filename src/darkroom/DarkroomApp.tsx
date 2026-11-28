@@ -30,7 +30,7 @@ interface DarkroomAppProps {
 // preloads the radio scene and, a few seconds later, three.js. On iOS that
 // stack crashes the tab, Safari reloads it, and then shows “a problem
 // repeatedly occurred” for this URL.
-const OPENING_SRC = '/reel-shell/opening.html?v=design3'
+const OPENING_SRC = '/reel-shell/opening.html?v=design5'
 
 function FilmOpening({ children }: { children: ReactNode }) {
   try {

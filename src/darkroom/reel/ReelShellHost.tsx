@@ -5,7 +5,7 @@ import type { ListContent, ListEntry, NoteEntry, PhotoEntry } from '../../vault/
 import { DR_COLORS, DR_FONTS } from '../theme'
 
 const STORAGE_KEY = 'reel-vault-content'
-const SHELL_SRC = '/reel-shell/index.html?vault=1&embed=1&v=design4'
+const SHELL_SRC = '/reel-shell/index.html?vault=1&embed=1&v=design5'
 const BLOB_MS = 5_000
 const BUILD_MS = 12_000
 

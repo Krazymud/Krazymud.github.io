@@ -76,6 +76,33 @@
   pointer-events: none;
 }
 
+.grain.dr-grain-live {
+  background-image: none !important;
+  animation: none !important;
+}
+
+.dr-dither-grain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.dr-reveal-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 3;
+  background: #1e140f;
+  transition: opacity 0.24s var(--dr-ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .grain,
   .veil-dot {
