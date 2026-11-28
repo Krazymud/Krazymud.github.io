@@ -24,6 +24,7 @@ window.ZH={
     'roll.html':{
       'settings':'设置','music':'音乐','on':'开','off':'关','volume':'音乐音量','sound':'音效音量','clarity':'清晰度',
       'smooth':'流畅','standard':'标准','sharp':'清晰','polaroids':'拍立得','take them home':'带它们回家','language':'语言',
+      'sync':'同步','darkroom':'暗房','lock':'上锁','save':'保存','clear':'清除','retry':'重试','set':'设置','change':'更换',
       'loading the next reel':'下一卷正在装片',
       'the eight from the wall · front and back':'照片墙上那八张 · 正面和背面','download photos':'下载照片','print & cut':'打印下来剪',
       'just a moment…':'稍等一下…','getting the prints ready…':'正在冲印…',
@@ -33,6 +34,7 @@ window.ZH={
     'index.html':{
       'settings':'设置','music':'音乐','on':'开','off':'关','volume':'音乐音量','sound':'音效音量','clarity':'清晰度',
       'smooth':'流畅','standard':'标准','sharp':'清晰','polaroids':'拍立得','take them home':'带它们回家','language':'语言',
+      'sync':'同步','darkroom':'暗房','lock':'上锁','save':'保存','clear':'清除','retry':'重试','set':'设置','change':'更换',
       'loading the next reel':'下一卷正在装片',
       'the eight from the wall · front and back':'照片墙上那八张 · 正面和背面','download photos':'下载照片','print & cut':'打印下来剪',
       'just a moment…':'稍等一下…','getting the prints ready…':'正在冲印…',

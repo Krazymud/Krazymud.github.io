@@ -4,7 +4,7 @@ import { vaultToReelContent, type ReelPhotoUrls } from './vaultToReelContent'
 import type { ListContent, ListEntry, NoteEntry, PhotoEntry } from '../../vault/types'
 
 const STORAGE_KEY = 'reel-vault-content'
-const SHELL_SRC = '/reel-shell/index.html?vault=1&embed=1&v=radio2'
+const SHELL_SRC = '/reel-shell/index.html?vault=1&embed=1&v=sync1'
 const BLOB_MS = 5_000
 const BUILD_MS = 12_000
 
@@ -42,8 +42,25 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export function ReelShellHost() {
-  const { photos, notes, lists, readBlob, loading, lock, saveNote, saveList, deleteNote, deleteList } =
-    useDarkroomVault()
+  const {
+    photos,
+    notes,
+    lists,
+    readBlob,
+    loading,
+    lock,
+    saveNote,
+    saveList,
+    deleteNote,
+    deleteList,
+    tokenSaved,
+    syncing,
+    unsynced,
+    tokenError,
+    saveToken,
+    forgetToken,
+    retrySync,
+  } = useDarkroomVault()
   const [payload, setPayload] = useState<{ json: string; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const blobUrls = useRef<string[]>([])
@@ -172,10 +189,28 @@ export function ReelShellHost() {
     }
   }
 
+  const pushSyncState = () => {
+    const win = iframeRef.current?.contentWindow
+    if (!win) return
+    try {
+      win.postMessage(
+        { roll: 'vault-sync-state', tokenSaved, syncing, unsynced, tokenError },
+        '*',
+      )
+    } catch {
+      /* ignore */
+    }
+  }
+
   useEffect(() => {
     if (!payload?.json) return
     pushContent()
   }, [payload?.json])
+
+  useEffect(() => {
+    if (!payload) return
+    pushSyncState()
+  }, [payload, tokenSaved, syncing, unsynced, tokenError])
 
   useEffect(() => {
     const onMessage = async (event: MessageEvent) => {
@@ -187,6 +222,7 @@ export function ReelShellHost() {
         kind?: string
         id?: string
         source?: string
+        gate?: string
         page?: {
           source?: string
           title?: string
@@ -252,11 +288,28 @@ export function ReelShellHost() {
           },
           '*',
         )
+        return
+      }
+
+      if (data.roll === 'vault-save-token' && typeof data.gate === 'string') {
+        await saveToken(data.gate)
+        return
+      }
+      if (data.roll === 'vault-forget-token') {
+        await forgetToken()
+        return
+      }
+      if (data.roll === 'vault-retry-sync') {
+        await retrySync()
+        return
+      }
+      if (data.roll === 'vault-lock') {
+        lock()
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [saveNote, saveList, deleteNote, deleteList])
+  }, [saveNote, saveList, deleteNote, deleteList, saveToken, forgetToken, retrySync, lock])
 
   if (error) {
     return (
@@ -287,7 +340,10 @@ export function ReelShellHost() {
         src={SHELL_SRC}
         className="fixed inset-0 h-dvh w-full border-0"
         allow="autoplay"
-        onLoad={pushContent}
+        onLoad={() => {
+          pushContent()
+          pushSyncState()
+        }}
       />
     </div>
   )

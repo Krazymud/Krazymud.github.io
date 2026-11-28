@@ -44,6 +44,13 @@ const vault = vi.hoisted(() => ({
   saveList: vi.fn(),
   deleteNote: vi.fn(),
   deleteList: vi.fn(),
+  tokenSaved: false,
+  syncing: false,
+  unsynced: false,
+  tokenError: null as string | null,
+  saveToken: vi.fn(async () => undefined),
+  forgetToken: vi.fn(async () => undefined),
+  retrySync: vi.fn(async () => undefined),
 }))
 
 vi.mock('../VaultBridge', () => ({ useDarkroomVault: () => vault }))
@@ -249,5 +256,56 @@ describe('ReelShellHost', () => {
       ),
     )
     expect(vault.deleteNote).not.toHaveBeenCalled()
+  })
+
+  it('posts vault-sync-state and handles sync and lock messages from the shell', async () => {
+    vault.tokenSaved = true
+    vault.unsynced = true
+    vault.tokenError = '同步口令不对'
+    render(<ReelShellHost />)
+    await screen.findByTestId('reel-shell')
+
+    await waitFor(() =>
+      expect(mockContentWindow.postMessage).toHaveBeenCalledWith(
+        {
+          roll: 'vault-sync-state',
+          tokenSaved: true,
+          syncing: false,
+          unsynced: true,
+          tokenError: '同步口令不对',
+        },
+        '*',
+      ),
+    )
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { roll: 'vault-save-token', gate: 'new-gate' },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { roll: 'vault-forget-token' },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { roll: 'vault-retry-sync' },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { roll: 'vault-lock' },
+        source: mockContentWindow as unknown as Window,
+      }),
+    )
+
+    await waitFor(() => expect(vault.saveToken).toHaveBeenCalledWith('new-gate'))
+    expect(vault.forgetToken).toHaveBeenCalledTimes(1)
+    expect(vault.retrySync).toHaveBeenCalledTimes(1)
+    expect(vault.lock).toHaveBeenCalledTimes(1)
   })
 })

@@ -5,7 +5,7 @@ import { copy } from '../config/copy'
 import { DecryptError } from '../vault/crypto'
 import { defaultKeyStore, type KeyStore } from '../vault/keyStore'
 import { fetchVaultBytes, loadVaultFile, unlockWithKey, unlockWithPassphrase, type FetchBytes, type VaultSession } from '../vault/repo'
-import type { WebStore } from '../vault/webStore'
+import { defaultWebStore, type WebStore } from '../vault/webStore'
 import type { VaultFile } from '../vault/types'
 import { UnlockGate } from './overlays/UnlockGate'
 import { ReelShellHost } from './reel/ReelShellHost'
@@ -17,7 +17,7 @@ type DarkroomState =
   | { status: 'empty' }
   | { status: 'error' }
   | { status: 'locked'; file: VaultFile }
-  | { status: 'ready'; file: VaultFile; session: VaultSession }
+  | { status: 'ready'; file: VaultFile; session: VaultSession; gate?: string }
 
 interface DarkroomAppProps {
   fetchBytes?: FetchBytes
@@ -64,6 +64,7 @@ function Notice({ children }: { children: ReactNode }) {
 
 export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }: DarkroomAppProps) {
   const [store] = useState(() => (keyStore === undefined ? defaultKeyStore() : keyStore))
+  const [resolvedWebStore] = useState(() => (webStore === undefined ? defaultWebStore() : webStore))
   const [state, setState] = useState<DarkroomState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -101,17 +102,25 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
         throw error
       }
       if (store) await store.save(session.dek).catch(() => undefined)
+      const trimmed = passphrase.trim()
+      if (resolvedWebStore && trimmed !== '') {
+        const existing = await resolvedWebStore.loadToken().catch(() => null)
+        if (!existing) {
+          await resolvedWebStore.saveToken(trimmed).catch(() => undefined)
+        }
+      }
       void play('unseal')
-      setState({ status: 'ready', file, session })
+      setState({ status: 'ready', file, session, ...(trimmed !== '' ? { gate: trimmed } : {}) })
       return true
     },
-    [store],
+    [store, resolvedWebStore],
   )
 
   const lock = useCallback(() => {
     void store?.clear().catch(() => undefined)
+    void resolvedWebStore?.forgetToken().catch(() => undefined)
     setState((prev) => (prev.status === 'ready' ? { status: 'locked', file: prev.file } : prev))
-  }, [store])
+  }, [store, resolvedWebStore])
 
   // Always immersive: lock / empty / ready all use darkroom chrome, never light glass shell.
   useImmersive(true)
@@ -149,7 +158,14 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
       )
     case 'ready':
       return (
-        <VaultBridge session={state.session} file={state.file} fetchBytes={fetchBytes} onLock={lock} webStore={webStore}>
+        <VaultBridge
+          session={state.session}
+          file={state.file}
+          fetchBytes={fetchBytes}
+          onLock={lock}
+          webStore={resolvedWebStore}
+          initialGate={state.gate}
+        >
           <div data-testid="darkroom-ready" className="relative min-h-dvh">
             <ReelShellHost />
           </div>

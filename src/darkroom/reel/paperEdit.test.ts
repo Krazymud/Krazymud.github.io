@@ -36,6 +36,7 @@ function boot(records: Record<string, unknown>[], kind: 'note' | 'list' = 'note'
   const win = dom.window as unknown as ShellWindow
   const saves: PaperMsg[] = []
   const deletes: PaperMsg[] = []
+  const openedSync: PaperMsg[] = []
   const scene: string[] = []
   win.CONTENT = {
     since: '2026-01-01',
@@ -69,10 +70,11 @@ function boot(records: Record<string, unknown>[], kind: 'note' | 'list' = 'note'
     const copy = JSON.parse(JSON.stringify(data)) as PaperMsg
     if (data.roll === 'paper-save') saves.push(copy)
     if (data.roll === 'paper-delete') deletes.push(copy)
+    if (data.roll === 'open-sync') openedSync.push(copy)
   })
   vm.runInContext(script, dom.getInternalVMContext())
   win.PAPER.mount({ kind, root: win.document.getElementById('root')! })
-  return { win, saves, deletes, dom, scene }
+  return { win, saves, deletes, openedSync, dom, scene }
 }
 
 function click(win: Window, label: string) {
@@ -246,6 +248,20 @@ describe('paper-edit saves', () => {
     expect(ctx.scene).toEqual([])
     expect(field(ctx.win, '.pe-text')).toBe('有正文')
     expect(ctx.saves).toEqual([])
+  })
+
+  it('shows sync guidance and posts open-sync when paper-result is locked', async () => {
+    const ctx = boot([])
+    open.push(ctx.dom)
+    fill(ctx.win, '题', '2026-03-01', '有正文')
+    click(ctx.win, '下一幕')
+    await settle()
+    expect(ctx.saves).toHaveLength(1)
+    ctx.win.postMessage({ roll: 'paper-result', id: ctx.saves[0]!.id!, ok: false, reason: 'locked' }, '*')
+    await settle()
+    expect(status(ctx.win)).toBe('先在右上角设置里填同步口令')
+    expect(ctx.openedSync).toHaveLength(1)
+    expect(ctx.scene).toEqual([])
   })
 
   it('leaves an empty note for the next one without a paper-save', async () => {

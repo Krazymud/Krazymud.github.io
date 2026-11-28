@@ -161,6 +161,16 @@
       const setErr = (m) => {
         err.textContent = m || ''
       }
+      const failMsg = (reason) => {
+        if (reason === 'title') return '先写标题'
+        if (reason === 'locked') {
+          try {
+            shell().postMessage({ roll: 'open-sync' }, '*')
+          } catch (e) {}
+          return '先在右上角设置里填同步口令'
+        }
+        return '没写上'
+      }
 
       const titleEl = document.createElement('div')
       titleEl.className = 'pe-title'
@@ -637,7 +647,7 @@
           const { res } = await postSave(page)
           if (!pages.includes(target)) return false
           if (!res.ok) {
-            setErr(res.reason === 'title' ? '先写标题' : '没写上')
+            setErr(failMsg(res.reason))
             return false
           }
           const hinted = sourceFromResult(res)
@@ -714,8 +724,8 @@
           }
           const res = await postDelete(source)
           if (!res.ok) {
-            setErr('没写上')
-            return
+            setErr(failMsg(res.reason))
+            return false
           }
           held.delete(page.token)
           const at = pages.includes(page) ? pages.indexOf(page) : pages.findIndex((p) => p.source === source)
@@ -734,7 +744,7 @@
         const source = page.source
         const res = await postDelete(source)
         if (!res.ok) {
-          setErr('没写上')
+          setErr(failMsg(res.reason))
           return
         }
         const at = pages.includes(page) ? pages.indexOf(page) : pages.findIndex((p) => p.source === source)

@@ -11,12 +11,6 @@ async function enter(passphrase: string) {
   fireEvent.submit(screen.getByLabelText('口令').closest('form')!)
 }
 
-vi.mock('@react-three/fiber', () => ({
-  Canvas: () => <div data-testid="r3f-canvas" />,
-  useFrame: () => undefined,
-  useThree: () => undefined,
-}))
-
 beforeEach(() => {
   vi.stubGlobal(
     'matchMedia',
@@ -91,6 +85,50 @@ describe('DarkroomApp', () => {
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={keyStore} webStore={null} />)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
     expect(screen.queryByLabelText('口令')).toBeNull()
+  })
+
+  it('saves passphrase as initial sync token when webStore has no token', async () => {
+    const vault = await makeTestVault()
+    const webStore = {
+      loadToken: vi.fn(async () => null),
+      saveToken: vi.fn(async () => undefined),
+      forgetToken: vi.fn(async () => undefined),
+      loadPending: vi.fn(async () => null),
+      savePending: vi.fn(async () => undefined),
+      clearPending: vi.fn(async () => undefined),
+      loadSynced: vi.fn(async () => null),
+      saveSynced: vi.fn(async () => undefined),
+      clearSynced: vi.fn(async () => undefined),
+      loadVaultPending: vi.fn(async () => null),
+      saveVaultPending: vi.fn(async () => undefined),
+      clearVaultPending: vi.fn(async () => undefined),
+    }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={webStore} />)
+    await enter(TEST_PASSPHRASE)
+    expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
+    expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE)
+  })
+
+  it('preserves an existing separate sync token in webStore on unlock', async () => {
+    const vault = await makeTestVault()
+    const webStore = {
+      loadToken: vi.fn(async () => 'separate-gate'),
+      saveToken: vi.fn(async () => undefined),
+      forgetToken: vi.fn(async () => undefined),
+      loadPending: vi.fn(async () => null),
+      savePending: vi.fn(async () => undefined),
+      clearPending: vi.fn(async () => undefined),
+      loadSynced: vi.fn(async () => null),
+      saveSynced: vi.fn(async () => undefined),
+      clearSynced: vi.fn(async () => undefined),
+      loadVaultPending: vi.fn(async () => null),
+      saveVaultPending: vi.fn(async () => undefined),
+      clearVaultPending: vi.fn(async () => undefined),
+    }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={webStore} />)
+    await enter(TEST_PASSPHRASE)
+    expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
+    expect(webStore.saveToken).not.toHaveBeenCalled()
   })
 })
 

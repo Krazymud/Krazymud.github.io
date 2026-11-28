@@ -45,10 +45,11 @@ interface VaultBridgeProps {
   webStore?: WebStore | null
   webFetch?: typeof fetch
   clock?: WebClock
+  initialGate?: string | null
   children: ReactNode
 }
 
-export function VaultBridge({ session, file, fetchBytes, onLock, webStore, webFetch, clock, children }: VaultBridgeProps) {
+export function VaultBridge({ session, file, fetchBytes, onLock, webStore, webFetch, clock, initialGate, children }: VaultBridgeProps) {
   const store = useMemo(() => (webStore === undefined ? defaultWebStore() : webStore), [webStore])
   const resolvedClock = useMemo<WebClock>(
     () =>
@@ -67,6 +68,7 @@ export function VaultBridge({ session, file, fetchBytes, onLock, webStore, webFe
     store,
     apiFetch: webFetch ?? globalThis.fetch,
     clock: resolvedClock,
+    initialGate,
   })
   const { manifest } = vault
   const rolls = useMemo(() => classifyPhotosIntoRolls(manifest.photos), [manifest.photos])

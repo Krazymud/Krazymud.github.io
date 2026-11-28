@@ -49,6 +49,17 @@ iframe.on{opacity:1;pointer-events:auto}
 .menu input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:#f3e6d2}
 .opt{display:flex;gap:10px}.opt u{text-decoration:none;cursor:pointer;opacity:.4;padding-bottom:2px;border-bottom:1px solid transparent}
 .opt u:hover{opacity:.75}.opt u.sel{opacity:1;border-bottom-color:currentColor}.opt u.dis{cursor:not-allowed;opacity:.22}
+.ap{position:relative}
+.set.sync-warn .ap::after{content:'';position:absolute;right:-2px;top:-2px;width:6px;height:6px;border-radius:50%;background:#ee5546;box-shadow:0 0 6px rgba(238,85,70,.75)}
+.menu .sync-status{font-size:10px;opacity:.85;text-transform:none;letter-spacing:.03em}
+.menu .sync-status.warn{color:#ffcf8f;opacity:1}
+.menu .sync-acts{display:flex;align-items:center;gap:8px}
+.menu .sync-acts button,.menu .sync-form button{background:none;border:0;padding:2px 4px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:#f3e6d2;opacity:.75;cursor:pointer}
+.menu .sync-acts button:hover,.menu .sync-form button:hover{opacity:1}
+.menu .sync-acts button[hidden],.menu .sync-form button[hidden]{display:none}
+.menu .sync-form{display:flex;align-items:center;gap:6px;width:100%}
+.menu .sync-form input[type=password]{flex:1;min-width:0;padding:4px 6px;border-radius:4px;border:1px solid rgba(243,230,210,.25);background:rgba(0,0,0,.35);color:#f3e6d2;font:inherit;text-transform:none;letter-spacing:.03em;outline:none}
+.menu .sync-form input[type=password]:focus{border-color:rgba(243,230,210,.6)}
 /* 左下角一行小字：正在放哪首。点一下静音/再点放回来 */
 .np{display:none;position:fixed;left:22px;bottom:16px;z-index:20;font:400 10px/1.5 'JB Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#f3e6d2;opacity:0;transition:opacity 1.5s;cursor:pointer;user-select:none}
 .np.on{opacity:.38}.np.on:hover{opacity:.75}
@@ -86,6 +97,9 @@ iframe.on{opacity:1;pointer-events:auto}
     <div class="row"><span class="k">clarity</span><span class="opt" id="qOpt"><u data-q="smooth">smooth</u><u data-q="standard">standard</u><u data-q="sharp">sharp</u></span></div>
     <div class="row" id="polaRow" hidden><span class="k">polaroids</span><b id="polaGo">take them home</b></div>
     <div class="row"><span class="k">language</span><span class="opt" id="lOpt"><u data-l="en">EN</u><u data-l="zh">中文</u></span></div>
+    <div class="row" id="syncRow" hidden><span class="k">sync</span><span class="sync-acts"><span class="sync-status" id="syncStatus"></span><button type="button" id="syncRetry" hidden>retry</button><button type="button" id="syncEdit">set</button></span></div>
+    <div class="row" id="syncFormRow" hidden><form class="sync-form" id="syncForm"><input type="password" id="syncGate" autocomplete="off" placeholder="同步口令"><button type="submit">save</button><button type="button" id="syncForget" hidden>clear</button></form></div>
+    <div class="row" id="lockRow" hidden><span class="k">darkroom</span><b id="lockBtn">lock</b></div>
   </div>
 </div>
 <div class="np" id="np"><i>♪</i><span id="npT"></span></div>
@@ -275,6 +289,41 @@ function pickTrack(i){if(started){setTrack(i);music.play().catch(()=>{})}else{mi
 document.getElementById('mPrev').onclick=()=>skip(-1);document.getElementById('mNext').onclick=()=>skip(1);
 music.addEventListener('play',()=>{mT.textContent=MUSIC[mi].title});
 let fadeT,fading=false,hushed=false;const fadeT0=()=>fading;function fade(to,ms){clearInterval(fadeT);fading=true;const from=music.volume,t0=performance.now();fadeT=setInterval(()=>{const u=Math.min(1,(performance.now()-t0)/ms);music.volume=from+(to-from)*u;if(u>=1){clearInterval(fadeT);fading=false;if(to===0)music.pause()}},40)}
+// 同步状态与上锁：由外层 VaultBridge 通过 postMessage 同步进来
+const syncRow=document.getElementById('syncRow'),syncStatus=document.getElementById('syncStatus'),syncRetry=document.getElementById('syncRetry'),syncEdit=document.getElementById('syncEdit'),syncFormRow=document.getElementById('syncFormRow'),syncForm=document.getElementById('syncForm'),syncGate=document.getElementById('syncGate'),syncForget=document.getElementById('syncForget'),lockRow=document.getElementById('lockRow'),lockBtn=document.getElementById('lockBtn');
+let syncState=null;
+function renderSyncState(d){
+  syncState=d;
+  syncRow.hidden=false;
+  lockRow.hidden=false;
+  const warn=!d.tokenSaved||d.unsynced||!!d.tokenError;
+  setEl.classList.toggle('sync-warn',warn);
+  syncStatus.classList.toggle('warn',warn);
+  if(d.syncing)syncStatus.textContent='正在同步…';
+  else if(d.tokenError)syncStatus.textContent='口令不对';
+  else if(d.unsynced)syncStatus.textContent='还没同步';
+  else if(d.tokenSaved)syncStatus.textContent='已连接';
+  else syncStatus.textContent='未设置';
+  syncRetry.hidden=!(d.unsynced&&d.tokenSaved&&!d.syncing&&!d.tokenError);
+  syncEdit.textContent=d.tokenSaved?'change':'set';
+  syncForget.hidden=!d.tokenSaved;
+  if(d.tokenError&&setEl.classList.contains('open'))syncFormRow.hidden=false;
+}
+syncEdit.onclick=()=>{
+  syncFormRow.hidden=!syncFormRow.hidden;
+  if(!syncFormRow.hidden)syncGate.focus();
+};
+syncForm.onsubmit=e=>{
+  e.preventDefault();
+  const gate=syncGate.value.trim();
+  if(!gate)return;
+  try{window.parent.postMessage({roll:'vault-save-token',gate},'*')}catch(err){}
+  syncGate.value='';
+  syncFormRow.hidden=true;
+};
+syncForget.onclick=()=>{try{window.parent.postMessage({roll:'vault-forget-token'},'*')}catch(err){}};
+syncRetry.onclick=()=>{try{window.parent.postMessage({roll:'vault-retry-sync'},'*')}catch(err){}};
+lockBtn.onclick=()=>{try{window.parent.postMessage({roll:'vault-lock'},'*')}catch(err){}};
 addEventListener('message',e=>{const d=e.data;if(!d||!d.roll)return;
   // 只听正在演的这一幕（和它里面套着的照片墙）喊 done；后台预加载的、已经演完的幕喊了不算，免得一下跳到片尾
   const fromNow=now&&(e.source===now.contentWindow||(e.source&&e.source.parent===now.contentWindow));
@@ -288,6 +337,8 @@ addEventListener('message',e=>{const d=e.data;if(!d||!d.roll)return;
   else if(d.roll==='paper-save'||d.roll==='paper-delete'){if(now&&e.source===now.contentWindow){try{window.parent.postMessage(d,'*')}catch(err){}}}
   else if(d.roll==='paper-result'){if(e.source===window.parent&&now){try{now.contentWindow.postMessage(d,'*')}catch(err){}}}
   else if(d.roll==='vault-content'&&d.content){window.CONTENT=d.content;if(d.content.__lang)window.ROLL_LANG=d.content.__lang;document.querySelectorAll('iframe').forEach(f=>{try{f.contentWindow.postMessage(d,'*')}catch(err){}})}
+  else if(d.roll==='vault-sync-state'){if(e.source===window.parent)renderSyncState(d)}
+  else if(d.roll==='open-sync'){if(fromNow){setEl.classList.add('open');syncFormRow.hidden=false;syncGate.focus()}}
   else if(d.roll==='restart'){location.href=location.pathname}});
 function startReel(){if(window.__reelStarted)return;window.__reelStarted=1;boot()}
 (function(){

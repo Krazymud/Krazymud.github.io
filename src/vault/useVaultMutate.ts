@@ -86,8 +86,9 @@ export function useVaultMutate(options: {
   store: WebStore | null
   apiFetch: typeof fetch
   clock: VaultClock
+  initialGate?: string | null
 }) {
-  const { dek, file, manifest, fetchBytes, store, apiFetch, clock } = options
+  const { dek, file, manifest, fetchBytes, store, apiFetch, clock, initialGate } = options
   const [working, setWorking] = useState<WorkingVault>(() => emptyWorking(manifest))
   const [phase, setPhase] = useState<Phase>('loading')
   const [syncing, setSyncing] = useState(false)
@@ -337,6 +338,10 @@ export function useVaultMutate(options: {
           savedGate = null
         }
       }
+      if (!savedGate) {
+        const fallback = initialGate?.trim()
+        if (fallback) savedGate = fallback
+      }
       if (generation.current !== id) return
 
       let latestFile = file
@@ -434,7 +439,7 @@ export function useVaultMutate(options: {
     return () => {
       generation.current += 1
     }
-  }, [dek, file, manifest, store])
+  }, [dek, file, manifest, store, initialGate])
 
   const canEdit = phase === 'ready' && token !== null && !syncing
 
@@ -472,8 +477,8 @@ export function useVaultMutate(options: {
     saveToken: async (value: string) => {
       const current = storeRef.current
       const next = value.trim()
-      if (!current || next === '' || phaseRef.current === 'loading') return
-      await current.saveToken(next)
+      if (next === '' || phaseRef.current === 'loading') return
+      if (current) await current.saveToken(next)
       gateRef.current = next
       ticketRef.current = null
       setToken(next)
@@ -492,12 +497,11 @@ export function useVaultMutate(options: {
     },
     forgetToken: async () => {
       const current = storeRef.current
-      if (!current) return
       gateRef.current = null
       ticketRef.current = null
       setToken(null)
       setTokenError(null)
-      await current.forgetToken()
+      if (current) await current.forgetToken()
     },
     retrySync: () => {
       if (phaseRef.current !== 'ready' || gateRef.current === null || syncingRef.current) return Promise.resolve()
