@@ -13,15 +13,37 @@
 #stage.portrait .mark span{font-size:30px}
 #stage.portrait .frame>.strip{left:auto;right:3%;width:78px}
 #stage.portrait .log{font-size:12px}
-#stage.portrait .bulb{left:42%}
+#stage.portrait .corner-l{left:18px!important;top:52px!important}
+#stage.portrait .corner-r{right:18px!important;top:52px!important}
+#stage.portrait .room{background:radial-gradient(320px 300px at 44% 24%,#c9763a,#6a3214 48%,#24100606 86%),radial-gradient(560px 520px at 44% 30%,#3a1a0a,#160904 82%)}
+#stage.portrait .bulb{left:calc(44% - 40px);top:-42px;height:240px;scale:.68;transform-origin:40px 0}
+#stage.portrait .cord{min-width:44px;min-height:44px}
+#stage.portrait .cord{left:auto;right:7%;top:0;width:64px;height:220px;min-width:44px;min-height:44px}
+#stage.portrait .cord .line{left:31px;height:166px}
+#stage.portrait .cord .bead{left:23px;top:162px}
+#stage.portrait .pull{left:auto;right:calc(7% + 60px);top:176px;pointer-events:none}
+#stage.portrait .pull span{font-size:24px;white-space:nowrap}
+#stage.portrait .pull svg{left:auto;right:-34px;top:-22px;transform:scaleX(-1) scale(.78)}
+#stage.portrait .line2,#stage.portrait .neg{display:none}
+#stage.portrait .rshadow{left:6%;top:calc(36% + 6px);width:74%;height:auto;aspect-ratio:428/296}
 #stage.portrait .radio{left:8%;top:36%;width:74%;height:auto;aspect-ratio:428/296}
 #stage.portrait .radio img{width:100%;height:100%;object-fit:cover}
-#stage.portrait .scrolly{bottom:22px;z-index:6;font-size:13px;letter-spacing:.18em;padding:16px 0}
-#stage.portrait .cord{min-width:44px;min-height:44px}
-#stage.portrait .cord{left:auto;right:4%;top:22%;width:72px;min-width:44px;min-height:44px}
-#stage.portrait .now{left:6%;right:6%;top:auto;bottom:7%;width:auto;flex-wrap:wrap;border-radius:16px;padding:10px 14px;gap:8px 14px}
+#stage.portrait .radio .dial{left:6%;top:65%;width:89.5%;height:27.4%}
+#stage.portrait .shelf{top:calc(36% + (100vw - 24px) * 0.5118 - 4px)}
+#stage.portrait .pool{left:8%;width:84%;top:calc(36% + (100vw - 24px) * 0.5118 - 26px);height:52px}
+#stage.portrait .dj{left:16px;right:16px;top:auto;bottom:calc(142px + env(safe-area-inset-bottom));width:auto;z-index:4;padding:10px 14px;border-radius:12px;background:rgba(14,9,6,.76);border:1px solid rgba(242,230,212,.12);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none}
+#stage.portrait .dj .who{margin-bottom:4px;font-size:10px}
+#stage.portrait .dj p{font-size:16px;line-height:1.4;min-height:46px}
+#stage.portrait .now{left:14px;right:14px;top:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:auto;flex-wrap:wrap;justify-content:space-between;border-radius:14px;padding:10px 14px;gap:4px 10px;z-index:6}
+#stage.portrait .now>.mono:first-child{font-size:11px;line-height:1.4;opacity:.76}
+#stage.portrait .now .pick{font-size:11px;line-height:1.4;padding:4px 0;min-height:28px;display:inline-flex;align-items:center}
 #stage.portrait .now .song{font-size:22px}
-#stage.portrait .now .song{font-family:Fraunces,serif;font-style:italic}
+#stage.portrait .now .song{font-family:Fraunces,serif;font-style:italic;order:3;flex:1 0 100%;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage.portrait .plist{left:0;right:0;min-width:0;width:100%;max-height:42dvh;overflow-y:auto;touch-action:pan-y}
+#stage.portrait .plist div{padding:11px 16px;min-height:44px;box-sizing:border-box;flex-wrap:wrap;gap:4px 10px}
+#stage.portrait .plist b{font-size:16px}
+#stage.portrait .scrolly{bottom:max(10px,env(safe-area-inset-bottom));z-index:6;font-size:13px;letter-spacing:.18em;padding:8px 0}
+#stage.portrait .below>.scrolly{top:auto!important;bottom:max(10px,env(safe-area-inset-bottom))!important;padding:8px 16px}
 #stage.portrait .letter{left:16px;top:48px;width:calc(100% - 32px);height:calc(100% - 56px - var(--pe-bar,92px));transform:none}
 #stage.portrait .letter.ledger{top:56px;height:calc(100% - 64px - var(--pe-bar,92px))}
 #stage.portrait .letter.ledger .clip{transform:translateX(-50%) scale(.78);top:-22px}
