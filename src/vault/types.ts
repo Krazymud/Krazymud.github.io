@@ -10,6 +10,7 @@ export interface VaultFile {
 export interface PhotoEntry {
   caption: string
   date: string
+  location?: string
   width: number
   height: number
   thumb: string

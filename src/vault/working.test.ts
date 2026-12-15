@@ -6,6 +6,7 @@ import { makeTestVault } from './testVault'
 import {
   absorbWebDoc,
   addPhoto,
+  addPhotos,
   deletePhoto,
   emptyWorking,
   mergeWorking,
@@ -14,6 +15,7 @@ import {
   sealVaultFile,
   webNoteSource,
   webPhotoSource,
+  WorkingValidationError,
 } from './working'
 import type { PhotoEntry, VaultManifest } from './types'
 import type { WebDoc } from './web'
@@ -261,5 +263,41 @@ describe('absorbWebDoc', () => {
       { text: 'a', done: false },
       { text: 'b', done: true },
     ])
+  })
+})
+
+describe('addPhotos batch mutation', () => {
+  it('adds multiple photos atomically sorted newest-first', async () => {
+    const dek = await generateDek()
+    let seq = 0
+    const next = await addPhotos(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      [
+        { caption: '老照片', date: '2024-02-14', location: '  大理  ', full: new Uint8Array([1]), thumb: new Uint8Array([2]), width: 100, height: 100 },
+        { caption: '新照片', date: '2025-11-08', location: '   ', full: new Uint8Array([3]), thumb: new Uint8Array([4]), width: 200, height: 150 },
+      ],
+      { now: () => 123, uuid: () => `b-${++seq}` },
+      dek,
+    )
+    expect(next.manifest.photos.map((p) => p.caption)).toEqual(['新照片', '老照片'])
+    expect(next.manifest.photos[0].location).toBeUndefined()
+    expect(next.manifest.photos[1].location).toBe('大理')
+    expect(Object.keys(next.dirtyBlobs)).toHaveLength(4)
+  })
+
+  it('rejects the whole batch without mutating when any photo date is invalid', async () => {
+    const dek = await generateDek()
+    const base = emptyWorking(baseManifest())
+    await expect(
+      addPhotos(
+        base,
+        [
+          { caption: 'ok', date: '2025-05-20', full: new Uint8Array([1]), thumb: new Uint8Array([2]), width: 10, height: 10 },
+          { caption: 'bad', date: '2025-02-30', full: new Uint8Array([3]), thumb: new Uint8Array([4]), width: 10, height: 10 },
+        ],
+        { now: () => 1, uuid: () => 'u' },
+        dek,
+      ),
+    ).rejects.toBeInstanceOf(WorkingValidationError)
   })
 })

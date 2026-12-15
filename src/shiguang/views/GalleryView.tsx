@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PhotoEntry } from '../../vault/types'
+import { MemoryRecallCard } from '../components/MemoryRecallCard'
 import { getOrCreateBlobUrl, peekBlobUrl } from '../lib/blobUrlCache'
 import { formatDisplayDate, monthKeyAndLabel } from '../lib/imagePrep'
 import { usePet } from '../pet/PetContext'
@@ -14,8 +15,8 @@ interface MonthGroup {
 }
 
 export function GalleryView() {
-  const { photos, readBlob, canEdit } = useDarkroomVault()
-  const { pendingPhotoIndex, clearPendingPhoto } = usePet()
+  const { photos, notes, readBlob, canEdit } = useDarkroomVault()
+  const { pendingPhotoIndex, clearPendingPhoto, requestOpenNote } = usePet()
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {}
     photos.forEach((p) => {
@@ -114,6 +115,14 @@ export function GalleryView() {
         </button>
       </div>
 
+      <MemoryRecallCard
+        photos={photos}
+        notes={notes}
+        thumbUrls={thumbUrls}
+        onOpenPhoto={setLightboxIdx}
+        onOpenNote={requestOpenNote}
+      />
+
       {/* Empty state */}
       {photos.length === 0 ? (
         <div className="sg-card mx-auto my-12 max-w-md rounded-3xl px-8 py-12 text-center">
@@ -167,11 +176,20 @@ export function GalleryView() {
                       </div>
 
                       <div className="mt-2.5 flex items-baseline justify-between gap-2 px-1 pb-0.5">
-                        <span className="truncate text-xs text-[var(--sg-ink-soft)]">
+                        <span className="min-w-0 truncate text-xs text-[var(--sg-ink-soft)]">
                           {photo.caption || '温柔一瞬'}
                         </span>
-                        <span className="shrink-0 font-[var(--font-mono)] text-[10px] tracking-wider text-[var(--sg-ink-faint)]">
-                          {formatDisplayDate(photo.date)}
+                        <span className="flex shrink-0 items-center gap-1 font-[var(--font-mono)] text-[10px] tracking-wider text-[var(--sg-ink-faint)]">
+                          {photo.location && (
+                            <span className="inline-flex max-w-[68px] items-center gap-0.5 truncate font-[var(--font-paper)] text-[10px] text-[var(--sg-gold)]">
+                              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                                <path d="M6 10.5s3.5-2.9 3.5-5.7a3.5 3.5 0 1 0-7 0c0 2.8 3.5 5.7 3.5 5.7Z" />
+                                <circle cx="6" cy="4.8" r="1.1" />
+                              </svg>
+                              <span className="truncate">{photo.location}</span>
+                            </span>
+                          )}
+                          <span>{formatDisplayDate(photo.date)}</span>
                         </span>
                       </div>
                     </button>

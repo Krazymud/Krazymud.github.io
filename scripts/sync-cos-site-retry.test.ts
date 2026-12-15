@@ -80,6 +80,7 @@ describe('contentType', () => {
     expect(contentType('reel-shell/font/a.ttf')).toBe('font/ttf')
     expect(contentType('reel-shell/models/a.gltf')).toBe('model/gltf+json')
     expect(contentType('reel-shell/models/a.glb')).toBe('model/gltf-binary')
+    expect(contentType('manifest.webmanifest')).toBe('application/manifest+json; charset=utf-8')
   })
 })
 
@@ -100,6 +101,7 @@ describe('uploadOrder', () => {
 describe('cacheControl / html put policy', () => {
   it('marks all HTML and reel-shell scripts no-cache', () => {
     expect(cacheControl('index.html')).toBe('no-cache')
+    expect(cacheControl('manifest.webmanifest')).toBe('no-cache')
     expect(cacheControl('reel-shell/opening.html')).toBe('no-cache')
     expect(cacheControl('reel-shell/roll-link.js')).toBe('no-cache')
     expect(cacheControl('assets/index-abc.js')).toMatch(/immutable/)

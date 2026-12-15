@@ -311,47 +311,77 @@ export function deleteList(working: WorkingVault, source: string, now: number): 
   }
 }
 
-export async function addPhoto(
+export interface AddPhotoInput {
+  caption: string
+  date: string
+  location?: string
+  full: Uint8Array
+  thumb: Uint8Array
+  width: number
+  height: number
+}
+
+export async function addPhotos(
   working: WorkingVault,
-  input: {
-    caption: string
-    date: string
-    full: Uint8Array
-    thumb: Uint8Array
-    width: number
-    height: number
-  },
+  inputs: AddPhotoInput[],
   clock: { now(): number; uuid(): string },
   dek: VaultKey,
 ): Promise<WorkingVault> {
-  if (!isRealDate(input.date)) throw new WorkingValidationError('date')
+  if (inputs.length === 0) return working
+  for (const input of inputs) {
+    if (!isRealDate(input.date)) throw new WorkingValidationError('date')
+  }
 
-  const source = webPhotoSource(clock.uuid())
-  const hash = await sha256Hex(input.full)
-  const fullBlob = randomBlobName()
-  const thumbBlob = randomBlobName()
-  const sealedFull = await encryptBytes(dek, input.full)
-  const sealedThumb = await encryptBytes(dek, input.thumb)
-  const entry: PhotoEntry = {
-    caption: input.caption.trim(),
-    date: input.date,
-    width: input.width,
-    height: input.height,
-    thumb: thumbBlob,
-    full: fullBlob,
-    source,
-    hash,
+  const entries: PhotoEntry[] = []
+  const nextUpdatedAt = { ...working.updatedAt }
+  let nextTombstones = working.tombstones.photos
+  const nextDirtyBlobs = { ...working.dirtyBlobs }
+
+  for (const input of inputs) {
+    const source = webPhotoSource(clock.uuid())
+    const hash = await sha256Hex(input.full)
+    const fullBlob = randomBlobName()
+    const thumbBlob = randomBlobName()
+    const [sealedFull, sealedThumb] = await Promise.all([
+      encryptBytes(dek, input.full),
+      encryptBytes(dek, input.thumb),
+    ])
+    const location = input.location?.trim() || ''
+    entries.push({
+      caption: input.caption.trim(),
+      date: input.date,
+      ...(location ? { location } : {}),
+      width: input.width,
+      height: input.height,
+      thumb: thumbBlob,
+      full: fullBlob,
+      source,
+      hash,
+    })
+    nextUpdatedAt[source] = clock.now()
+    nextTombstones = removeTombstone(nextTombstones, source)
+    nextDirtyBlobs[fullBlob] = sealedFull
+    nextDirtyBlobs[thumbBlob] = sealedThumb
   }
 
   return {
     manifest: {
       ...working.manifest,
-      photos: sortPhotos([...working.manifest.photos, entry]),
+      photos: sortPhotos([...working.manifest.photos, ...entries]),
     },
-    updatedAt: { ...working.updatedAt, [source]: clock.now() },
-    tombstones: { ...working.tombstones, photos: removeTombstone(working.tombstones.photos, source) },
-    dirtyBlobs: { ...working.dirtyBlobs, [fullBlob]: sealedFull, [thumbBlob]: sealedThumb },
+    updatedAt: nextUpdatedAt,
+    tombstones: { ...working.tombstones, photos: nextTombstones },
+    dirtyBlobs: nextDirtyBlobs,
   }
+}
+
+export async function addPhoto(
+  working: WorkingVault,
+  input: AddPhotoInput,
+  clock: { now(): number; uuid(): string },
+  dek: VaultKey,
+): Promise<WorkingVault> {
+  return addPhotos(working, [input], clock, dek)
 }
 
 export function deletePhoto(working: WorkingVault, source: string, now: number): WorkingVault {

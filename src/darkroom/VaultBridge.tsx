@@ -22,6 +22,7 @@ export type DarkroomVault = {
   deleteList: Mutate['deleteList']
   toggleListItem: Mutate['toggleListItem']
   addPhoto: Mutate['addPhoto']
+  addPhotos: Mutate['addPhotos']
   deletePhoto: Mutate['deletePhoto']
   tokenSaved: boolean
   saveToken: (gate: string) => Promise<void>
@@ -97,6 +98,7 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     deleteList: vault.deleteList,
     toggleListItem: vault.toggleListItem,
     addPhoto: vault.addPhoto,
+    addPhotos: vault.addPhotos,
     deletePhoto: vault.deletePhoto,
     tokenSaved: vault.tokenSaved,
     saveToken: vault.saveToken,

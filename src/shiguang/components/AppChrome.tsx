@@ -31,7 +31,7 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
   return (
     <>
       {/* Top floating header */}
-      <header className="sticky top-0 z-20 px-4 pt-3.5 sm:px-6 sm:pt-4">
+      <header className="sticky top-0 z-20 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] sm:px-6 sm:pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="sg-glass mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full px-4 py-2 sm:px-5">
           {/* Left brand */}
           <div className="flex items-center gap-2.5">

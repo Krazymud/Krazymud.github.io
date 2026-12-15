@@ -298,6 +298,15 @@ export function PhotoLightbox({ photos, index, thumbUrls, onStep, onClose }: Pho
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#F4ECE4]/60">
+          {photo.location && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[11px] tracking-wider text-[#E2B278]">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-3 w-3 shrink-0" aria-hidden="true">
+                <path d="M6 10.5s3.5-2.9 3.5-5.7a3.5 3.5 0 1 0-7 0c0 2.8 3.5 5.7 3.5 5.7Z" />
+                <circle cx="6" cy="4.8" r="1.1" />
+              </svg>
+              <span>{photo.location}</span>
+            </span>
+          )}
           <span className="font-[var(--font-mono)] tracking-wider">{formatDisplayDate(photo.date)}</span>
           {canEdit && (
             <button

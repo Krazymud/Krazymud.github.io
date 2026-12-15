@@ -19,6 +19,7 @@ import { mergeWebDocs, openWebFile, type WebDoc } from './web'
 import {
   absorbWebDoc,
   addPhoto as addWorkingPhoto,
+  addPhotos as addWorkingPhotos,
   deleteList as deleteWorkingList,
   deleteNote as deleteWorkingNote,
   deletePhoto as deleteWorkingPhoto,
@@ -32,6 +33,7 @@ import {
   toggleListItem as toggleWorkingListItem,
   WorkingBlobError,
   WorkingValidationError,
+  type AddPhotoInput,
   type WorkingVault,
 } from './working'
 
@@ -514,14 +516,8 @@ export function useVaultMutate(options: {
       mutate(async (w) =>
         toggleWorkingListItem(await hydrateList(w, source), source, index, done, clockRef.current.now(), dekRef.current),
       ),
-    addPhoto: (input: {
-      caption: string
-      date: string
-      full: Uint8Array
-      thumb: Uint8Array
-      width: number
-      height: number
-    }) => mutate((w) => addWorkingPhoto(w, input, clockRef.current, dekRef.current)),
+    addPhoto: (input: AddPhotoInput) => mutate((w) => addWorkingPhoto(w, input, clockRef.current, dekRef.current)),
+    addPhotos: (inputs: AddPhotoInput[]) => mutate((w) => addWorkingPhotos(w, inputs, clockRef.current, dekRef.current)),
     deletePhoto: (source: string) => mutate(async (w) => deleteWorkingPhoto(w, source, clockRef.current.now())),
   }
 }

@@ -144,10 +144,159 @@ export function monthKeyAndLabel(iso: string): { key: string; label: string } {
   }
 }
 
-export function todayLocalIso(): string {
-  const d = new Date()
+export function formatLocalIsoDate(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
+}
+
+export function todayLocalIso(): string {
+  return formatLocalIsoDate(new Date())
+}
+
+function validCalendarYmd(y: number, m: number, d: number): string | null {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null
+  if (y < 1990 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null
+  const dt = new Date(y, m - 1, d)
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+export function parseExifDateToIso(raw: unknown): string | null {
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return null
+    return validCalendarYmd(raw.getFullYear(), raw.getMonth() + 1, raw.getDate())
+  }
+  if (typeof raw === 'string') {
+    const match = raw.trim().match(/^(\d{4})[:/-](\d{2})[:/-](\d{2})/)
+    if (!match) return null
+    return validCalendarYmd(Number(match[1]), Number(match[2]), Number(match[3]))
+  }
+  return null
+}
+
+export function parseFilenameDateToIso(name: string): string | null {
+  const sepMatch = name.match(/(?:^|[^\d])((?:19|20)\d{2})[-_.](\d{2})[-_.](\d{2})(?:$|[^\d])/)
+  if (sepMatch) {
+    const parsed = validCalendarYmd(Number(sepMatch[1]), Number(sepMatch[2]), Number(sepMatch[3]))
+    if (parsed) return parsed
+  }
+  const compactMatch = name.match(/(?:^|[^\d])((?:19|20)\d{2})(\d{2})(\d{2})(?:$|[^\d])/)
+  if (compactMatch) {
+    const parsed = validCalendarYmd(Number(compactMatch[1]), Number(compactMatch[2]), Number(compactMatch[3]))
+    if (parsed) return parsed
+  }
+  return null
+}
+
+export type DetectedDateSource = 'exif' | 'filename' | 'file' | 'today'
+export type DetectedLocationSource = 'gps' | 'none'
+
+export interface DetectedPhotoDate {
+  date: string
+  source: DetectedDateSource
+}
+
+export interface DetectedPhotoMeta {
+  date: string
+  dateSource: DetectedDateSource
+  location: string
+  locationSource: DetectedLocationSource
+}
+
+type ExifrLike = {
+  parse?: (data: File, options?: { pick?: string[] }) => Promise<Record<string, unknown> | undefined>
+  gps?: (data: File) => Promise<{ latitude?: number; longitude?: number } | undefined>
+  default?: {
+    parse?: (data: File, options?: { pick?: string[] }) => Promise<Record<string, unknown> | undefined>
+    gps?: (data: File) => Promise<{ latitude?: number; longitude?: number } | undefined>
+  }
+}
+
+async function loadExifr(): Promise<{
+  parse?: (data: File, options?: { pick?: string[] }) => Promise<Record<string, unknown> | undefined>
+  gps?: (data: File) => Promise<{ latitude?: number; longitude?: number } | undefined>
+}> {
+  const mod = (await import('exifr')) as ExifrLike
+  return {
+    parse: mod.parse ?? mod.default?.parse,
+    gps: mod.gps ?? mod.default?.gps,
+  }
+}
+
+function resolveFallbackDate(
+  exifTags: Record<string, unknown> | undefined,
+  file: File,
+): DetectedPhotoDate {
+  const exifDate =
+    parseExifDateToIso(exifTags?.DateTimeOriginal) ??
+    parseExifDateToIso(exifTags?.CreateDate) ??
+    parseExifDateToIso(exifTags?.ModifyDate)
+  if (exifDate) return { date: exifDate, source: 'exif' }
+
+  const fromName = parseFilenameDateToIso(file.name)
+  if (fromName) return { date: fromName, source: 'filename' }
+
+  if (typeof file.lastModified === 'number' && Number.isFinite(file.lastModified) && file.lastModified > 0) {
+    const dt = new Date(file.lastModified)
+    const y = dt.getFullYear()
+    if (!Number.isNaN(dt.getTime()) && y >= 1990 && y <= 2100) {
+      return { date: formatLocalIsoDate(dt), source: 'file' }
+    }
+  }
+
+  return { date: todayLocalIso(), source: 'today' }
+}
+
+export async function detectPhotoDate(file: File): Promise<DetectedPhotoDate> {
+  let tags: Record<string, unknown> | undefined
+  try {
+    const { parse } = await loadExifr()
+    if (typeof parse === 'function') {
+      tags = await parse(file, {
+        pick: ['DateTimeOriginal', 'CreateDate', 'ModifyDate'],
+      }).catch(() => undefined)
+    }
+  } catch {
+    /* ignore EXIF failure */
+  }
+  return resolveFallbackDate(tags, file)
+}
+
+export async function detectPhotoMeta(file: File): Promise<DetectedPhotoMeta> {
+  let tags: Record<string, unknown> | undefined
+  let coords: { latitude?: number; longitude?: number } | undefined
+  try {
+    const { parse, gps } = await loadExifr()
+    const [parsedTags, parsedGps] = await Promise.all([
+      typeof parse === 'function'
+        ? parse(file, { pick: ['DateTimeOriginal', 'CreateDate', 'ModifyDate'] }).catch(() => undefined)
+        : Promise.resolve(undefined),
+      typeof gps === 'function' ? gps(file).catch(() => undefined) : Promise.resolve(undefined),
+    ])
+    tags = parsedTags
+    coords = parsedGps
+  } catch {
+    /* ignore EXIF failure */
+  }
+
+  const { date, source: dateSource } = resolveFallbackDate(tags, file)
+
+  let location = ''
+  let locationSource: DetectedLocationSource = 'none'
+  if (
+    coords &&
+    typeof coords.latitude === 'number' &&
+    typeof coords.longitude === 'number'
+  ) {
+    const { lookupCityByCoords } = await import('./cityLookup')
+    const city = lookupCityByCoords(coords.latitude, coords.longitude)
+    if (city) {
+      location = city
+      locationSource = 'gps'
+    }
+  }
+
+  return { date, dateSource, location, locationSource }
 }

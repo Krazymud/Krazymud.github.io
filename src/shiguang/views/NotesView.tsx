@@ -14,7 +14,7 @@ type EditorState = {
 
 export function NotesView() {
   const { notes, readBlob, saveNote, deleteNote, canEdit } = useDarkroomVault()
-  const { celebrate } = usePet()
+  const { celebrate, pendingNoteSource, clearPendingNote } = usePet()
 
   const sortedNotes = useMemo(() => {
     return notes
@@ -71,6 +71,22 @@ export function NotesView() {
       setSelectedSource(sortedNotes[0].source)
     }
   }, [sortedNotes, selectedSource])
+
+  // Handle cross-tab jump from MemoryRecallCard
+  useEffect(() => {
+    if (!pendingNoteSource) return
+    if (sortedNotes.some((n) => n.source === pendingNoteSource)) {
+      setEditing(null)
+      setArmedDelete(false)
+      setError(null)
+      setSelectedSource(pendingNoteSource)
+      setMobileDetail(true)
+      if (typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    }
+    clearPendingNote()
+  }, [pendingNoteSource, sortedNotes, clearPendingNote])
 
   // Lazily decrypt notes (StrictMode-safe: uses mountedRef instead of local effect closure)
   useEffect(() => {

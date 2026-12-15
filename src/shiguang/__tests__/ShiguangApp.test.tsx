@@ -229,4 +229,70 @@ describe('ShiguangApp full experience', () => {
     expect(screen.queryByTestId('notes-back-to-list')).toBeNull()
     expect(aside.className).not.toContain('hidden')
   })
+
+  it('displays On This Day recall card, cycles memories, and jumps to photo lightbox or notes', async () => {
+    await renderUnlockedVault()
+
+    const card = await screen.findByTestId('memory-recall-card')
+    expect(card).toBeInTheDocument()
+
+    // Test vault has 2 photos + 1 note -> total 3 memories, "换一条" cycles across them
+    const nextRecallBtn = screen.getByRole('button', { name: '换一条' })
+    const initialText = card.textContent
+    fireEvent.click(nextRecallBtn)
+    expect(card.textContent).not.toBe(initialText)
+
+    // Cycle until we land on a photo memory and click "重温" -> opens lightbox
+    for (let i = 0; i < 3 && !card.textContent?.includes('「'); i += 1) {
+      fireEvent.click(nextRecallBtn)
+    }
+    expect(card.textContent).toContain('「')
+    fireEvent.click(screen.getByRole('button', { name: '重温' }))
+    expect(await screen.findByTestId('photo-lightbox')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '关闭大图' }))
+
+    // Cycle until we land on the note memory 《晚安》 and click "重温" -> switches to NotesView
+    for (let i = 0; i < 3 && !card.textContent?.includes('《晚安》'); i += 1) {
+      fireEvent.click(screen.getByRole('button', { name: '换一条' }))
+    }
+    expect(card.textContent).toContain('《晚安》')
+    fireEvent.click(screen.getByRole('button', { name: '重温' }))
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+  })
+
+  it('supports multi-photo batch selection with filename date detection in upload modal', async () => {
+    await renderUnlockedVault()
+
+    const uploadBtn = screen.getByRole('button', { name: /收入新照片/ })
+    await waitFor(() => expect(uploadBtn).toBeEnabled())
+    fireEvent.click(uploadBtn)
+
+    const modal = await screen.findByTestId('photo-upload-modal')
+    const fileInput = modal.querySelector('input[type="file"]') as HTMLInputElement
+    expect(fileInput.multiple).toBe(true)
+
+    const f1 = new File(['a'], 'IMG_20240520_100000.jpg', { type: 'image/jpeg' })
+    const f2 = new File(['b'], '2025-08-15-picnic.png', { type: 'image/png' })
+    fireEvent.change(fileInput, { target: { files: [f1, f2] } })
+
+    const queue = await screen.findByTestId('upload-batch-queue')
+    expect(queue).toHaveTextContent('已选 2 张照片')
+    expect(screen.getAllByTestId('upload-batch-item')).toHaveLength(2)
+
+    await waitFor(() => {
+      const firstDateInput = screen.getByLabelText('第 1 张拍摄日期') as HTMLInputElement
+      const secondDateInput = screen.getByLabelText('第 2 张拍摄日期') as HTMLInputElement
+      expect(firstDateInput.value).toBe('2024-05-20')
+      expect(secondDateInput.value).toBe('2025-08-15')
+    })
+
+    expect(screen.getByRole('button', { name: '收进相册 (2)' })).toBeInTheDocument()
+
+    // Removing one item collapses back to the single-photo editor cleanly
+    fireEvent.click(screen.getByRole('button', { name: '移除 IMG_20240520_100000.jpg' }))
+    expect(screen.queryByTestId('upload-batch-queue')).toBeNull()
+    expect(screen.getByRole('button', { name: '收进相册' })).toBeInTheDocument()
+    expect(modal.querySelector('#sg-photo-location')).toBeTruthy()
+    expect(screen.getByLabelText('拍摄地点（选填）')).toBeInTheDocument()
+  })
 })

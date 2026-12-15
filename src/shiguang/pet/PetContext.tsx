@@ -15,6 +15,9 @@ interface PetContextValue {
   pendingPhotoIndex: number | null
   requestOpenPhoto: (index: number) => void
   clearPendingPhoto: () => void
+  pendingNoteSource: string | null
+  requestOpenNote: (source: string) => void
+  clearPendingNote: () => void
 }
 
 const DEFAULT_WHISPERS = [
@@ -34,6 +37,7 @@ export function PetProvider({ children }: { children: ReactNode }) {
   const [whisper, setWhisper] = useState<string | null>(null)
   const [celebrating, setCelebrating] = useState(false)
   const [pendingPhotoIndex, setPendingPhotoIndex] = useState<number | null>(null)
+  const [pendingNoteSource, setPendingNoteSource] = useState<string | null>(null)
   const timerRef = useRef<number | null>(null)
   const idxRef = useRef(0)
 
@@ -60,6 +64,15 @@ export function PetProvider({ children }: { children: ReactNode }) {
     setPendingPhotoIndex(null)
   }, [])
 
+  const requestOpenNote = useCallback((source: string) => {
+    setActiveTab('notes')
+    setPendingNoteSource(source)
+  }, [])
+
+  const clearPendingNote = useCallback(() => {
+    setPendingNoteSource(null)
+  }, [])
+
   return (
     <PetContext.Provider
       value={{
@@ -75,6 +88,9 @@ export function PetProvider({ children }: { children: ReactNode }) {
         pendingPhotoIndex,
         requestOpenPhoto,
         clearPendingPhoto,
+        pendingNoteSource,
+        requestOpenNote,
+        clearPendingNote,
       }}
     >
       {children}

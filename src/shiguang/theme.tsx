@@ -28,6 +28,8 @@ function applyThemeToDocument(theme: ThemeMode) {
   root.style.backgroundColor = bg
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', bg)
+  const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+  if (statusMeta) statusMeta.setAttribute('content', theme === 'night' ? 'black' : 'default')
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
