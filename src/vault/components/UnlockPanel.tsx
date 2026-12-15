@@ -1,18 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { copy } from '../../config/copy'
 import { MiniPixelCouple } from '../../shiguang/pet/PixelCouplePet'
 
 interface UnlockPanelProps {
   canRemember: boolean
+  notice?: string
   onUnlock: (passphrase: string, remember: boolean) => Promise<boolean>
 }
 
-export function UnlockPanel({ canRemember, onUnlock }: UnlockPanelProps) {
+export function UnlockPanel({ canRemember, notice, onUnlock }: UnlockPanelProps) {
   const [passphrase, setPassphrase] = useState('')
   const [revealed, setRevealed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [shaking, setShaking] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(() => notice ?? null)
+
+  useEffect(() => {
+    if (notice) setMessage(notice)
+  }, [notice])
 
   async function submit() {
     if (busy) return

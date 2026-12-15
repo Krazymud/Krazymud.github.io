@@ -11,7 +11,7 @@ import { NotesView } from './views/NotesView'
 
 export function ShiguangApp() {
   const { activeTab, setActiveTab, setMusicPlaying } = usePet()
-  const { tokenError } = useDarkroomVault()
+  const { tokenError, lock } = useDarkroomVault()
   const player = usePianoPlayer()
 
   useEffect(() => {
@@ -28,8 +28,15 @@ export function ShiguangApp() {
           role="alert"
           className="relative z-10 mx-auto mt-3 max-w-6xl px-4 sm:px-6"
         >
-          <div className="rounded-2xl border border-[var(--sg-rose)]/30 bg-[var(--sg-rose-soft)] px-4 py-2.5 text-center text-xs tracking-wide text-[var(--sg-rose)]">
-            {tokenError}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-[var(--sg-rose)]/30 bg-[var(--sg-rose-soft)] px-4 py-2.5 text-center text-xs tracking-wide text-[var(--sg-rose)]">
+            <span>{tokenError}</span>
+            <button
+              type="button"
+              onClick={lock}
+              className="cursor-pointer rounded-full border border-[var(--sg-rose)]/40 bg-[var(--sg-surface-solid)] px-3 py-1 text-[11px] font-medium tracking-wider text-[var(--sg-rose)] transition-colors hover:bg-[var(--sg-rose)] hover:text-[#fffaf5]"
+            >
+              重新验证口令
+            </button>
           </div>
         </div>
       )}

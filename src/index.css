@@ -235,11 +235,34 @@ body {
   color: var(--sg-ink-faint);
 }
 
-.sg-input:focus {
+.sg-input:focus,
+.sg-input:focus-within {
   outline: none;
   border-color: var(--sg-rose);
   background: var(--sg-surface-solid);
   box-shadow: 0 0 0 3px var(--sg-rose-soft);
+}
+
+.sg-date-native {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.sg-date-native:focus {
+  outline: none;
+}
+
+.sg-date-native::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 @keyframes sg-fade-up {

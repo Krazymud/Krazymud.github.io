@@ -2,6 +2,7 @@ import { UnlockPanel } from '../../vault/components/UnlockPanel'
 
 interface UnlockGateProps {
   canRemember: boolean
+  notice?: string
   onUnlock: (passphrase: string, remember: boolean) => Promise<boolean>
 }
 

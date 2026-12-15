@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../config/copy'
 import { makeTestVault, TEST_PASSPHRASE } from '../vault/testVault'
@@ -180,6 +180,99 @@ describe('DarkroomApp', () => {
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={keyStore} webStore={webStore} />)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
     expect(screen.queryByLabelText('口令')).toBeNull()
+  })
+
+  it('clears saved credentials and returns to unlock dialog when auto-unlock hits GATE_DENIED', async () => {
+    const vault = await makeTestVault()
+    const keyStore = {
+      load: vi.fn(async () => vault.dek),
+      save: vi.fn(async () => undefined),
+      clear: vi.fn(async () => undefined),
+    }
+    const webStore = {
+      loadToken: vi.fn(async () => 'stale-old-gate'),
+      saveToken: vi.fn(async () => undefined),
+      forgetToken: vi.fn(async () => undefined),
+      loadPending: vi.fn(async () => null),
+      savePending: vi.fn(async () => undefined),
+      clearPending: vi.fn(async () => undefined),
+      loadSynced: vi.fn(async () => null),
+      saveSynced: vi.fn(async () => undefined),
+      clearSynced: vi.fn(async () => undefined),
+      loadVaultPending: vi.fn(async () => null),
+      saveVaultPending: vi.fn(async () => undefined),
+      clearVaultPending: vi.fn(async () => undefined),
+    }
+    const deniedFetch: typeof fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: 'gate' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+
+    render(
+      <DarkroomApp
+        fetchBytes={vault.fetchBytes}
+        keyStore={keyStore}
+        webStore={webStore}
+        webFetch={deniedFetch}
+      />,
+    )
+
+    expect(await screen.findByRole('dialog', { name: '请输入口令' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(keyStore.clear).toHaveBeenCalledTimes(1)
+      expect(webStore.forgetToken).toHaveBeenCalledTimes(1)
+    })
+    expect(screen.queryByTestId('darkroom-ready')).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('重新输入口令')
+  })
+
+  it('stays unlocked and shows retry prompt when manual unlock hits GATE_DENIED', async () => {
+    const vault = await makeTestVault()
+    const keyStore = {
+      load: vi.fn(async () => null),
+      save: vi.fn(async () => undefined),
+      clear: vi.fn(async () => undefined),
+    }
+    const webStore = {
+      loadToken: vi.fn(async () => null),
+      saveToken: vi.fn(async () => undefined),
+      forgetToken: vi.fn(async () => undefined),
+      loadPending: vi.fn(async () => null),
+      savePending: vi.fn(async () => undefined),
+      clearPending: vi.fn(async () => undefined),
+      loadSynced: vi.fn(async () => null),
+      saveSynced: vi.fn(async () => undefined),
+      clearSynced: vi.fn(async () => undefined),
+      loadVaultPending: vi.fn(async () => null),
+      saveVaultPending: vi.fn(async () => undefined),
+      clearVaultPending: vi.fn(async () => undefined),
+    }
+    const deniedFetch: typeof fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: 'gate' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+
+    render(
+      <DarkroomApp
+        fetchBytes={vault.fetchBytes}
+        keyStore={keyStore}
+        webStore={webStore}
+        webFetch={deniedFetch}
+      />,
+    )
+
+    await enter(TEST_PASSPHRASE)
+    expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('云端同步校验失败')
+    expect(keyStore.clear).not.toHaveBeenCalled()
+    expect(webStore.forgetToken).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '重新验证口令' })).toBeInTheDocument()
   })
 })
 

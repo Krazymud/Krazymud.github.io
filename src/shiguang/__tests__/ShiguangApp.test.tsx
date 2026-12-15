@@ -197,4 +197,36 @@ describe('ShiguangApp full experience', () => {
       expect(buttons[1].textContent).toContain('晚安')
     })
   })
+
+  it('shows prominent back-to-directory button on note click and aligns Safari date input in upload modal', async () => {
+    await renderUnlockedVault()
+
+    // PhotoUploadModal: native date input wrapped inside .sg-input w-full overflow-hidden
+    const uploadBtn = screen.getByRole('button', { name: /收入新照片/ })
+    await waitFor(() => expect(uploadBtn).toBeEnabled())
+    fireEvent.click(uploadBtn)
+    const modal = await screen.findByTestId('photo-upload-modal')
+    const dateInput = modal.querySelector('#sg-photo-date') as HTMLInputElement
+    expect(dateInput).toBeTruthy()
+    expect(dateInput.className).toContain('sg-date-native')
+    expect(dateInput.parentElement?.className).toContain('sg-input')
+    expect(dateInput.parentElement?.className).toContain('w-full')
+    expect(dateInput.parentElement?.className).toContain('overflow-hidden')
+    fireEvent.click(screen.getByRole('button', { name: '关闭上传弹窗' }))
+
+    // NotesView: clicking a note shows prominent top back button and clicking returns to directory
+    fireEvent.click(screen.getAllByRole('button', { name: '留言' })[0])
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+    const aside = screen.getByTestId('notes-view').querySelector('aside')!
+    const noteCard = aside.querySelector('button')!
+    fireEvent.click(noteCard)
+
+    const backBtn = await screen.findByTestId('notes-back-to-list')
+    expect(backBtn).toHaveTextContent('返回目录')
+    expect(aside.className).toContain('hidden')
+
+    fireEvent.click(backBtn)
+    expect(screen.queryByTestId('notes-back-to-list')).toBeNull()
+    expect(aside.className).not.toContain('hidden')
+  })
 })

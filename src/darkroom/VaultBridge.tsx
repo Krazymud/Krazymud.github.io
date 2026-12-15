@@ -1,7 +1,8 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { FetchBytes, VaultSession } from '../vault/repo'
 import type { ListEntry, NoteEntry, PhotoEntry, VaultFile } from '../vault/types'
 import { useVaultMutate, type MutateResult } from '../vault/useVaultMutate'
+import { GATE_DENIED } from '../vault/vaultErrors'
 import { localCalendarToday, type WebClock } from '../vault/web'
 import { defaultWebStore, type WebStore } from '../vault/webStore'
 import { classifyPhotosIntoRolls, type FilmRoll } from './rolls'
@@ -42,6 +43,7 @@ interface VaultBridgeProps {
   file: VaultFile
   fetchBytes: FetchBytes
   onLock: () => void
+  onGateDenied?: () => void
   webStore?: WebStore | null
   webFetch?: typeof fetch
   clock?: WebClock
@@ -49,7 +51,9 @@ interface VaultBridgeProps {
   children: ReactNode
 }
 
-export function VaultBridge({ session, file, fetchBytes, onLock, webStore, webFetch, clock, initialGate, children }: VaultBridgeProps) {
+export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, webStore, webFetch, clock, initialGate, children }: VaultBridgeProps) {
+  const onGateDeniedRef = useRef(onGateDenied)
+  onGateDeniedRef.current = onGateDenied
   const store = useMemo(() => (webStore === undefined ? defaultWebStore() : webStore), [webStore])
   const resolvedClock = useMemo<WebClock>(
     () =>
@@ -71,6 +75,13 @@ export function VaultBridge({ session, file, fetchBytes, onLock, webStore, webFe
     initialGate,
   })
   const { manifest } = vault
+
+  useEffect(() => {
+    if (vault.tokenError === GATE_DENIED && onGateDeniedRef.current) {
+      onGateDeniedRef.current()
+    }
+  }, [vault.tokenError])
+
   const rolls = useMemo(() => classifyPhotosIntoRolls(manifest.photos), [manifest.photos])
 
   const value: DarkroomVault = {

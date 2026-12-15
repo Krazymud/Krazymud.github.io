@@ -227,6 +227,9 @@ export function NotesView() {
                     setError(null)
                     setSelectedSource(note.source)
                     setMobileDetail(true)
+                    if (typeof window.scrollTo === 'function') {
+                      window.scrollTo({ top: 0, behavior: 'smooth' })
+                    }
                   }}
                   className={`w-full cursor-pointer rounded-2xl border p-4 text-left transition-all ${
                     active
@@ -254,16 +257,26 @@ export function NotesView() {
 
           {/* Stationery Reading / Writing Sheet */}
           <div className={`${mobileDetail || editing ? 'block' : 'hidden lg:block'}`}>
-            <div className="sg-card min-h-[420px] rounded-[28px] px-6 py-7 sm:px-10 sm:py-9">
-              {mobileDetail && !editing && (
+            {mobileDetail && !editing && (
+              <div className="mb-3.5 flex items-center justify-between lg:hidden">
                 <button
                   type="button"
+                  data-testid="notes-back-to-list"
                   onClick={() => setMobileDetail(false)}
-                  className="mb-5 inline-flex cursor-pointer items-center gap-1.5 text-xs tracking-wider text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)] lg:hidden"
+                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--sg-rose)]/40 bg-[var(--sg-rose-soft)] px-4 py-2 text-sm font-medium tracking-[0.12em] text-[var(--sg-rose)] shadow-sm transition-all hover:border-[var(--sg-rose)] hover:bg-[var(--sg-rose)] hover:text-[#fffaf5] active:scale-[0.98]"
                 >
-                  ← 返回目录
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4" aria-hidden="true">
+                    <path d="M10 3.5 5.5 8 10 12.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span>返回目录</span>
                 </button>
-              )}
+                <span className="font-[var(--font-mono)] text-[11px] tracking-wider text-[var(--sg-ink-faint)]">
+                  共 {sortedNotes.length} 封信
+                </span>
+              </div>
+            )}
+
+            <div className="sg-card min-h-[420px] rounded-[28px] px-6 py-7 sm:px-10 sm:py-9">
 
               {editing ? (
                 <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
@@ -279,16 +292,18 @@ export function NotesView() {
                       aria-label="信件标题"
                       className="min-w-[200px] flex-1 bg-transparent text-xl tracking-wide text-[var(--sg-ink)] placeholder:text-[var(--sg-ink-faint)] focus:outline-none"
                     />
-                    <input
-                      type="date"
-                      value={editing.date}
-                      onChange={(e) => {
-                        setEditing({ ...editing, date: e.target.value })
-                        setError(null)
-                      }}
-                      aria-label="写信日期"
-                      className="sg-input rounded-xl px-3 py-1.5 font-[var(--font-mono)] text-xs"
-                    />
+                    <div className="sg-input flex w-full max-w-[180px] items-center overflow-hidden rounded-xl px-3 py-1.5 sm:w-auto">
+                      <input
+                        type="date"
+                        value={editing.date}
+                        onChange={(e) => {
+                          setEditing({ ...editing, date: e.target.value })
+                          setError(null)
+                        }}
+                        aria-label="写信日期"
+                        className="sg-date-native font-[var(--font-mono)] text-xs leading-5"
+                      />
+                    </div>
                   </div>
 
                   <textarea
@@ -370,27 +385,46 @@ export function NotesView() {
 
                   {error && <p role="alert" className="mt-4 text-xs text-[var(--sg-rose)]">{error}</p>}
 
-                  {canEdit && (
-                    <div className="mt-10 flex items-center justify-end gap-2.5 border-t border-[var(--sg-line)] pt-5">
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(selectedNote)}
-                        disabled={deleting}
-                        className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs tracking-widest transition-colors ${
-                          armedDelete
-                            ? 'border-[var(--sg-rose)] bg-[var(--sg-rose)] text-[#fffaf5]'
-                            : 'border-[var(--sg-line)] text-[var(--sg-ink-faint)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
-                        }`}
-                      >
-                        {deleting ? '正在删除…' : armedDelete ? '确认删除？' : '删除'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(selectedNote)}
-                        className="sg-btn-ghost cursor-pointer rounded-full px-5 py-1.5 text-xs tracking-widest"
-                      >
-                        编辑
-                      </button>
+                  {(mobileDetail || canEdit) && (
+                    <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sg-line)] pt-5">
+                      {mobileDetail ? (
+                        <button
+                          type="button"
+                          onClick={() => setMobileDetail(false)}
+                          className="sg-btn-ghost inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs tracking-widest lg:hidden"
+                        >
+                          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden="true">
+                            <path d="M10 3.5 5.5 8 10 12.5" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          <span>返回目录</span>
+                        </button>
+                      ) : (
+                        <span className="hidden lg:inline" />
+                      )}
+
+                      {canEdit && (
+                        <div className="ml-auto flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(selectedNote)}
+                            disabled={deleting}
+                            className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs tracking-widest transition-colors ${
+                              armedDelete
+                                ? 'border-[var(--sg-rose)] bg-[var(--sg-rose)] text-[#fffaf5]'
+                                : 'border-[var(--sg-line)] text-[var(--sg-ink-faint)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
+                            }`}
+                          >
+                            {deleting ? '正在删除…' : armedDelete ? '确认删除？' : '删除'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startEdit(selectedNote)}
+                            className="sg-btn-ghost cursor-pointer rounded-full px-5 py-1.5 text-xs tracking-widest"
+                          >
+                            编辑
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>

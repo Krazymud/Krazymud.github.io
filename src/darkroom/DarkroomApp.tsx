@@ -19,13 +19,14 @@ type DarkroomState =
   | { status: 'loading' }
   | { status: 'empty' }
   | { status: 'error' }
-  | { status: 'locked'; file: VaultFile }
-  | { status: 'ready'; file: VaultFile; session: VaultSession; gate?: string }
+  | { status: 'locked'; file: VaultFile; notice?: string }
+  | { status: 'ready'; file: VaultFile; session: VaultSession; gate?: string; autoUnlocked?: boolean }
 
 interface DarkroomAppProps {
   fetchBytes?: FetchBytes
   keyStore?: KeyStore | null
   webStore?: WebStore | null
+  webFetch?: typeof fetch
 }
 
 function Notice({ children }: { children: ReactNode }) {
@@ -44,7 +45,7 @@ function Notice({ children }: { children: ReactNode }) {
   )
 }
 
-function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore }: DarkroomAppProps) {
+function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFetch }: DarkroomAppProps) {
   const [store] = useState(() => (keyStore === undefined ? defaultKeyStore() : keyStore))
   const [resolvedWebStore] = useState(() => (webStore === undefined ? defaultWebStore() : webStore))
   const [state, setState] = useState<DarkroomState>({ status: 'loading' })
@@ -67,6 +68,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore }: Dar
               file,
               session: await unlockWithKey(file, saved),
               ...(savedGate ? { gate: savedGate } : {}),
+              autoUnlocked: true,
             }
           } catch {
             await store?.clear().catch(() => undefined)
@@ -99,18 +101,39 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore }: Dar
         await resolvedWebStore.saveToken(trimmed).catch(() => undefined)
       }
       void play('unseal')
-      setState({ status: 'ready', file, session, ...(trimmed !== '' ? { gate: trimmed } : {}) })
+      setState({
+        status: 'ready',
+        file,
+        session,
+        ...(trimmed !== '' ? { gate: trimmed } : {}),
+        autoUnlocked: false,
+      })
       return true
     },
     [store, resolvedWebStore],
   )
 
+  const resetCredentials = useCallback(
+    (notice?: string) => {
+      clearBlobUrlCache()
+      void store?.clear().catch(() => undefined)
+      void resolvedWebStore?.forgetToken().catch(() => undefined)
+      setState((prev) =>
+        prev.status === 'ready'
+          ? { status: 'locked', file: prev.file, ...(notice ? { notice } : {}) }
+          : prev,
+      )
+    },
+    [store, resolvedWebStore],
+  )
+
   const lock = useCallback(() => {
-    clearBlobUrlCache()
-    void store?.clear().catch(() => undefined)
-    void resolvedWebStore?.forgetToken().catch(() => undefined)
-    setState((prev) => (prev.status === 'ready' ? { status: 'locked', file: prev.file } : prev))
-  }, [store, resolvedWebStore])
+    resetCredentials()
+  }, [resetCredentials])
+
+  const handleAutoGateDenied = useCallback(() => {
+    resetCredentials('本地记住的口令已失效，请重新输入口令')
+  }, [resetCredentials])
 
   useImmersive(true)
 
@@ -153,6 +176,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore }: Dar
           <AmbientBackdrop />
           <UnlockGate
             canRemember={store !== null}
+            notice={state.notice}
             onUnlock={(passphrase, remember) => unlock(state.file, passphrase, remember)}
           />
         </div>
@@ -164,7 +188,9 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore }: Dar
           file={state.file}
           fetchBytes={fetchBytes}
           onLock={lock}
+          onGateDenied={state.autoUnlocked ? handleAutoGateDenied : undefined}
           webStore={resolvedWebStore}
+          webFetch={webFetch}
           initialGate={state.gate}
         >
           <div data-testid="darkroom-ready" className="relative min-h-dvh">

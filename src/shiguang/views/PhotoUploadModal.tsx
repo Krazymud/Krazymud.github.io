@@ -103,7 +103,7 @@ export function PhotoUploadModal({ open, onClose }: PhotoUploadModalProps) {
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => void handleSubmit(e)}
-        className="sg-card sg-animate-in w-full max-w-md rounded-[26px] p-6 sm:p-7"
+        className="sg-card sg-animate-in max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[26px] p-6 sm:p-7"
       >
         <div className="flex items-start justify-between">
           <div>
@@ -193,13 +193,15 @@ export function PhotoUploadModal({ open, onClose }: PhotoUploadModalProps) {
             <label htmlFor="sg-photo-date" className="mb-1.5 block text-xs tracking-wider text-[var(--sg-ink-soft)]">
               拍摄日期
             </label>
-            <input
-              id="sg-photo-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="sg-input w-full rounded-xl px-3 py-2 text-sm"
-            />
+            <div className="sg-input flex w-full items-center overflow-hidden rounded-xl px-3 py-2">
+              <input
+                id="sg-photo-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="sg-date-native min-h-[1.5rem] text-sm leading-6"
+              />
+            </div>
           </div>
 
           <div>
@@ -213,7 +215,7 @@ export function PhotoUploadModal({ open, onClose }: PhotoUploadModalProps) {
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="那天的风、晚霞，或者一句悄悄话…"
-              className="sg-input w-full resize-none rounded-xl px-3 py-2 text-sm leading-relaxed"
+              className="sg-input block w-full resize-none rounded-xl px-3 py-2 text-sm leading-relaxed"
             />
           </div>
         </div>
