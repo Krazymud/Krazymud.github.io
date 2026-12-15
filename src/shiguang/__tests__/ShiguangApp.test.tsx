@@ -441,6 +441,21 @@ describe('ShiguangApp full experience', () => {
     expect(revealed).toHaveTextContent('海风吹过的傍晚')
     expect(revealed).toHaveTextContent('和你吃的那顿关东煮')
 
+    // Swap to another question, Girl answers it, then Boy sees pending banner when viewing today's card
+    fireEvent.click(screen.getByRole('button', { name: '我是女生' }))
+    fireEvent.click(screen.getByRole('button', { name: '换一题' }))
+    fireEvent.change(screen.getByLabelText('我的问答回答'), { target: { value: '换一题悄悄答的' } })
+    fireEvent.click(screen.getByRole('button', { name: '封存我的回答' }))
+    expect(await screen.findByTestId('qna-waiting-partner')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '我是男生' }))
+    fireEvent.click(screen.getByRole('button', { name: '换一题' }))
+    const pendingBanner = await screen.findByTestId('qna-partner-pending-banner')
+    expect(pendingBanner).toHaveTextContent('她已写下一道问答等你揭晓')
+    fireEvent.click(screen.getByRole('button', { name: /前往回应/ }))
+    expect(screen.queryByTestId('qna-partner-pending-banner')).toBeNull()
+    expect(screen.getByText(/她已经写好回答啦/)).toBeInTheDocument()
+
     // 3. Pixel Mini Room modal from couple toolbar
     fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
     fireEvent.click(screen.getByTestId('pet-room-toggle'))

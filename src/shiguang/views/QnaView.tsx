@@ -54,6 +54,9 @@ export function QnaView() {
   const otherRole: PartnerRole = role === 'girl' ? 'boy' : 'girl'
   const otherAnswer = activeEntry?.[otherRole]?.text?.trim() || ''
   const bothAnswered = Boolean(selfAnswer && otherAnswer)
+  const pendingFromPartner = qna.find((item) =>
+    Boolean(item[otherRole]?.text?.trim() && !item[role]?.text?.trim()),
+  )
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -142,6 +145,26 @@ export function QnaView() {
       </div>
 
       {/* Today's Question Card */}
+      {pendingFromPartner && pendingFromPartner.id !== activeQuestion.id && (
+        <div
+          data-testid="qna-partner-pending-banner"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--sg-gold)]/35 bg-[var(--sg-gold-soft)]/60 px-4 py-2.5 text-xs text-[var(--sg-gold)]"
+        >
+          <span>✦ {otherLabel}已写下一道问答等你揭晓</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedQuestionId(pendingFromPartner.id)
+              setEditingSelf(false)
+              setDraft('')
+            }}
+            className="cursor-pointer rounded-full border border-[var(--sg-gold)]/45 bg-[var(--sg-surface-solid)] px-3 py-1 text-[11px] font-medium text-[var(--sg-gold)] transition-colors hover:bg-[var(--sg-gold)] hover:text-[#fffaf5]"
+          >
+            前往回应 →
+          </button>
+        </div>
+      )}
+
       <div
         data-testid="qna-today-card"
         className="sg-card relative overflow-hidden rounded-[28px] p-6 sm:p-8"

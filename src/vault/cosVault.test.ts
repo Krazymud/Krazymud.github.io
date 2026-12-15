@@ -44,6 +44,8 @@ describe('readVaultFile', () => {
     const result = await readVaultFile({ fetch: fetchImpl as unknown as typeof fetch, creds, config })
     expect(result.etag).toBe('abc')
     expect(result.file).toEqual(file)
+    const call = fetchImpl.mock.calls[0] as unknown as [string, RequestInit?]
+    expect(call[1]?.cache).toBe('no-store')
   })
 
   it('treats 404 as empty vault file shape for callers to interpret', async () => {

@@ -64,6 +64,10 @@ function Harness(props: {
       {v.tokenError && <p role="alert">{v.tokenError}</p>}
       <p>{v.loading ? 'loading' : 'ready'}</p>
       <p>{v.tokenSaved ? 'token' : 'no-token'}</p>
+      <p data-testid="girl-mood">{v.manifest.moods?.girl?.text ?? ''}</p>
+      <p data-testid="qna-summary">
+        {(v.manifest.qna ?? []).map((q) => `${q.id}:${q.girl?.text ?? ''}:${q.boy?.text ?? ''}`).join('|')}
+      </p>
       <ul>
         {v.manifest.notes.map((n) => (
           <li key={n.source}>{n.title}</li>
@@ -89,6 +93,7 @@ function Harness(props: {
       </button>
       <button onClick={() => void v.saveToken('late-token')}>保存令牌</button>
       <button onClick={() => void v.forgetToken()}>忘记令牌</button>
+      <button onClick={() => void v.retrySync()}>刷新同步</button>
     </div>
   )
 }
@@ -595,5 +600,90 @@ describe('useVaultMutate', () => {
     expect(screen.getByText('本地遗留')).toBeInTheDocument()
     expect(await store.loadPending()).toBeNull()
     expect(await store.loadSynced()).toBeNull()
+  })
+
+  it('pulls remote girl mood and QnA updates on manual retrySync without uploading when clean', async () => {
+    mount()
+    await ready()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    expect(screen.getByTestId('girl-mood')).toHaveTextContent('')
+
+    const partnerManifest: VaultManifest = {
+      ...manifest,
+      moods: { girl: { text: '刚下班好想你', updatedAt: 99_000 } },
+      qna: [
+        {
+          id: 'q02',
+          question: '最近的小事',
+          date: '2026-12-15',
+          girl: { text: '你帮我吹头发', updatedAt: 99_001 },
+        },
+      ],
+    }
+    readVaultFile.mockResolvedValue({
+      file: await sealVaultFile(vault.dek, emptyWorking(partnerManifest), vault.file),
+      etag: 'partner-etag-2',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新同步' }))
+
+    await waitFor(() => expect(screen.getByTestId('girl-mood')).toHaveTextContent('刚下班好想你'))
+    expect(screen.getByTestId('qna-summary')).toHaveTextContent('q02:你帮我吹头发:')
+    expect(putVaultUpdate).not.toHaveBeenCalled()
+  })
+
+  it('automatically pulls remote mood and QnA updates on visibilitychange after throttle window', async () => {
+    let fakeNow = 10_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow)
+    try {
+      mount()
+      await ready()
+      await waitFor(() => expect(saveButton()).toBeEnabled())
+
+      const partnerManifest: VaultManifest = {
+        ...manifest,
+        moods: { girl: { text: '在喝热拿铁', updatedAt: 55_000 } },
+        qna: [
+          {
+            id: 'q05',
+            question: '最像的地方',
+            date: '2026-12-15',
+            girl: { text: '都爱吃宵夜', updatedAt: 55_001 },
+          },
+        ],
+      }
+      readVaultFile.mockResolvedValue({
+        file: await sealVaultFile(vault.dek, emptyWorking(partnerManifest), vault.file),
+        etag: 'partner-etag-3',
+      })
+
+      fakeNow += 3_000
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+      document.dispatchEvent(new Event('visibilitychange'))
+
+      await waitFor(() => expect(screen.getByTestId('girl-mood')).toHaveTextContent('在喝热拿铁'))
+      expect(screen.getByTestId('qna-summary')).toHaveTextContent('q05:都爱吃宵夜:')
+      expect(putVaultUpdate).not.toHaveBeenCalled()
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it('automatically flushes pending local edits when online event fires', async () => {
+    putVaultUpdate.mockRejectedValueOnce(new GitHubWriteError(SYNC_PENDING))
+    mount()
+    await ready()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+
+    fireEvent.click(saveButton())
+    expect(await screen.findByText('还没同步')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(SYNCING)).toBeNull())
+    expect(putVaultUpdate).toHaveBeenCalledTimes(1)
+
+    putVaultUpdate.mockResolvedValueOnce({ etag: 'flushed-1' })
+    window.dispatchEvent(new Event('online'))
+
+    await waitFor(() => expect(putVaultUpdate).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText('还没同步')).toBeNull())
   })
 })

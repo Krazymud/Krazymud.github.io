@@ -140,6 +140,9 @@ export function useVaultMutate(options: {
   const tail = useRef(Promise.resolve())
   const alive = useRef(true)
   const generation = useRef(0)
+  const mutationEpochRef = useRef(0)
+  const pullingRef = useRef(false)
+  const lastPullAtRef = useRef(0)
   const dekRef = useRef(dek)
   const storeRef = useRef(store)
   const fetchRef = useRef(apiFetch)
@@ -242,6 +245,7 @@ export function useVaultMutate(options: {
         })
         fileRef.current = vaultFile
         baseEtagRef.current = etag
+        lastPullAtRef.current = Date.now()
         if (webMigratedRef.current) {
           webMigratedRef.current = false
           try {
@@ -263,6 +267,49 @@ export function useVaultMutate(options: {
         adopt(local)
         await persist(local)
       }
+    }
+  }
+
+  async function pullFromCos(options: { silent: boolean; force?: boolean }): Promise<void> {
+    if (phaseRef.current !== 'ready') return
+    const gate = gateRef.current
+    if (!gate) return
+    if (options.silent) {
+      if (syncingRef.current || pullingRef.current || unsyncedRef.current) return
+      if (!options.force && Date.now() - lastPullAtRef.current < 2000) return
+    }
+    const epoch = mutationEpochRef.current
+    const gen = generation.current
+    pullingRef.current = true
+    try {
+      const creds = await ensureTicket(gate)
+      const remote = await readVaultFile({
+        fetch: fetchRef.current,
+        creds,
+        config: COS_VAULT_CONFIG,
+      })
+      lastPullAtRef.current = Date.now()
+      if (!alive.current || generation.current !== gen) return
+      if (options.silent && (syncingRef.current || mutationEpochRef.current !== epoch || unsyncedRef.current)) return
+      if (remote.etag && remote.etag === baseEtagRef.current && !unsyncedRef.current) {
+        if (alive.current) setTokenError(null)
+        return
+      }
+      const remoteManifest = await decryptJson<VaultManifest>(dekRef.current, remote.file.manifest)
+      if (!alive.current || generation.current !== gen) return
+      if (options.silent && (syncingRef.current || mutationEpochRef.current !== epoch || unsyncedRef.current)) return
+      const merged = mergeWorking(emptyWorking(remoteManifest), onlyEdits(workingRef.current))
+      fileRef.current = remote.file
+      baseEtagRef.current = remote.etag
+      adopt(merged)
+      if (alive.current) setTokenError(null)
+    } catch (error) {
+      if (error instanceof CosNotFoundError) return
+      if (isDenied(error)) {
+        if (alive.current) setTokenError(GATE_DENIED)
+      }
+    } finally {
+      pullingRef.current = false
     }
   }
 
@@ -343,6 +390,7 @@ export function useVaultMutate(options: {
         throw error
       }
       if (next === workingRef.current) return { ok: true }
+      mutationEpochRef.current += 1
       adopt(next)
       await persist(next)
       await syncPending()
@@ -387,6 +435,7 @@ export function useVaultMutate(options: {
           latestManifest = await decryptJson<VaultManifest>(dek, remote.file.manifest)
           latestFile = remote.file
           baseEtag = remote.etag
+          lastPullAtRef.current = Date.now()
         } catch (error) {
           if (error instanceof CosNotFoundError) {
             baseEtag = null
@@ -469,6 +518,47 @@ export function useVaultMutate(options: {
     }
   }, [dek, file, manifest, store, initialGate])
 
+  useEffect(() => {
+    if (phase !== 'ready' || token === null) return
+
+    const syncOnResume = (force = false) => {
+      if (phaseRef.current !== 'ready' || gateRef.current === null) return
+      if (unsyncedRef.current) {
+        if (!syncingRef.current) void exclusive(syncPending)
+        return
+      }
+      void pullFromCos({ silent: true, force })
+    }
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        syncOnResume(false)
+      }
+    }
+    const onFocus = () => syncOnResume(false)
+    const onPageShow = () => syncOnResume(false)
+    const onOnline = () => syncOnResume(true)
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('online', onOnline)
+
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncOnResume(false)
+      }
+    }, 25_000)
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('online', onOnline)
+      window.clearInterval(timer)
+    }
+  }, [phase, token])
+
   const canEdit = phase === 'ready' && token !== null && !syncing
 
   const readBlob = useCallback(async (name: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -533,7 +623,8 @@ export function useVaultMutate(options: {
     },
     retrySync: () => {
       if (phaseRef.current !== 'ready' || gateRef.current === null || syncingRef.current) return Promise.resolve()
-      return exclusive(syncPending)
+      if (unsyncedRef.current) return exclusive(syncPending)
+      return exclusive(() => pullFromCos({ silent: false, force: true }))
     },
     saveNote: (input: {
       source?: string

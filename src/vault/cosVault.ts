@@ -66,7 +66,7 @@ export async function readVaultFile(options: {
     key: vaultJsonKey(config),
     creds,
   })
-  const response = await fetchImpl(url, { method: 'GET', headers })
+  const response = await fetchImpl(url, { method: 'GET', headers, cache: 'no-store' })
   if (response.status === 404) {
     throw new CosNotFoundError()
   }
@@ -99,7 +99,10 @@ export async function readBlobFile(options: {
     key: blobKey(config, blobName),
     creds,
   })
-  const response = await fetchImpl(url, { method: 'GET', headers })
+  const response = await fetchImpl(url, {
+    method: 'GET',
+    headers,
+  })
   if (response.status === 404) {
     throw new CosNotFoundError()
   }

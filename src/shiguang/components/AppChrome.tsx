@@ -97,8 +97,9 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
               type="button"
               onClick={() => void retrySync()}
               disabled={syncing}
-              title={tokenError || (unsynced ? '点击重试云端同步' : '回忆已加密同步')}
-              className={`hidden cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] tracking-wider transition-opacity sm:inline-flex ${syncTone}`}
+              aria-label="云端同步与刷新"
+              title={tokenError || (unsynced ? '有未上传改动，点击立即同步' : '已同步 · 点击刷新对方最新动态')}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[10px] tracking-wider transition-opacity sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${syncTone}`}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
               <span>{syncLabel}</span>
