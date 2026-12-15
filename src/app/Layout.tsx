@@ -23,7 +23,7 @@ export function Layout() {
         onPointerDownCapture={unlockAudio}
         onClickCapture={unlockAudio}
         onKeyDownCapture={unlockAudio}
-        className="relative min-h-dvh bg-[#050403] text-fg"
+        className="relative min-h-dvh bg-[var(--sg-bg)] text-[var(--sg-ink)] transition-colors duration-500"
       >
         <main className="relative z-10">
           <Outlet />

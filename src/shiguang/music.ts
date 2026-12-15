@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export interface PianoTrack {
+  src: string
+  title: string
+  shortTitle: string
+  composer: string
+}
+
+export const PLAYLIST: PianoTrack[] = [
+  {
+    src: '/darkroom/music/satie-gymnopedie-1.mp3',
+    title: '《吉诺佩蒂》第一首 · 萨蒂',
+    shortTitle: '吉诺佩蒂',
+    composer: '萨蒂',
+  },
+  {
+    src: '/darkroom/music/chopin-nocturne-op37-1.mp3',
+    title: '《夜曲》作品 37 之 1 · 肖邦',
+    shortTitle: '夜曲 Op.37',
+    composer: '肖邦',
+  },
+  {
+    src: '/darkroom/music/debussy-clair-de-lune.mp3',
+    title: '《月光》· 德彪西',
+    shortTitle: '月光',
+    composer: '德彪西',
+  },
+]
+
+export interface PianoPlayer {
+  playing: boolean
+  trackIndex: number
+  track: PianoTrack
+  toggle: () => void
+  next: () => void
+  select: (index: number) => void
+}
+
+export function usePianoPlayer(): PianoPlayer {
+  const [playing, setPlaying] = useState(false)
+  const [trackIndex, setTrackIndex] = useState(0)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const playingRef = useRef(false)
+  playingRef.current = playing
+
+  const ensureAudio = useCallback((idx: number) => {
+    if (typeof Audio === 'undefined') return null
+    if (!audioRef.current) {
+      const el = new Audio()
+      el.preload = 'none'
+      el.volume = 0.55
+      audioRef.current = el
+    }
+    const targetSrc = PLAYLIST[idx]?.src ?? PLAYLIST[0].src
+    if (!audioRef.current.src || !audioRef.current.src.endsWith(targetSrc)) {
+      audioRef.current.src = targetSrc
+    }
+    return audioRef.current
+  }, [])
+
+  const playIndex = useCallback(
+    async (idx: number) => {
+      const el = ensureAudio(idx)
+      if (!el) return
+      try {
+        await el.play()
+        setPlaying(true)
+      } catch {
+        setPlaying(false)
+      }
+    },
+    [ensureAudio],
+  )
+
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+    const onEnded = () => {
+      const nextIdx = (trackIndex + 1) % PLAYLIST.length
+      setTrackIndex(nextIdx)
+      void playIndex(nextIdx)
+    }
+    el.addEventListener('ended', onEnded)
+    return () => el.removeEventListener('ended', onEnded)
+  }, [trackIndex, playIndex])
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause()
+        audioRef.current.src = ''
+        audioRef.current = null
+      }
+    }
+  }, [])
+
+  const toggle = useCallback(() => {
+    if (playingRef.current) {
+      audioRef.current?.pause()
+      setPlaying(false)
+      return
+    }
+    void playIndex(trackIndex)
+  }, [playIndex, trackIndex])
+
+  const select = useCallback(
+    (index: number) => {
+      const normalized = ((index % PLAYLIST.length) + PLAYLIST.length) % PLAYLIST.length
+      setTrackIndex(normalized)
+      if (playingRef.current) {
+        void playIndex(normalized)
+      } else {
+        ensureAudio(normalized)
+      }
+    },
+    [ensureAudio, playIndex],
+  )
+
+  const next = useCallback(() => {
+    const nextIdx = (trackIndex + 1) % PLAYLIST.length
+    setTrackIndex(nextIdx)
+    if (playingRef.current) {
+      void playIndex(nextIdx)
+    } else {
+      ensureAudio(nextIdx)
+    }
+  }, [ensureAudio, playIndex, trackIndex])
+
+  return {
+    playing,
+    trackIndex,
+    track: PLAYLIST[trackIndex] ?? PLAYLIST[0],
+    toggle,
+    next,
+    select,
+  }
+}

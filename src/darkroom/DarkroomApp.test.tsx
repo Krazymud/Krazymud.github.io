@@ -31,19 +31,18 @@ afterEach(() => vi.unstubAllGlobals())
 describe('DarkroomApp', () => {
   afterEach(() => localStorage.clear())
 
-  it('shows unlock then ready after successful passphrase', async () => {
+  it('shows native unlock then ready Shiguang app without iframes', async () => {
     const vault = await makeTestVault()
-    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} />)
+    const { container } = render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} />)
     expect(await screen.findByLabelText('口令')).toBeTruthy()
     expect(screen.queryByTestId('darkroom-ready')).toBeNull()
-    const opening = screen.getByTestId('film-opening')
-    const src = opening.querySelector('iframe')?.getAttribute('src') ?? ''
-    expect(src).toContain('/reel-shell/opening.html')
-    expect(src).not.toContain('index.html')
+    expect(screen.getByTestId('shiguang-unlock')).toBeInTheDocument()
+    expect(container.querySelector('iframe')).toBeNull()
     expect(screen.getByRole('dialog', { name: '请输入口令' })).toBeInTheDocument()
     await enter(TEST_PASSPHRASE)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
-    expect(await screen.findByTestId('reel-shell')).toBeInTheDocument()
+    expect(await screen.findByTestId('shiguang-app')).toBeInTheDocument()
+    expect(container.querySelector('iframe')).toBeNull()
   })
 
   it('stays locked on a wrong passphrase', async () => {
@@ -75,7 +74,7 @@ describe('DarkroomApp', () => {
     expect(keyStore.save).toHaveBeenCalledWith(vault.dek)
   })
 
-  it('opens the film when the saved key still unwraps the vault', async () => {
+  it('opens directly when the saved key still unwraps the vault', async () => {
     const vault = await makeTestVault()
     const keyStore = {
       load: vi.fn(async () => vault.dek),
@@ -184,12 +183,15 @@ describe('DarkroomApp', () => {
   })
 })
 
-describe('DarkroomApp chrome', () => {
-  it('does not float a lock button over the reel', async () => {
+describe('DarkroomApp navigation & locking', () => {
+  afterEach(() => localStorage.clear())
+
+  it('allows locking back to the unlock seal screen', async () => {
     const vault = await makeTestVault()
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} />)
     await enter(TEST_PASSPHRASE)
-    await screen.findByTestId('reel-shell')
-    expect(screen.queryByRole('button', { name: '锁上' })).toBeNull()
+    expect(await screen.findByTestId('shiguang-app')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '锁上' }))
+    expect(await screen.findByRole('dialog', { name: '请输入口令' })).toBeInTheDocument()
   })
 })

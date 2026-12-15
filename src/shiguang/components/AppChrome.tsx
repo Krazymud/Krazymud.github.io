@@ -1,0 +1,149 @@
+import { useDarkroomVault } from '../../darkroom/VaultBridge'
+import type { PianoPlayer } from '../music'
+import type { ShiguangTab } from '../pet/PetContext'
+import { useTheme } from '../theme'
+import { MusicPill } from './MusicPill'
+
+interface AppChromeProps {
+  activeTab: ShiguangTab
+  onTabChange: (tab: ShiguangTab) => void
+  player: PianoPlayer
+}
+
+const TABS: { id: ShiguangTab; label: string }[] = [
+  { id: 'gallery', label: '相册' },
+  { id: 'notes', label: '留言' },
+  { id: 'lists', label: '清单' },
+]
+
+export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
+  const { theme, toggleTheme } = useTheme()
+  const { syncing, unsynced, tokenError, retrySync, lock } = useDarkroomVault()
+
+  const syncTone = tokenError || unsynced
+    ? 'text-[var(--sg-rose)] bg-[var(--sg-rose-soft)]'
+    : syncing
+      ? 'text-[var(--sg-gold)] bg-[var(--sg-gold-soft)]'
+      : 'text-[var(--sg-sage)] bg-[var(--sg-sage-soft)]'
+
+  const syncLabel = tokenError ? '校验异常' : syncing ? '同步中' : unsynced ? '待同步' : '已存妥'
+
+  return (
+    <>
+      {/* Top floating header */}
+      <header className="sticky top-0 z-20 px-4 pt-3.5 sm:px-6 sm:pt-4">
+        <div className="sg-glass mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full px-4 py-2 sm:px-5">
+          {/* Left brand */}
+          <div className="flex items-center gap-2.5">
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--sg-rose-soft)] text-xs text-[var(--sg-rose)]"
+              aria-hidden="true"
+            >
+              ✦
+            </span>
+            <span className="text-base tracking-[0.22em] text-[var(--sg-ink)]">拾光</span>
+            <span className="hidden font-[var(--font-latin)] text-[11px] tracking-[0.18em] text-[var(--sg-ink-faint)] lg:inline">
+              FOR TWO
+            </span>
+          </div>
+
+          {/* Center desktop navigation */}
+          <nav aria-label="主导航" className="hidden items-center gap-1 rounded-full bg-[var(--sg-bg-soft)] p-1 md:flex">
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onTabChange(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`cursor-pointer rounded-full px-5 py-1.5 text-sm tracking-[0.14em] transition-all duration-200 ${
+                    active
+                      ? 'bg-[var(--sg-surface-solid)] text-[var(--sg-ink)] shadow-sm'
+                      : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </nav>
+
+          {/* Right controls: Piano, Theme, Sync, Lock */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <MusicPill player={player} />
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'day' ? '切换暮夜模式' : '切换晴昼模式'}
+              title={theme === 'day' ? '切换暮夜 · 晚灯微光' : '切换晴昼 · 树影晴光'}
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--sg-ink-soft)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-ink)]"
+            >
+              {theme === 'day' ? (
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4" aria-hidden="true">
+                  <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4" aria-hidden="true">
+                  <circle cx="10" cy="10" r="3.5" />
+                  <path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M15.3 4.7L14 6M6 14l-1.3 1.3" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void retrySync()}
+              disabled={syncing}
+              title={tokenError || (unsynced ? '点击重试云端同步' : '回忆已加密同步')}
+              className={`hidden cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] tracking-wider transition-opacity sm:inline-flex ${syncTone}`}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+              <span>{syncLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={lock}
+              aria-label="锁上"
+              title="锁上拾光"
+              className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs tracking-wider text-[var(--sg-ink-faint)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-rose)]"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-3.5 w-3.5" aria-hidden="true">
+                <rect x="3" y="7" width="10" height="7" rx="2" />
+                <path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">锁上</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile bottom floating navigation dock */}
+      <nav
+        aria-label="移动端主导航"
+        className="sg-glass fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full p-1.5 md:hidden"
+      >
+        {TABS.map((tab) => {
+          const active = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onTabChange(tab.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`min-w-[78px] cursor-pointer rounded-full px-4 py-2 text-sm tracking-[0.14em] transition-all duration-200 ${
+                active
+                  ? 'bg-[var(--sg-rose)] text-[#fffaf5] shadow-sm'
+                  : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </nav>
+    </>
+  )
+}

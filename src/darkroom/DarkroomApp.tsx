@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useImmersive } from '../app/immersive'
 import { play } from '../audio/sound'
 import { copy } from '../config/copy'
+import { AmbientBackdrop } from '../shiguang/components/AmbientBackdrop'
+import { clearBlobUrlCache } from '../shiguang/lib/blobUrlCache'
+import { PetProvider } from '../shiguang/pet/PetContext'
+import { ShiguangApp } from '../shiguang/ShiguangApp'
+import { ThemeProvider } from '../shiguang/theme'
 import { DecryptError } from '../vault/crypto'
 import { defaultKeyStore, type KeyStore } from '../vault/keyStore'
 import { fetchVaultBytes, loadVaultFile, unlockWithKey, unlockWithPassphrase, type FetchBytes, type VaultSession } from '../vault/repo'
-import { defaultWebStore, type WebStore } from '../vault/webStore'
 import type { VaultFile } from '../vault/types'
+import { defaultWebStore, type WebStore } from '../vault/webStore'
 import { UnlockGate } from './overlays/UnlockGate'
-import { ReelShellHost } from './reel/ReelShellHost'
-import { vaultToReelContent } from './reel/vaultToReelContent'
-import { DR_COLORS, DR_FONTS } from './theme'
 import { VaultBridge } from './VaultBridge'
 
 type DarkroomState =
@@ -26,43 +28,15 @@ interface DarkroomAppProps {
   webStore?: WebStore | null
 }
 
-// The passphrase sits on the opening still. The projector (index.html) also
-// preloads the radio scene and, a few seconds later, three.js. On iOS that
-// stack crashes the tab, Safari reloads it, and then shows “a problem
-// repeatedly occurred” for this URL.
-const OPENING_SRC = '/reel-shell/opening.html?v=design5'
-
-function FilmOpening({ children }: { children: ReactNode }) {
-  try {
-    sessionStorage.setItem('reel-vault-content', JSON.stringify(vaultToReelContent({ photos: [], notes: [], lists: [], urls: {} })))
-  } catch {
-    /* the opening still paints if storage is blocked */
-  }
-  return (
-    <div data-testid="film-opening" className="relative min-h-dvh" style={{ background: DR_COLORS.void }}>
-      <iframe title="暗房" src={OPENING_SRC} className="fixed inset-0 h-dvh w-full border-0" />
-      {children}
-    </div>
-  )
-}
-
 function Notice({ children }: { children: ReactNode }) {
   return (
-    <section
-      className="relative flex min-h-dvh items-center justify-center overflow-hidden px-5"
-      style={{ background: DR_COLORS.void, color: DR_COLORS.cream }}
-    >
-      <div className="dr-seal-card relative z-10 mx-auto w-full max-w-sm px-7 py-8 text-center">
-        <p
-          className="text-xs tracking-[0.24em]"
-          style={{ fontFamily: DR_FONTS.display, color: DR_COLORS.creamSoft }}
-        >
+    <section className="relative flex min-h-dvh items-center justify-center overflow-hidden px-5">
+      <AmbientBackdrop />
+      <div className="sg-glass sg-animate-in relative z-10 mx-auto w-full max-w-sm rounded-[28px] px-7 py-9 text-center">
+        <p className="text-sm tracking-[0.28em] text-[var(--sg-ink-faint)]">
           {copy.siteName}
         </p>
-        <div
-          className="mt-4 text-sm leading-relaxed"
-          style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.cream }}
-        >
+        <div className="mt-4 text-sm leading-relaxed text-[var(--sg-ink)]">
           {children}
         </div>
       </div>
@@ -70,7 +44,7 @@ function Notice({ children }: { children: ReactNode }) {
   )
 }
 
-export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }: DarkroomAppProps) {
+function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore }: DarkroomAppProps) {
   const [store] = useState(() => (keyStore === undefined ? defaultKeyStore() : keyStore))
   const [resolvedWebStore] = useState(() => (webStore === undefined ? defaultWebStore() : webStore))
   const [state, setState] = useState<DarkroomState>({ status: 'loading' })
@@ -132,26 +106,25 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
   )
 
   const lock = useCallback(() => {
+    clearBlobUrlCache()
     void store?.clear().catch(() => undefined)
     void resolvedWebStore?.forgetToken().catch(() => undefined)
     setState((prev) => (prev.status === 'ready' ? { status: 'locked', file: prev.file } : prev))
   }, [store, resolvedWebStore])
 
-  // Always immersive: lock / empty / ready all use darkroom chrome, never light glass shell.
   useImmersive(true)
 
   switch (state.status) {
     case 'loading':
       return (
-        <div
-          className="flex min-h-dvh flex-col items-center justify-center gap-3.5 px-4"
-          style={{ background: DR_COLORS.void }}
-        >
-          <span className="dr-amber-dot" aria-hidden />
-          <p
-            className="text-xs tracking-[0.2em]"
-            style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.creamSoft }}
-          >
+        <div className="relative flex min-h-dvh flex-col items-center justify-center gap-3.5 px-4">
+          <AmbientBackdrop />
+          <span
+            className="sg-motion-loop relative z-10 h-2.5 w-2.5 rounded-full bg-[var(--sg-rose)]"
+            style={{ animation: 'sg-mote-drift 2.4s ease-in-out infinite' }}
+            aria-hidden
+          />
+          <p className="relative z-10 text-xs tracking-[0.22em] text-[var(--sg-ink-soft)]">
             {copy.darkroom.opening}
           </p>
         </div>
@@ -168,8 +141,7 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
               setState({ status: 'loading' })
               setAttempt((n) => n + 1)
             }}
-            className="dr-btn-vermilion mt-5 px-6 py-2 text-sm tracking-[0.16em]"
-            style={{ fontFamily: DR_FONTS.body }}
+            className="sg-btn-primary mt-5 cursor-pointer rounded-full px-6 py-2 text-xs tracking-[0.18em]"
           >
             重试
           </button>
@@ -177,9 +149,13 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
       )
     case 'locked':
       return (
-        <FilmOpening>
-          <UnlockGate canRemember={store !== null} onUnlock={(passphrase, remember) => unlock(state.file, passphrase, remember)} />
-        </FilmOpening>
+        <div className="relative min-h-dvh">
+          <AmbientBackdrop />
+          <UnlockGate
+            canRemember={store !== null}
+            onUnlock={(passphrase, remember) => unlock(state.file, passphrase, remember)}
+          />
+        </div>
       )
     case 'ready':
       return (
@@ -192,9 +168,19 @@ export function DarkroomApp({ fetchBytes = fetchVaultBytes, keyStore, webStore }
           initialGate={state.gate}
         >
           <div data-testid="darkroom-ready" className="relative min-h-dvh">
-            <ReelShellHost />
+            <ShiguangApp />
           </div>
         </VaultBridge>
       )
   }
+}
+
+export function DarkroomApp(props: DarkroomAppProps) {
+  return (
+    <ThemeProvider>
+      <PetProvider>
+        <DarkroomInner {...props} />
+      </PetProvider>
+    </ThemeProvider>
+  )
 }

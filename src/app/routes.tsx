@@ -1,11 +1,6 @@
-import { lazy, Suspense } from 'react'
 import { Navigate, type RouteObject } from 'react-router'
-import { copy } from '../config/copy'
+import { DarkroomPage } from '../pages/DarkroomPage'
 import { Layout } from './Layout'
-
-const DarkroomPage = lazy(() =>
-  import('../pages/DarkroomPage').then((m) => ({ default: m.DarkroomPage })),
-)
 
 export const routes: RouteObject[] = [
   {
@@ -14,15 +9,7 @@ export const routes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: (
-          <Suspense
-            fallback={
-              <p className="mt-10 text-center text-sm text-muted">{copy.darkroom.opening}</p>
-            }
-          >
-            <DarkroomPage />
-          </Suspense>
-        ),
+        element: <DarkroomPage />,
       },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

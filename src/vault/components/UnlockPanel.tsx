@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { copy } from '../../config/copy'
-import { DR_COLORS, DR_FONTS } from '../../darkroom/theme'
+import { MiniPixelCouple } from '../../shiguang/pet/PixelCouplePet'
 
 interface UnlockPanelProps {
   canRemember: boolean
@@ -38,13 +38,8 @@ export function UnlockPanel({ canRemember, onUnlock }: UnlockPanelProps) {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center px-6 pb-8 pt-16 sm:items-end sm:pb-14"
-      style={{
-        background:
-          'radial-gradient(ellipse at 50% 60%, rgba(7,5,4,0.28) 0%, rgba(7,5,4,0.72) 100%)',
-        backdropFilter: 'blur(2px)',
-        WebkitBackdropFilter: 'blur(2px)',
-      }}
+      data-testid="shiguang-unlock"
+      className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-5 py-10"
     >
       <form
         role="dialog"
@@ -55,43 +50,35 @@ export function UnlockPanel({ canRemember, onUnlock }: UnlockPanelProps) {
           void submit()
         }}
         onAnimationEnd={() => setShaking(false)}
-        className={`dr-seal-card w-full max-w-[344px] px-7 py-7 ${shaking ? 'motion-safe:animate-vault-shake' : ''}`}
+        className={`sg-glass sg-animate-in relative w-full max-w-[384px] rounded-[28px] px-7 pb-8 pt-9 ${
+          shaking ? 'motion-safe:animate-vault-shake' : ''
+        }`}
       >
         <div className="flex flex-col items-center text-center">
-          <svg
-            aria-hidden="true"
-            viewBox="-14 -14 28 28"
-            className="h-7 w-7 opacity-80"
-            style={{ color: DR_COLORS.amber }}
-          >
-            <circle cx="0" cy="0" r="11.5" fill="none" stroke="currentColor" strokeWidth="1.1" opacity="0.55" />
-            <circle cx="0" cy="0" r="4.2" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.85" />
-            <g stroke="currentColor" strokeWidth="0.9" opacity="0.5">
-              <line x1="-1.5" y1="-4.1" x2="6.8" y2="-9.2" />
-              <line x1="2.8" y1="-3.2" x2="10.8" y2="1.6" />
-              <line x1="4.1" y1="1.1" x2="4.1" y2="10.7" />
-              <line x1="1.5" y1="4.1" x2="-6.8" y2="9.2" />
-              <line x1="-2.8" y1="3.2" x2="-10.8" y2="-1.6" />
-              <line x1="-4.1" y1="-1.1" x2="-4.1" y2="-10.7" />
-            </g>
-          </svg>
-          <p
-            className="mt-3 text-lg font-light tracking-[0.28em]"
-            style={{ fontFamily: DR_FONTS.display, color: DR_COLORS.cream }}
-          >
-            暗 房
+          {/* Warm sunlit botanical halo emblem */}
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--sg-gold-soft)] text-[var(--sg-rose)]">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-6 w-6" aria-hidden="true">
+              <circle cx="16" cy="16" r="5.5" fill="currentColor" fillOpacity="0.16" />
+              <path d="M16 4v3.2M16 24.8V28M4 16h3.2M24.8 16H28M7.5 7.5l2.2 2.2M22.3 22.3l2.2 2.2M24.5 7.5l-2.2 2.2M9.7 22.3l-2.2 2.2" strokeLinecap="round" />
+            </svg>
+          </div>
+
+          <h1 className="mt-4 text-2xl font-normal tracking-[0.34em] text-[var(--sg-ink)]">
+            拾 光
+          </h1>
+          <p className="mt-1 font-[var(--font-latin)] text-[11px] tracking-[0.26em] text-[var(--sg-ink-faint)] uppercase">
+            Shiguang · For Two
           </p>
-          <p
-            className="mt-1 text-[10px] tracking-[0.24em]"
-            style={{ fontFamily: DR_FONTS.mono, color: DR_COLORS.creamFaint }}
-          >
-            A ROLL FOR TWO
+
+          <p className="mt-2.5 text-xs tracking-[0.12em] text-[var(--sg-ink-soft)]">
+            {copy.darkroom.tagline}
           </p>
-          <div className="mt-4 h-px w-12" style={{ background: DR_COLORS.border }} />
+
+          <div className="my-5 h-px w-12 bg-[var(--sg-line-strong)]" />
+
           <p
             id="unlock-title"
-            className="mt-4 text-[13px] tracking-[0.12em]"
-            style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.creamSoft }}
+            className="text-[13px] tracking-[0.14em] text-[var(--sg-ink-soft)]"
           >
             请输入口令
           </p>
@@ -108,19 +95,15 @@ export function UnlockPanel({ canRemember, onUnlock }: UnlockPanelProps) {
               setPassphrase(event.target.value)
               setMessage(null)
             }}
-            className="dr-seal-input block w-full border-0 bg-transparent px-7 py-2.5 text-center text-base tracking-[0.12em] outline-none"
-            style={{
-              color: DR_COLORS.cream,
-              fontFamily: DR_FONTS.mono,
-            }}
+            placeholder="······"
+            className="sg-input block w-full rounded-2xl px-10 py-3 text-center font-[var(--font-mono)] text-base tracking-[0.14em]"
           />
           <button
             type="button"
             aria-label={revealed ? '隐藏口令' : '显示口令'}
             aria-pressed={revealed}
             onClick={() => setRevealed((v) => !v)}
-            className="absolute right-0 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full opacity-55 transition-opacity hover:opacity-95"
-            style={{ color: DR_COLORS.creamSoft }}
+            className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--sg-ink-faint)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-ink)]"
           >
             {revealed ? (
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" className="h-4 w-4">
@@ -141,21 +124,23 @@ export function UnlockPanel({ canRemember, onUnlock }: UnlockPanelProps) {
         <button
           type="submit"
           disabled={busy}
-          className="dr-btn-vermilion mt-6 w-full py-2.5 text-sm tracking-[0.22em] disabled:opacity-60"
-          style={{ fontFamily: DR_FONTS.body }}
+          className="sg-btn-primary mt-5 w-full cursor-pointer rounded-full py-3 text-sm tracking-[0.26em]"
         >
-          {busy ? copy.darkroom.unsealing : '进入'}
+          {busy ? copy.darkroom.unsealing : copy.darkroom.unseal}
         </button>
 
         {message && (
           <p
             role="alert"
-            className="mt-3 text-center text-xs tracking-[0.06em]"
-            style={{ fontFamily: DR_FONTS.body, color: DR_COLORS.vermilion }}
+            className="mt-3 text-center text-xs tracking-[0.06em] text-[var(--sg-rose)]"
           >
             {message}
           </p>
         )}
+
+        <div className="mt-6 flex justify-center">
+          <MiniPixelCouple className="opacity-90" />
+        </div>
       </form>
     </div>
   )

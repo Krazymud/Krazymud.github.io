@@ -1,0 +1,200 @@
+import { StrictMode } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DarkroomApp } from '../../darkroom/DarkroomApp'
+import { clearBlobUrlCache } from '../lib/blobUrlCache'
+import { makeTestVault, TEST_PASSPHRASE } from '../../vault/testVault'
+
+vi.mock('../../audio/sound', () => ({ play: vi.fn(async () => undefined) }))
+
+async function renderUnlockedVault(strict = false) {
+  const vault = await makeTestVault()
+  const ui = <DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} />
+  render(strict ? <StrictMode>{ui}</StrictMode> : ui)
+  fireEvent.change(await screen.findByLabelText('口令'), { target: { value: TEST_PASSPHRASE } })
+  fireEvent.submit(screen.getByLabelText('口令').closest('form')!)
+  await screen.findByTestId('shiguang-app')
+  return vault
+}
+
+describe('ShiguangApp full experience', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    document.documentElement.dataset.theme = 'day'
+    if (typeof URL.createObjectURL !== 'function') {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        value: vi.fn(() => 'blob:mock-photo'),
+      })
+    } else {
+      vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:mock-photo')
+    }
+    if (typeof URL.revokeObjectURL !== 'function') {
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        value: vi.fn(),
+      })
+    } else {
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    }
+  })
+
+  afterEach(() => {
+    clearBlobUrlCache()
+    localStorage.clear()
+    vi.restoreAllMocks()
+  })
+
+  it('defaults to day theme and switches cleanly to night theme', async () => {
+    await renderUnlockedVault()
+    expect(document.documentElement.dataset.theme).toBe('day')
+
+    fireEvent.click(screen.getByRole('button', { name: '切换暮夜模式' }))
+    expect(document.documentElement.dataset.theme).toBe('night')
+    expect(localStorage.getItem('shiguang.theme')).toBe('night')
+
+    fireEvent.click(screen.getByRole('button', { name: '切换晴昼模式' }))
+    expect(document.documentElement.dataset.theme).toBe('day')
+  })
+
+  it('renders gallery photos, opens lightbox, and hides pixel couple pet while viewing', async () => {
+    await renderUnlockedVault()
+    expect(await screen.findByTestId('gallery-view')).toBeInTheDocument()
+    expect(await screen.findByText('第一次去海边')).toBeInTheDocument()
+
+    const pet = screen.getByTestId('pixel-couple-pet')
+    expect(pet.className).toContain('opacity-100')
+
+    fireEvent.click(screen.getByText('第一次去海边').closest('button')!)
+    expect(await screen.findByTestId('photo-lightbox')).toBeInTheDocument()
+    expect(pet.className).toContain('opacity-0')
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭大图' }))
+    expect(screen.queryByTestId('photo-lightbox')).toBeNull()
+    expect(pet.className).toContain('opacity-100')
+
+    fireEvent.click(screen.getByRole('button', { name: /收入新照片/ }))
+    expect(await screen.findByTestId('photo-upload-modal')).toBeInTheDocument()
+  })
+
+  it('switches to Notes and Lists, supports toggling wishes and interactive pixel pet', async () => {
+    await renderUnlockedVault()
+
+    // Navigate to Notes
+    fireEvent.click(screen.getAllByRole('button', { name: '留言' })[0])
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+    expect((await screen.findAllByText(/今天的风很\*\*温柔\*\*/)).length).toBeGreaterThanOrEqual(1)
+
+    // Navigate to Lists and toggle item
+    fireEvent.click(screen.getAllByRole('button', { name: '清单' })[0])
+    expect(await screen.findByTestId('lists-view')).toBeInTheDocument()
+    const checkbox = await screen.findByRole('checkbox', { name: '去冰岛看极光' })
+    expect(checkbox).toHaveAttribute('aria-checked', 'false')
+
+    fireEvent.click(checkbox)
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: '去冰岛看极光' })).toHaveAttribute('aria-checked', 'true')
+    })
+
+    // Tapping pixel couple triggers celebratory whisper
+    const petBtn = screen.getByRole('button', { name: /点一下像素小人儿/ })
+    fireEvent.click(petBtn)
+    expect(screen.getByTestId('pixel-couple-pet').getAttribute('data-mood')).toBe('celebrate')
+
+    // Dragging pixel couple moves it and persists coordinates
+    fireEvent.pointerDown(petBtn, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 380, clientY: 320 })
+    expect(screen.getByTestId('pixel-couple-pet').getAttribute('data-mood')).toBe('carried')
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 380, clientY: 320 })
+    expect(localStorage.getItem('shiguang.petPos')).toBeTruthy()
+    expect(screen.getByTestId('pixel-couple-pet').style.left).toMatch(/px$/)
+
+    // Piano player pill advances tracks
+    const nextBtn = screen.getByRole('button', { name: '下一首钢琴曲' })
+    expect(screen.getByTestId('music-pill')).toHaveTextContent('吉诺佩蒂')
+    fireEvent.click(nextBtn)
+    expect(screen.getByTestId('music-pill')).toHaveTextContent('夜曲 Op.37')
+  })
+
+  it('decrypts Gallery lightbox, Notes, and Lists cleanly under React StrictMode without hanging or revoking active blobs', async () => {
+    await renderUnlockedVault(true)
+
+    fireEvent.click((await screen.findByText('第一次去海边')).closest('button')!)
+    const lightbox = await screen.findByTestId('photo-lightbox')
+    expect(lightbox.parentElement).toBe(document.body)
+    expect(lightbox.querySelector('img')?.getAttribute('src')).toBe('blob:mock-photo')
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '关闭大图' }))
+
+    fireEvent.click(screen.getAllByRole('button', { name: '留言' })[0])
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+    expect((await screen.findAllByText(/今天的风很\*\*温柔\*\*/)).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('正在展开信纸…')).toBeNull()
+
+    fireEvent.click(screen.getAllByRole('button', { name: '清单' })[0])
+    expect(await screen.findByTestId('lists-view')).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: '去冰岛看极光' })).toBeInTheDocument()
+    expect(screen.queryByText('正在打开…')).toBeNull()
+  })
+
+  it('supports pixel couple interactive action tray, poses, outfits, and random memory jump', async () => {
+    await renderUnlockedVault()
+
+    const pet = screen.getByTestId('pixel-couple-pet')
+    const petBtn = screen.getByRole('button', { name: /点一下像素小人儿/ })
+
+    // Drag to a custom position first, then verify opening tray keeps exact coordinates
+    fireEvent.pointerDown(petBtn, { pointerId: 2, pointerType: 'mouse', button: 0, clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 400, clientY: 360 })
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 400, clientY: 360 })
+    const leftBefore = pet.style.left
+    const topBefore = pet.style.top
+
+    fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
+    const overlay = screen.getByTestId('pet-floating-overlay')
+    expect(overlay.className).toContain('absolute')
+    expect(pet.style.left).toBe(leftBefore)
+    expect(pet.style.top).toBe(topBefore)
+
+    fireEvent.click(screen.getByRole('button', { name: /贴贴/ }))
+    expect(pet.getAttribute('data-mood')).toBe('hug')
+    expect(screen.getByRole('status')).toHaveTextContent('抱紧一点')
+
+    fireEvent.click(screen.getByRole('button', { name: /送花/ }))
+    expect(pet.getAttribute('data-mood')).toBe('flower')
+
+    fireEvent.click(screen.getByRole('button', { name: /干杯/ }))
+    expect(pet.getAttribute('data-mood')).toBe('drink')
+
+    fireEvent.click(screen.getByRole('button', { name: '换装' }))
+    expect(pet.getAttribute('data-outfit')).toBe('cozy')
+    expect(localStorage.getItem('shiguang.petOutfit')).toBe('cozy')
+
+    fireEvent.click(screen.getByRole('button', { name: /归位/ }))
+    expect(localStorage.getItem('shiguang.petPos')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /翻一张/ }))
+    expect(await screen.findByTestId('photo-lightbox')).toBeInTheDocument()
+  })
+
+  it('sorts notes newest-first by date and selects newly written notes', async () => {
+    await renderUnlockedVault()
+
+    fireEvent.click(screen.getAllByRole('button', { name: '留言' })[0])
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /写一封信/ }))
+    fireEvent.change(screen.getByLabelText('信件标题'), { target: { value: '新的一封信' } })
+    fireEvent.change(screen.getByLabelText('写信日期'), { target: { value: '2026-12-15' } })
+    fireEvent.change(screen.getByLabelText('信件正文'), { target: { value: '最新的留言内容' } })
+    fireEvent.click(screen.getByRole('button', { name: '收好这封信' }))
+
+    await waitFor(() => {
+      const aside = screen.getByTestId('notes-view').querySelector('aside')!
+      const buttons = Array.from(aside.querySelectorAll('button'))
+      expect(buttons.length).toBe(2)
+      expect(buttons[0].textContent).toContain('新的一封信')
+      expect(buttons[1].textContent).toContain('晚安')
+    })
+  })
+})
