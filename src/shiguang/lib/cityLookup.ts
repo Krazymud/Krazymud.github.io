@@ -284,3 +284,12 @@ export function lookupCityByCoords(lat: number, lon: number): string | null {
 
   return bestName
 }
+
+export function getCityCoords(name: string): { lat: number; lon: number } | null {
+  const trimmed = name.trim()
+  if (!trimmed) return null
+  const exact = CITIES.find((c) => c.name === trimmed)
+  if (exact) return { lat: exact.lat, lon: exact.lon }
+  const partial = CITIES.find((c) => trimmed.includes(c.name) || c.name.includes(trimmed))
+  return partial ? { lat: partial.lat, lon: partial.lon } : null
+}

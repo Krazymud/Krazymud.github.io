@@ -1,0 +1,384 @@
+import { useState } from 'react'
+import { useDarkroomVault } from '../../darkroom/VaultBridge'
+import type { PartnerRole, QnaEntry } from '../../vault/types'
+import { pickQuestionForDate } from '../lib/dailyQuestions'
+import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
+import { usePet } from '../pet/PetContext'
+
+const ROLE_STORAGE_KEY = 'shiguang.partnerRole'
+
+function readSavedRole(): PartnerRole {
+  try {
+    return localStorage.getItem(ROLE_STORAGE_KEY) === 'boy' ? 'boy' : 'girl'
+  } catch {
+    return 'girl'
+  }
+}
+
+export function QnaView() {
+  const { qna, saveQnaAnswer, canEdit } = useDarkroomVault()
+  const { celebrate } = usePet()
+
+  const today = todayLocalIso()
+  const [role, setRole] = useState<PartnerRole>(readSavedRole)
+  const [offset, setOffset] = useState(0)
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [editingSelf, setEditingSelf] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const changeRole = (next: PartnerRole) => {
+    setRole(next)
+    setEditingSelf(false)
+    setDraft('')
+    setError(null)
+    try {
+      localStorage.setItem(ROLE_STORAGE_KEY, next)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const fallbackDaily = pickQuestionForDate(today, offset)
+  const selectedFromHistory = selectedQuestionId
+    ? qna.find((item) => item.id === selectedQuestionId)
+    : undefined
+
+  const activeQuestion = selectedFromHistory
+    ? { id: selectedFromHistory.id, prompt: selectedFromHistory.question, category: '问答年鉴' }
+    : fallbackDaily
+
+  const activeEntry: QnaEntry | undefined = qna.find((item) => item.id === activeQuestion.id)
+  const selfAnswer = activeEntry?.[role]?.text?.trim() || ''
+  const otherRole: PartnerRole = role === 'girl' ? 'boy' : 'girl'
+  const otherAnswer = activeEntry?.[otherRole]?.text?.trim() || ''
+  const bothAnswered = Boolean(selfAnswer && otherAnswer)
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canEdit || saving) return
+    if (!draft.trim()) {
+      setError('先写下一句你想说的话呀')
+      return
+    }
+    setSaving(true)
+    setError(null)
+    const res = await saveQnaAnswer({
+      id: activeQuestion.id,
+      question: activeQuestion.prompt,
+      date: activeEntry?.date ?? today,
+      role,
+      text: draft,
+    })
+    setSaving(false)
+    if (!res.ok) {
+      setError(res.reason === 'locked' ? '正在同步或尚未校验，请稍等再试' : '保存失败，请稍后重试')
+      return
+    }
+    setEditingSelf(false)
+    setDraft('')
+    if (otherAnswer) {
+      celebrate('两人的回答同时揭晓啦 ♥')
+    } else {
+      celebrate('回答已悄悄封存，等另一半来拆封 ✦')
+    }
+  }
+
+  const roleLabel = role === 'girl' ? '女生视角' : '男生视角'
+  const otherLabel = otherRole === 'girl' ? '她' : '他'
+
+  const revealedCount = qna.filter((e) => Boolean(e.girl?.text?.trim() && e.boy?.text?.trim())).length
+
+  return (
+    <section data-testid="qna-view" className="sg-animate-in mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 md:pb-16">
+      {/* Header */}
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--sg-line)] pb-6">
+        <div>
+          <p className="font-[var(--font-latin)] text-xs tracking-[0.24em] text-[var(--sg-ink-faint)] uppercase">
+            Questions For Two
+          </p>
+          <h1 className="mt-1.5 text-2xl font-normal tracking-[0.12em] text-[var(--sg-ink)] sm:text-3xl">
+            每日一问
+          </h1>
+          <p className="mt-1.5 text-sm text-[var(--sg-ink-soft)]">
+            {revealedCount > 0
+              ? `已一起解锁 ${revealedCount} 篇双人问答年鉴 · 双方写完同步揭晓`
+              : '各自悄悄写下答案，两人写完后一同揭晓心意'}
+          </p>
+        </div>
+
+        {/* Identity switcher */}
+        <div
+          role="group"
+          aria-label="切换回答视角"
+          className="inline-flex items-center rounded-full border border-[var(--sg-line)] bg-[var(--sg-surface)] p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={role === 'girl'}
+            onClick={() => changeRole('girl')}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs tracking-wider transition-colors ${
+              role === 'girl'
+                ? 'bg-[var(--sg-rose)] text-[#fffaf5] shadow-xs'
+                : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
+            }`}
+          >
+            我是女生
+          </button>
+          <button
+            type="button"
+            aria-pressed={role === 'boy'}
+            onClick={() => changeRole('boy')}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs tracking-wider transition-colors ${
+              role === 'boy'
+                ? 'bg-[var(--sg-gold)] text-[#fffaf5] shadow-xs'
+                : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
+            }`}
+          >
+            我是男生
+          </button>
+        </div>
+      </div>
+
+      {/* Today's Question Card */}
+      <div
+        data-testid="qna-today-card"
+        className="sg-card relative overflow-hidden rounded-[28px] p-6 sm:p-8"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-[var(--sg-rose-soft)] opacity-70 blur-3xl"
+        />
+
+        <div className="relative flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-[var(--sg-rose-soft)] px-3 py-1 text-[11px] font-medium tracking-wider text-[var(--sg-rose)]">
+              ✦ {activeQuestion.category}
+            </span>
+            <span className="font-[var(--font-mono)] text-[11px] tracking-wider text-[var(--sg-ink-faint)]">
+              {formatDisplayDate(activeEntry?.date ?? today)} · {roleLabel}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {selectedQuestionId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedQuestionId(null)
+                  setEditingSelf(false)
+                  setDraft('')
+                }}
+                className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] text-[var(--sg-ink-soft)] hover:text-[var(--sg-rose)]"
+              >
+                回到今日题目
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedQuestionId(null)
+                setEditingSelf(false)
+                setDraft('')
+                setOffset((n) => n + 1)
+              }}
+              className="sg-btn-ghost cursor-pointer rounded-full px-3.5 py-1 text-xs tracking-wider"
+            >
+              换一题
+            </button>
+          </div>
+        </div>
+
+        <h2 className="relative mt-4 text-lg leading-relaxed tracking-wide text-[var(--sg-ink)] sm:text-xl">
+          {activeQuestion.prompt}
+        </h2>
+
+        {/* Mutual reveal state or answer form */}
+        {bothAnswered && !editingSelf ? (
+          <div data-testid="qna-revealed" className="mt-6 space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[var(--sg-rose)]/25 bg-[var(--sg-rose-soft)]/45 p-4">
+                <p className="text-[11px] font-medium tracking-wider text-[var(--sg-rose)]">女生的回答 ♥</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--sg-ink)]">
+                  {activeEntry?.girl?.text}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[var(--sg-gold)]/25 bg-[var(--sg-gold-soft)]/45 p-4">
+                <p className="text-[11px] font-medium tracking-wider text-[var(--sg-gold)]">男生的回答 ✦</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--sg-ink)]">
+                  {activeEntry?.boy?.text}
+                </p>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(selfAnswer)
+                    setEditingSelf(true)
+                  }}
+                  className="sg-btn-ghost cursor-pointer rounded-full px-4 py-1.5 text-xs tracking-wider"
+                >
+                  修改我的回答
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-5 space-y-4">
+            {selfAnswer && !editingSelf ? (
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)]/60 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[var(--sg-ink-soft)]">我的回答</span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraft(selfAnswer)
+                          setEditingSelf(true)
+                        }}
+                        className="cursor-pointer text-[11px] text-[var(--sg-rose)] hover:underline"
+                      >
+                        修改
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--sg-ink)]">
+                    {selfAnswer}
+                  </p>
+                </div>
+
+                <div
+                  data-testid="qna-waiting-partner"
+                  className="rounded-2xl border border-dashed border-[var(--sg-line-strong)] bg-[var(--sg-surface)] px-4 py-4 text-center text-xs text-[var(--sg-ink-soft)]"
+                >
+                  等另一半（{otherLabel}）也写下回答，就会同时揭晓彼此的心意 ✦
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleSave(e)} className="space-y-3">
+                {otherAnswer && !selfAnswer && (
+                  <p className="rounded-xl bg-[var(--sg-gold-soft)]/60 px-3.5 py-2 text-xs text-[var(--sg-gold)]">
+                    ✦ {otherLabel}已经写好回答啦，写下你的回答就能立刻共同揭晓！
+                  </p>
+                )}
+
+                <textarea
+                  rows={3}
+                  maxLength={600}
+                  value={draft}
+                  disabled={!canEdit || saving}
+                  onChange={(e) => {
+                    setDraft(e.target.value)
+                    setError(null)
+                  }}
+                  aria-label="我的问答回答"
+                  placeholder={`以「${role === 'girl' ? '女生' : '男生'}」身份悄悄写下回答…`}
+                  className="sg-input block w-full resize-none rounded-2xl px-4 py-3 text-sm leading-relaxed"
+                />
+
+                {error && <p role="alert" className="text-xs text-[var(--sg-rose)]">{error}</p>}
+
+                <div className="flex items-center justify-end gap-2">
+                  {editingSelf && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSelf(false)
+                        setDraft('')
+                      }}
+                      className="sg-btn-ghost cursor-pointer rounded-full px-4 py-2 text-xs"
+                    >
+                      取消
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={!canEdit || saving}
+                    className="sg-btn-primary cursor-pointer rounded-full px-5 py-2 text-xs tracking-[0.14em]"
+                  >
+                    {saving ? '正在封存…' : '封存我的回答'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Yearbook Archive */}
+      {qna.length > 0 && (
+        <div className="mt-10">
+          <div className="mb-4 flex items-center gap-3">
+            <span className="font-[var(--font-mono)] text-xs tracking-[0.2em] text-[var(--sg-ink-soft)]">
+              问答年鉴
+            </span>
+            <span className="h-px flex-1 bg-[var(--sg-line)]" />
+            <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-ink-faint)]">
+              {qna.length} 题
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            {qna.map((item) => {
+              const girlText = item.girl?.text?.trim() || ''
+              const boyText = item.boy?.text?.trim() || ''
+              const unlocked = Boolean(girlText && boyText)
+              return (
+                <div key={item.id} className="sg-card rounded-2xl p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-gold)]">
+                      {formatDisplayDate(item.date)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedQuestionId(item.id)
+                        setEditingSelf(false)
+                        setDraft('')
+                        if (typeof window.scrollTo === 'function') {
+                          window.scrollTo({ top: 0, behavior: 'smooth' })
+                        }
+                      }}
+                      className="cursor-pointer text-[11px] text-[var(--sg-ink-soft)] hover:text-[var(--sg-rose)]"
+                    >
+                      {unlocked ? '重温 / 修改' : '去写回答 →'}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-sm font-medium tracking-wide text-[var(--sg-ink)]">
+                    {item.question}
+                  </p>
+
+                  {unlocked ? (
+                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[var(--sg-line)] pt-3 text-xs sm:grid-cols-2">
+                      <div>
+                        <span className="text-[11px] text-[var(--sg-rose)]">女生</span>
+                        <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[var(--sg-ink-soft)]">
+                          {girlText}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[var(--sg-gold)]">男生</span>
+                        <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[var(--sg-ink-soft)]">
+                          {boyText}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-[var(--sg-ink-faint)]">
+                      {girlText ? '女生已回答 · 等待男生写完一同揭晓 ✦' : '男生已回答 · 等待女生写完一同揭晓 ✦'}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

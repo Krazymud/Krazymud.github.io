@@ -12,7 +12,7 @@ import { decryptBytes, decryptJson, type VaultKey } from './crypto'
 import { GitHubWriteError, SYNC_PENDING } from './github'
 import type { FetchBytes } from './repo'
 import { fetchStsTicket, ticketValid, type StsCreds } from './stsTicket'
-import type { VaultFile, VaultManifest } from './types'
+import type { CoupleMoods, ListItem, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
 import { GATE_DENIED } from './vaultErrors'
 import { loadPendingDoc, type WebStore } from './webStore'
 import { mergeWebDocs, openWebFile, type WebDoc } from './web'
@@ -28,13 +28,16 @@ import {
   openWorking,
   saveList as saveWorkingList,
   saveNote as saveWorkingNote,
+  saveQnaAnswer as saveWorkingQnaAnswer,
   sealVaultFile,
   sealWorking,
+  setPartnerMood as setWorkingPartnerMood,
   toggleListItem as toggleWorkingListItem,
   updatePhoto as updateWorkingPhoto,
   WorkingBlobError,
   WorkingValidationError,
   type AddPhotoInput,
+  type NoteAudioInput,
   type UpdatePhotoInput,
   type WorkingVault,
 } from './working'
@@ -58,12 +61,36 @@ function isDenied(error: unknown): boolean {
 // anything another device deleted since.
 function onlyEdits(working: WorkingVault): WorkingVault {
   const edited = (item: { source: string }) => working.updatedAt[item.source] !== undefined
+  const girlEdited = working.updatedAt['mood/girl'] !== undefined
+  const boyEdited = working.updatedAt['mood/boy'] !== undefined
+  const moods: CoupleMoods | undefined =
+    girlEdited || boyEdited
+      ? {
+          ...(girlEdited && working.manifest.moods?.girl ? { girl: working.manifest.moods.girl } : {}),
+          ...(boyEdited && working.manifest.moods?.boy ? { boy: working.manifest.moods.boy } : {}),
+        }
+      : undefined
+  const qnaEdited = (working.manifest.qna ?? []).reduce<QnaEntry[]>((acc, entry) => {
+    const girlEdited = working.updatedAt[`qna/${entry.id}/girl`] !== undefined
+    const boyEdited = working.updatedAt[`qna/${entry.id}/boy`] !== undefined
+    if (!girlEdited && !boyEdited) return acc
+    acc.push({
+      id: entry.id,
+      question: entry.question,
+      date: entry.date,
+      ...(girlEdited && entry.girl ? { girl: entry.girl } : {}),
+      ...(boyEdited && entry.boy ? { boy: entry.boy } : {}),
+    })
+    return acc
+  }, [])
   return {
     ...working,
     manifest: {
       photos: working.manifest.photos.filter(edited),
       notes: working.manifest.notes.filter(edited),
       lists: working.manifest.lists.filter(edited),
+      ...(moods ? { moods } : {}),
+      ...(qnaEdited.length > 0 ? { qna: qnaEdited } : {}),
     },
   }
 }
@@ -72,7 +99,7 @@ function referencedBlobs(working: WorkingVault): Record<string, Uint8Array> {
   const { photos, notes, lists } = working.manifest
   const names = new Set<string>([
     ...photos.flatMap((p) => [p.thumb, p.full]),
-    ...notes.map((n) => n.blob),
+    ...notes.flatMap((n) => (n.audioBlob ? [n.blob, n.audioBlob] : [n.blob])),
     ...lists.map((l) => l.blob),
   ])
   const out: Record<string, Uint8Array> = {}
@@ -508,11 +535,22 @@ export function useVaultMutate(options: {
       if (phaseRef.current !== 'ready' || gateRef.current === null || syncingRef.current) return Promise.resolve()
       return exclusive(syncPending)
     },
-    saveNote: (input: { source?: string; title: string; date: string; body: string; unlockAt?: string }) =>
-      mutate((w) => saveWorkingNote(w, input, clockRef.current, dekRef.current)),
+    saveNote: (input: {
+      source?: string
+      title: string
+      date: string
+      body: string
+      unlockAt?: string
+      audio?: NoteAudioInput | null
+      keepAudio?: boolean
+    }) => mutate((w) => saveWorkingNote(w, input, clockRef.current, dekRef.current)),
+    saveQnaAnswer: (input: { id: string; question: string; date: string; role: PartnerRole; text: string }) =>
+      mutate(async (w) => saveWorkingQnaAnswer(w, input, clockRef.current.now())),
     deleteNote: (source: string) => mutate(async (w) => deleteWorkingNote(w, source, clockRef.current.now())),
-    saveList: (input: { source?: string; title: string; items: { text: string; done: boolean }[] }) =>
+    saveList: (input: { source?: string; title: string; items: ListItem[] }) =>
       mutate((w) => saveWorkingList(w, input, clockRef.current, dekRef.current)),
+    setPartnerMood: (role: PartnerRole, input: { text: string; emoji?: string }) =>
+      mutate(async (w) => setWorkingPartnerMood(w, role, input, clockRef.current.now())),
     deleteList: (source: string) => mutate(async (w) => deleteWorkingList(w, source, clockRef.current.now())),
     toggleListItem: (source: string, index: number, done: boolean) =>
       mutate(async (w) =>

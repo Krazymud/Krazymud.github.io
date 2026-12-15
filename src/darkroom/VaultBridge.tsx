@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { FetchBytes, VaultSession } from '../vault/repo'
-import type { ListEntry, NoteEntry, PhotoEntry, VaultFile } from '../vault/types'
+import type { CoupleMoods, ListEntry, NoteEntry, PhotoEntry, QnaEntry, VaultFile } from '../vault/types'
 import { useVaultMutate, type MutateResult } from '../vault/useVaultMutate'
 import { GATE_DENIED } from '../vault/vaultErrors'
 import { localCalendarToday, type WebClock } from '../vault/web'
@@ -14,13 +14,17 @@ export type DarkroomVault = {
   photos: PhotoEntry[]
   notes: NoteEntry[]
   lists: ListEntry[]
+  moods?: CoupleMoods
+  qna: QnaEntry[]
   loading: boolean
   readBlob: Mutate['readBlob']
   saveNote: Mutate['saveNote']
+  saveQnaAnswer: Mutate['saveQnaAnswer']
   saveList: Mutate['saveList']
   deleteNote: Mutate['deleteNote']
   deleteList: Mutate['deleteList']
   toggleListItem: Mutate['toggleListItem']
+  setPartnerMood: Mutate['setPartnerMood']
   addPhoto: Mutate['addPhoto']
   addPhotos: Mutate['addPhotos']
   updatePhoto: Mutate['updatePhoto']
@@ -91,13 +95,17 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     photos: manifest.photos,
     notes: manifest.notes,
     lists: manifest.lists,
+    moods: manifest.moods,
+    qna: manifest.qna ?? [],
     loading: vault.loading,
     readBlob: vault.readBlob,
     saveNote: vault.saveNote,
+    saveQnaAnswer: vault.saveQnaAnswer,
     saveList: vault.saveList,
     deleteNote: vault.deleteNote,
     deleteList: vault.deleteList,
     toggleListItem: vault.toggleListItem,
+    setPartnerMood: vault.setPartnerMood,
     addPhoto: vault.addPhoto,
     addPhotos: vault.addPhotos,
     updatePhoto: vault.updatePhoto,

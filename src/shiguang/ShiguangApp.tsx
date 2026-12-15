@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { useDarkroomVault } from '../darkroom/VaultBridge'
 import { AmbientBackdrop } from './components/AmbientBackdrop'
 import { AppChrome } from './components/AppChrome'
@@ -8,6 +8,8 @@ import { PixelCouplePet } from './pet/PixelCouplePet'
 import { GalleryView } from './views/GalleryView'
 import { ListsView } from './views/ListsView'
 import { NotesView } from './views/NotesView'
+
+const QnaView = lazy(() => import('./views/QnaView').then((m) => ({ default: m.QnaView })))
 
 export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
   const { activeTab, setActiveTab, setMusicPlaying } = usePet()
@@ -48,6 +50,17 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
         {activeTab === 'gallery' && <GalleryView />}
         {activeTab === 'notes' && <NotesView />}
         {activeTab === 'lists' && <ListsView />}
+        {activeTab === 'qna' && (
+          <Suspense
+            fallback={
+              <div className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">
+                正在翻开问答年鉴…
+              </div>
+            }
+          >
+            <QnaView />
+          </Suspense>
+        )}
       </div>
 
       <PixelCouplePet />

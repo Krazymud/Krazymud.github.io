@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
 
-export type ShiguangTab = 'gallery' | 'notes' | 'lists'
+export type ShiguangTab = 'gallery' | 'notes' | 'lists' | 'qna'
 
 interface PetContextValue {
   activeTab: ShiguangTab

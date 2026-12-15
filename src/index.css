@@ -405,33 +405,169 @@ body {
   transform: rotateY(180deg);
 }
 
+.sg-polaroid-board {
+  background:
+    radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--sg-gold) 12%, transparent), transparent 55%),
+    radial-gradient(circle at 84% 78%, color-mix(in srgb, var(--sg-rose) 9%, transparent), transparent 52%),
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--sg-ink) 3%, transparent) 0px,
+      color-mix(in srgb, var(--sg-ink) 3%, transparent) 1px,
+      transparent 1px,
+      transparent 16px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--sg-ink) 3%, transparent) 0px,
+      color-mix(in srgb, var(--sg-ink) 3%, transparent) 1px,
+      transparent 1px,
+      transparent 16px
+    ),
+    color-mix(in srgb, var(--sg-bg-soft) 92%, var(--sg-gold) 8%);
+  border: 1px solid var(--sg-line);
+  box-shadow: inset 0 2px 18px rgba(42, 33, 28, 0.06);
+}
+
+.sg-polaroid-paper {
+  background: #fffdf7;
+  border: 1px solid rgba(116, 92, 74, 0.16);
+  box-shadow:
+    0 2px 4px rgba(38, 28, 20, 0.08),
+    0 14px 28px -10px rgba(38, 28, 20, 0.24);
+}
+
+html[data-theme='night'] .sg-polaroid-paper {
+  background: #f3ece1;
+  border-color: rgba(255, 250, 240, 0.28);
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.36),
+    0 18px 34px -10px rgba(0, 0, 0, 0.65);
+}
+
 .sg-polaroid-card {
   transform: rotate(var(--sg-tilt, 0deg));
   transition:
     transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.3s ease;
+    filter 0.35s ease;
 }
 
 .sg-polaroid-card:hover {
-  transform: rotate(0deg) translateY(-4px) scale(1.015);
+  transform: rotate(0deg) translateY(-5px) scale(1.02);
+  z-index: 15;
 }
 
 .sg-washi-tape {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--sg-gold) 26%, transparent),
-    color-mix(in srgb, var(--sg-rose) 18%, transparent)
+    color-mix(in srgb, var(--sg-gold) 32%, transparent),
+    color-mix(in srgb, var(--sg-rose) 22%, transparent)
   );
-  border: 1px solid color-mix(in srgb, var(--sg-gold) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sg-gold) 28%, transparent);
   backdrop-filter: blur(2px);
+}
+
+.sg-washi-tape-rose {
+  background: linear-gradient(90deg, rgba(227, 132, 116, 0.38), rgba(242, 177, 164, 0.28));
+  border: 1px solid rgba(200, 104, 90, 0.26);
+  backdrop-filter: blur(2px);
+}
+
+.sg-washi-tape-sage {
+  background: linear-gradient(90deg, rgba(130, 179, 148, 0.36), rgba(168, 206, 183, 0.26));
+  border: 1px solid rgba(99, 139, 114, 0.26);
+  backdrop-filter: blur(2px);
+}
+
+.sg-pushpin {
+  background: radial-gradient(circle at 35% 30%, #f5a89b, #c8685a 65%, #8a3f34 100%);
+  box-shadow: 0 3px 5px rgba(32, 18, 12, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+@keyframes sg-fw-spark {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.3);
+  }
+  18% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--fw-x, 0px)), calc(-50% + var(--fw-y, -24px)), 0) scale(1.1);
+  }
+}
+
+@keyframes sg-fw-flash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+}
+
+@keyframes sg-petal-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--petal-x, 8px), 26px, 0) rotate(140deg);
+  }
+}
+
+@keyframes sg-flame-flicker {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(-0.5px) scaleY(1.08);
+    opacity: 1;
+  }
+}
+
+.sg-fw-spark {
+  animation: sg-fw-spark 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.sg-fw-flash {
+  animation: sg-fw-flash 1.15s ease-out infinite;
+}
+
+.sg-petal-fall {
+  animation: sg-petal-fall 1.6s ease-in-out infinite;
+}
+
+.sg-flame-flicker {
+  transform-origin: center bottom;
+  animation: sg-flame-flicker 0.85s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sg-animate-in,
   .sg-shimmer,
   .sg-motion-loop,
-  .sg-unseal-bloom {
+  .sg-unseal-bloom,
+  .sg-fw-spark,
+  .sg-fw-flash,
+  .sg-petal-fall,
+  .sg-flame-flicker {
     animation: none !important;
   }
   .sg-flip-card,

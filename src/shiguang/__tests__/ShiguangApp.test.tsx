@@ -351,4 +351,172 @@ describe('ShiguangApp full experience', () => {
     expect((await screen.findAllByText('未来才能拆开的秘密')).length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByTestId('sealed-letter-view')).toBeNull()
   })
+
+  it('supports ambient mixer console, pet live mood bubbles & fireworks, and wish draw + photo memory link', async () => {
+    await renderUnlockedVault()
+
+    // 1. Ambient sound mixer console
+    fireEvent.click(screen.getByRole('button', { name: '环境音混音台' }))
+    const mixer = await screen.findByTestId('ambient-mixer-panel')
+    const rainBtn = mixer.querySelector('button[aria-pressed]') as HTMLButtonElement
+    expect(rainBtn).toHaveTextContent('细雨')
+    fireEvent.click(rainBtn)
+    expect(rainBtn).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '海边微风' }))
+    fireEvent.click(screen.getByRole('button', { name: '全部关闭' }))
+    expect(rainBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // 2. Pixel couple mood bubbles & fireworks
+    fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
+    fireEvent.click(screen.getByTestId('pet-mood-toggle'))
+    expect(await screen.findByTestId('pet-mood-editor')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('此刻心情状态'), { target: { value: '超级想你' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: '挂上' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: '挂上' }))
+
+    const moodBubbles = await screen.findByTestId('pet-mood-bubbles')
+    expect(moodBubbles).toHaveTextContent('她 · 超级想你')
+
+    fireEvent.click(screen.getByRole('button', { name: '放像素烟花' }))
+    expect(await screen.findByTestId('pet-fireworks')).toBeInTheDocument()
+
+    // 3. Lists: random wish draw & wish completion linked to a photo jumping to PhotoLightbox
+    fireEvent.click(screen.getAllByRole('button', { name: '清单' })[0])
+    expect(await screen.findByTestId('lists-view')).toBeInTheDocument()
+    const auroraCheckbox = await screen.findByRole('checkbox', { name: '去冰岛看极光' })
+
+    const drawBtn = screen.getByTestId('wish-draw-btn')
+    await waitFor(() => expect(drawBtn).toBeEnabled())
+    fireEvent.click(drawBtn)
+    const drawModal = await screen.findByTestId('wish-draw-modal')
+    expect(drawModal).toHaveTextContent('去冰岛看极光')
+    fireEvent.click(screen.getByRole('button', { name: '关闭抽签' }))
+
+    await waitFor(() => expect(auroraCheckbox).toBeEnabled())
+    fireEvent.click(auroraCheckbox)
+    const prompt = await screen.findByTestId('wish-completed-prompt')
+    expect(prompt).toHaveTextContent('去冰岛看极光')
+    fireEvent.click(screen.getByRole('button', { name: '关联回忆' }))
+
+    const memoryModal = await screen.findByTestId('wish-memory-modal')
+    fireEvent.click(screen.getByRole('button', { name: '选择照片 第一次去海边' }))
+    fireEvent.change(memoryModal.querySelector('#sg-wish-memory-note')!, {
+      target: { value: '终于圆梦啦' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '保存回忆' }))
+
+    const chip = await screen.findByTestId('wish-memory-chip')
+    expect(chip).toHaveTextContent('终于圆梦啦')
+    fireEvent.click(screen.getByRole('button', { name: '查看关联照片：第一次去海边' }))
+    expect(await screen.findByTestId('photo-lightbox')).toBeInTheDocument()
+  })
+
+  it('supports Daily QnA mutual reveal, Footprint map view, Pixel Mini Room, and Voice Postcards', async () => {
+    await renderUnlockedVault()
+
+    // 1. Footprint view toggle in GalleryView
+    fireEvent.click(screen.getByRole('button', { name: '足迹' }))
+    expect(await screen.findByTestId('footprint-view')).toBeInTheDocument()
+
+    // 2. Daily QnA mutual-reveal yearbook tab
+    fireEvent.click(screen.getAllByRole('button', { name: '问答' })[0])
+    expect(await screen.findByTestId('qna-view')).toBeInTheDocument()
+
+    const qnaInput = await screen.findByLabelText('我的问答回答')
+    await waitFor(() => expect(qnaInput).toBeEnabled())
+    fireEvent.change(qnaInput, { target: { value: '海风吹过的傍晚' } })
+    fireEvent.click(screen.getByRole('button', { name: '封存我的回答' }))
+
+    // Only Girl answered -> waiting lock visible, reveal card NOT visible
+    expect(await screen.findByTestId('qna-waiting-partner')).toBeInTheDocument()
+    expect(screen.queryByTestId('qna-revealed')).toBeNull()
+
+    // Switch to Boy -> Girl's text is STILL hidden while Boy writes answer -> submit unlocks both!
+    fireEvent.click(screen.getByRole('button', { name: '我是男生' }))
+    expect(screen.queryByText('海风吹过的傍晚')).toBeNull()
+    fireEvent.change(screen.getByLabelText('我的问答回答'), { target: { value: '和你吃的那顿关东煮' } })
+    fireEvent.click(screen.getByRole('button', { name: '封存我的回答' }))
+
+    const revealed = await screen.findByTestId('qna-revealed')
+    expect(revealed).toHaveTextContent('海风吹过的傍晚')
+    expect(revealed).toHaveTextContent('和你吃的那顿关东煮')
+
+    // 3. Pixel Mini Room modal from couple toolbar
+    fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
+    fireEvent.click(screen.getByTestId('pet-room-toggle'))
+    expect(await screen.findByTestId('pixel-room-modal', {}, { timeout: 4000 })).toBeInTheDocument()
+    const lampBtn = screen.getByTestId('room-shelf-item-lamp')
+    expect(lampBtn).toBeEnabled()
+    fireEvent.click(lampBtn)
+    expect(lampBtn).toHaveTextContent('收起')
+    fireEvent.click(screen.getByRole('button', { name: '关闭小窝' }))
+
+    // 4. Voice postcard upload & player in NotesView
+    fireEvent.click(screen.getAllByRole('button', { name: '留言' })[0])
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /写一封信/ }))
+    fireEvent.change(screen.getByLabelText('信件标题'), { target: { value: '会说话的信' } })
+    fireEvent.change(screen.getByLabelText('信件正文'), { target: { value: '点开听声音吧' } })
+    const audioInput = screen.getByLabelText('选择语音文件') as HTMLInputElement
+    const clip = new File([new Uint8Array([1, 2, 3, 4])], 'voice.webm', { type: 'audio/webm' })
+    Object.defineProperty(clip, 'arrayBuffer', {
+      configurable: true,
+      value: async () => new Uint8Array([1, 2, 3, 4]).buffer,
+    })
+    fireEvent.change(audioInput, { target: { files: [clip] } })
+    await waitFor(() => expect(screen.getByRole('button', { name: '移除语音' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '收好这封信' }))
+
+    expect(await screen.findByTestId('voice-note-player')).toBeInTheDocument()
+  })
+
+  it('keeps pet fireworks sky unobstructed, opens 8-outfit wardrobe, distinguishes Polaroid board, and drags Pixel Room items', async () => {
+    await renderUnlockedVault()
+
+    // 1. Polaroid scrapbook board + wall-inline flip
+    fireEvent.click(screen.getByRole('button', { name: '拍立得' }))
+    expect(await screen.findByTestId('polaroid-board')).toBeInTheDocument()
+    const flipAllBtn = screen.getByTestId('polaroid-flip-all')
+    fireEvent.click(flipAllBtn)
+    expect(flipAllBtn).toHaveTextContent('全部翻回正面')
+    fireEvent.click(flipAllBtn)
+    expect(flipAllBtn).toHaveTextContent('翻看全部背面')
+
+    // 2. Unobstructed sky FX stage & 8-outfit wardrobe
+    const pet = screen.getByTestId('pixel-couple-pet')
+    fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
+    const overlay = screen.getByTestId('pet-floating-overlay')
+    expect(overlay.className).toContain('right-full')
+    expect(overlay.className).toContain('z-20')
+
+    fireEvent.click(screen.getByRole('button', { name: '放像素烟花' }))
+    const fxStage = await screen.findByTestId('pet-fx-stage')
+    expect(fxStage.className).toContain('z-30')
+    expect(await screen.findByTestId('pet-fireworks')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('pet-wardrobe-toggle'))
+    expect(await screen.findByTestId('pet-wardrobe-picker')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /青瓷汉服/ }))
+    expect(pet.getAttribute('data-outfit')).toBe('hanfu')
+    expect(localStorage.getItem('shiguang.petOutfit')).toBe('hanfu')
+
+    // 3. Draggable furniture & couple inside Pixel Room + layout reset
+    fireEvent.click(screen.getByTestId('pet-room-toggle'))
+    expect(await screen.findByTestId('pixel-room-modal')).toBeInTheDocument()
+    const placedLamp = screen.getByTestId('room-placed-item-lamp')
+    const initialLeft = placedLamp.style.left
+
+    fireEvent.pointerDown(placedLamp, { pointerId: 9, pointerType: 'mouse', button: 0, clientX: 60, clientY: 180 })
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 210, clientY: 140 })
+    fireEvent.pointerUp(window, { pointerId: 9, clientX: 210, clientY: 140 })
+
+    expect(placedLamp.style.left).not.toBe(initialLeft)
+    expect(localStorage.getItem('shiguang.roomLayout')).toContain('lamp')
+
+    const resetBtn = await screen.findByTestId('room-reset-layout')
+    fireEvent.click(resetBtn)
+    expect(localStorage.getItem('shiguang.roomLayout')).toBeNull()
+    expect(placedLamp.style.left).toBe(initialLeft)
+    fireEvent.click(screen.getByRole('button', { name: '关闭小窝' }))
+  })
 })

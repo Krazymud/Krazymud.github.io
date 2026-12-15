@@ -32,24 +32,42 @@ export interface PianoPlayer {
   playing: boolean
   trackIndex: number
   track: PianoTrack
+  volume: number
+  setVolume: (next: number) => void
   toggle: () => void
   next: () => void
   select: (index: number) => void
 }
 
+const PIANO_VOL_KEY = 'shiguang.pianoVol'
+
+function readSavedPianoVol(): number {
+  try {
+    const raw = localStorage.getItem(PIANO_VOL_KEY)
+    const num = raw ? Number(raw) : NaN
+    if (Number.isFinite(num) && num >= 0 && num <= 1) return num
+  } catch {
+    /* ignore */
+  }
+  return 0.55
+}
+
 export function usePianoPlayer(): PianoPlayer {
   const [playing, setPlaying] = useState(false)
   const [trackIndex, setTrackIndex] = useState(0)
+  const [volume, setVolumeState] = useState<number>(readSavedPianoVol)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const playingRef = useRef(false)
+  const volumeRef = useRef(volume)
   playingRef.current = playing
+  volumeRef.current = volume
 
   const ensureAudio = useCallback((idx: number) => {
     if (typeof Audio === 'undefined') return null
     if (!audioRef.current) {
       const el = new Audio()
       el.preload = 'none'
-      el.volume = 0.55
+      el.volume = volumeRef.current
       audioRef.current = el
     }
     const targetSrc = PLAYLIST[idx]?.src ?? PLAYLIST[0].src
@@ -57,6 +75,18 @@ export function usePianoPlayer(): PianoPlayer {
       audioRef.current.src = targetSrc
     }
     return audioRef.current
+  }, [])
+
+  const setVolume = useCallback((next: number) => {
+    const clamped = Math.max(0, Math.min(1, Number(next.toFixed(2))))
+    volumeRef.current = clamped
+    setVolumeState(clamped)
+    if (audioRef.current) audioRef.current.volume = clamped
+    try {
+      localStorage.setItem(PIANO_VOL_KEY, String(clamped))
+    } catch {
+      /* ignore */
+    }
   }, [])
 
   const playIndex = useCallback(
@@ -131,6 +161,8 @@ export function usePianoPlayer(): PianoPlayer {
     playing,
     trackIndex,
     track: PLAYLIST[trackIndex] ?? PLAYLIST[0],
+    volume,
+    setVolume,
     toggle,
     next,
     select,

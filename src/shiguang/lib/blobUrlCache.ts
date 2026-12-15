@@ -44,6 +44,7 @@ export function peekBlobUrl(key: string): CachedBlobEntry | undefined {
 export function getOrCreateBlobUrl(
   key: string,
   loader: () => Promise<Uint8Array<ArrayBuffer>>,
+  mimeOverride?: string,
 ): Promise<CachedBlobEntry | null> {
   const existing = cache.get(key)
   if (existing) return Promise.resolve(existing)
@@ -54,7 +55,7 @@ export function getOrCreateBlobUrl(
   const job = loader()
     .then((bytes) => {
       if (typeof URL.createObjectURL !== 'function') return null
-      const mime = sniffImageMime(bytes)
+      const mime = mimeOverride || sniffImageMime(bytes)
       const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
       const entry: CachedBlobEntry = { url, mime }
       cache.set(key, entry)

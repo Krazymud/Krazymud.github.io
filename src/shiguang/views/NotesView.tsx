@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { copy } from '../../config/copy'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { NoteEntry } from '../../vault/types'
+import { getOrCreateBlobUrl, peekBlobUrl } from '../lib/blobUrlCache'
 import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
 import { usePet } from '../pet/PetContext'
 
@@ -11,7 +12,15 @@ type EditorState = {
   date: string
   unlockAt: string
   body: string
+  audioBytes?: Uint8Array | null
+  audioMime?: string
+  audioDuration?: number
+  hasExistingAudio?: boolean
+  removeAudio?: boolean
 }
+
+const MAX_RECORD_SECONDS = 60
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024
 
 function daysUntilDate(targetIso: string, todayIso: string): number {
   const a = targetIso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
@@ -20,6 +29,21 @@ function daysUntilDate(targetIso: string, todayIso: string): number {
   const targetMs = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]))
   const todayMs = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]))
   return Math.max(0, Math.round((targetMs - todayMs) / 86_400_000))
+}
+
+function formatDuration(seconds?: number): string {
+  const s = Math.max(0, Math.round(seconds ?? 0))
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
+}
+
+function pickRecorderMime(): string {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return ''
+  }
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac']
+  return candidates.find((c) => MediaRecorder.isTypeSupported(c)) ?? ''
 }
 
 export function NotesView() {
@@ -40,7 +64,11 @@ export function NotesView() {
   const [mobileDetail, setMobileDetail] = useState(false)
   const [bodies, setBodies] = useState<Record<string, string>>({})
   const [failedHashes, setFailedHashes] = useState<Record<string, boolean>>({})
+  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
+  const [failedAudioBlobs, setFailedAudioBlobs] = useState<Record<string, boolean>>({})
+  const [audioPlaying, setAudioPlaying] = useState(false)
   const [retryTick, setRetryTick] = useState(0)
+
   const [editing, setEditing] = useState<EditorState | null>(null)
   const [saving, setSaving] = useState(false)
   const [armedDelete, setArmedDelete] = useState(false)
@@ -48,20 +76,77 @@ export function NotesView() {
   const [openedEarly, setOpenedEarly] = useState<Record<string, boolean>>({})
   const [armedEarlySource, setArmedEarlySource] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const today = todayLocalIso()
 
+  const [recording, setRecording] = useState(false)
+  const [recSeconds, setRecSeconds] = useState(0)
+  const [recError, setRecError] = useState<string | null>(null)
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string>('')
+
+  const today = todayLocalIso()
   const mountedRef = useRef(true)
   const bodiesRef = useRef(bodies)
   bodiesRef.current = bodies
+  const audioUrlsRef = useRef(audioUrls)
+  audioUrlsRef.current = audioUrls
   const pendingBlobsRef = useRef<Set<string>>(new Set())
   const pendingNewSourcesRef = useRef<Set<string> | null>(null)
   const armTimerRef = useRef<number | null>(null)
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null)
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const recTimerRef = useRef<number | null>(null)
+  const recChunksRef = useRef<Blob[]>([])
+  const recStartMsRef = useRef<number>(0)
+  const previewUrlRef = useRef<string>('')
+
+  const stopActiveRecorder = () => {
+    if (recTimerRef.current !== null) {
+      window.clearInterval(recTimerRef.current)
+      recTimerRef.current = null
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop()
+      } catch {
+        /* ignore */
+      }
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+      mediaStreamRef.current = null
+    }
+    mediaRecorderRef.current = null
+    setRecording(false)
+  }
+
+  const clearPreviewAudio = () => {
+    if (previewUrlRef.current && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(previewUrlRef.current)
+    }
+    previewUrlRef.current = ''
+    setPreviewAudioUrl('')
+  }
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
       if (armTimerRef.current !== null) window.clearTimeout(armTimerRef.current)
+      if (recTimerRef.current !== null) window.clearInterval(recTimerRef.current)
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+      }
+      if (previewUrlRef.current && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(previewUrlRef.current)
+      }
+      if (audioPlayerRef.current) {
+        try {
+          audioPlayerRef.current.pause()
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }, [])
 
@@ -101,7 +186,7 @@ export function NotesView() {
     clearPendingNote()
   }, [pendingNoteSource, sortedNotes, clearPendingNote])
 
-  // Lazily decrypt notes (StrictMode-safe: uses mountedRef instead of local effect closure)
+  // Lazily decrypt notes text (StrictMode-safe)
   useEffect(() => {
     sortedNotes.forEach((n) => {
       if (bodiesRef.current[n.hash] !== undefined || pendingBlobsRef.current.has(n.hash)) return
@@ -129,17 +214,66 @@ export function NotesView() {
 
   const selectedNote: NoteEntry | undefined = sortedNotes.find((n) => n.source === selectedSource) ?? sortedNotes[0]
 
+  // Stop active voice playback when switching notes or opening editor
+  useEffect(() => {
+    setAudioPlaying(false)
+    if (audioPlayerRef.current) {
+      try {
+        audioPlayerRef.current.pause()
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [selectedNote?.source, editing])
+
+  const isSealedNote = (note: NoteEntry) =>
+    Boolean(note.unlockAt && note.unlockAt > today && !openedEarly[note.source])
+
+  // Lazily decrypt voice postcard audio when visible & unsealed
+  useEffect(() => {
+    if (!selectedNote || !selectedNote.audioBlob || isSealedNote(selectedNote)) return
+    const key = selectedNote.audioBlob
+    const cached = peekBlobUrl(key)
+    if (cached) {
+      if (!audioUrlsRef.current[key]) {
+        setAudioUrls((prev) => ({ ...prev, [key]: cached.url }))
+      }
+      return
+    }
+    getOrCreateBlobUrl(key, () => readBlob(key), selectedNote.audioMime || 'audio/webm')
+      .then((entry) => {
+        if (!mountedRef.current || !entry) return
+        setFailedAudioBlobs((prev) => {
+          if (!prev[key]) return prev
+          const next = { ...prev }
+          delete next[key]
+          return next
+        })
+        setAudioUrls((prev) => ({ ...prev, [key]: entry.url }))
+      })
+      .catch(() => {
+        if (!mountedRef.current) return
+        setFailedAudioBlobs((prev) => ({ ...prev, [key]: true }))
+      })
+  }, [selectedNote, openedEarly, today, readBlob, retryTick])
+
   const startNew = () => {
+    stopActiveRecorder()
+    clearPreviewAudio()
     setArmedDelete(false)
     setArmedEarlySource(null)
+    setRecError(null)
     setError(null)
     setEditing({ title: '', date: todayLocalIso(), unlockAt: '', body: '' })
     setMobileDetail(true)
   }
 
   const startEdit = (note: NoteEntry) => {
+    stopActiveRecorder()
+    clearPreviewAudio()
     setArmedDelete(false)
     setArmedEarlySource(null)
+    setRecError(null)
     setError(null)
     setEditing({
       source: note.source,
@@ -147,11 +281,127 @@ export function NotesView() {
       date: note.date,
       unlockAt: note.unlockAt ?? '',
       body: bodies[note.hash] ?? '',
+      hasExistingAudio: Boolean(note.audioBlob),
+      audioDuration: note.audioDuration,
     })
   }
 
-  const isSealedNote = (note: NoteEntry) =>
-    Boolean(note.unlockAt && note.unlockAt > today && !openedEarly[note.source])
+  const handleStartRecord = async () => {
+    if (recording) {
+      stopActiveRecorder()
+      return
+    }
+    setRecError(null)
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setRecError('当前浏览器暂不支持直接录音，可点击右侧「选音频文件」上传一段声音')
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
+      mediaStreamRef.current = stream
+      const mime = pickRecorderMime()
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
+      recChunksRef.current = []
+      recStartMsRef.current = Date.now()
+      setRecSeconds(0)
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recChunksRef.current.push(ev.data)
+      }
+
+      recorder.onstop = () => {
+        const chunks = recChunksRef.current
+        const duration = Math.max(1, Math.round((Date.now() - recStartMsRef.current) / 1000))
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+          mediaStreamRef.current = null
+        }
+        mediaRecorderRef.current = null
+        if (recTimerRef.current !== null) {
+          window.clearInterval(recTimerRef.current)
+          recTimerRef.current = null
+        }
+        if (!mountedRef.current || chunks.length === 0) {
+          setRecording(false)
+          return
+        }
+        const blobType = recorder.mimeType || mime || 'audio/webm'
+        const blob = new Blob(chunks, { type: blobType })
+        void blob.arrayBuffer().then((buf) => {
+          if (!mountedRef.current) return
+          const bytes = new Uint8Array(buf)
+          clearPreviewAudio()
+          if (typeof URL.createObjectURL === 'function') {
+            const url = URL.createObjectURL(blob)
+            previewUrlRef.current = url
+            setPreviewAudioUrl(url)
+          }
+          setRecording(false)
+          setEditing((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  audioBytes: bytes,
+                  audioMime: blobType,
+                  audioDuration: duration,
+                  removeAudio: false,
+                }
+              : prev,
+          )
+        })
+      }
+
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setRecording(true)
+      recTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recStartMsRef.current) / 1000)
+        setRecSeconds(elapsed)
+        if (elapsed >= MAX_RECORD_SECONDS) {
+          stopActiveRecorder()
+        }
+      }, 250)
+    } catch {
+      setRecError('未能获取麦克风权限，可改用右侧「选音频文件」上传一段声音')
+      stopActiveRecorder()
+    }
+  }
+
+  const handleAudioFilePicked = async (file: File | undefined) => {
+    if (!file) return
+    setRecError(null)
+    if (file.size > MAX_AUDIO_BYTES) {
+      setRecError('音频文件请控制在 5 MB 以内')
+      return
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    clearPreviewAudio()
+    if (typeof URL.createObjectURL === 'function') {
+      const url = URL.createObjectURL(file)
+      previewUrlRef.current = url
+      setPreviewAudioUrl(url)
+    }
+    setEditing((prev) =>
+      prev
+        ? {
+            ...prev,
+            audioBytes: bytes,
+            audioMime: file.type || 'audio/mpeg',
+            audioDuration: Math.max(1, Math.round(file.size / 16_000)),
+            removeAudio: false,
+          }
+        : prev,
+    )
+  }
 
   const handleEarlyOpen = (note: NoteEntry) => {
     if (armedEarlySource !== note.source) {
@@ -168,7 +418,7 @@ export function NotesView() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!editing || saving) return
+    if (!editing || saving || recording) return
     setSaving(true)
     setError(null)
     const isNew = !editing.source
@@ -181,6 +431,17 @@ export function NotesView() {
       date: editing.date,
       unlockAt: editing.unlockAt,
       body: editing.body,
+      ...(editing.audioBytes
+        ? {
+            audio: {
+              bytes: editing.audioBytes,
+              mime: editing.audioMime || 'audio/webm',
+              duration: editing.audioDuration || 1,
+            },
+          }
+        : editing.removeAudio
+          ? { audio: null }
+          : { keepAudio: true }),
     })
     setSaving(false)
     if (!res.ok) {
@@ -196,10 +457,13 @@ export function NotesView() {
       )
       return
     }
+    clearPreviewAudio()
     celebrate(
       editing.unlockAt && editing.unlockAt > today
         ? `已用火漆封好，将于 ${formatDisplayDate(editing.unlockAt)} 启封 ✦`
-        : '这封信已经好好收进匣子里啦 ♥',
+        : editing.audioBytes
+          ? '语音与信笺都一起收好啦 ♥'
+          : '这封信已经好好收进匣子里啦 ♥',
     )
     setEditing(null)
   }
@@ -223,6 +487,25 @@ export function NotesView() {
     }
     setArmedDelete(false)
     setMobileDetail(false)
+  }
+
+  const activeAudioUrl =
+    selectedNote?.audioBlob && !isSealedNote(selectedNote) ? audioUrls[selectedNote.audioBlob] : ''
+
+  const toggleVoicePlayback = async () => {
+    const el = audioPlayerRef.current
+    if (!el || !activeAudioUrl) return
+    if (audioPlaying) {
+      el.pause()
+      setAudioPlaying(false)
+      return
+    }
+    try {
+      await el.play()
+      setAudioPlaying(true)
+    } catch {
+      setAudioPlaying(false)
+    }
   }
 
   return (
@@ -277,6 +560,8 @@ export function NotesView() {
                   key={note.source}
                   type="button"
                   onClick={() => {
+                    stopActiveRecorder()
+                    clearPreviewAudio()
                     setEditing(null)
                     setArmedDelete(false)
                     setArmedEarlySource(null)
@@ -294,8 +579,13 @@ export function NotesView() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-normal tracking-wide text-[var(--sg-ink)]">
-                      {note.title}
+                    <span className="flex min-w-0 items-center gap-1.5 text-sm font-normal tracking-wide text-[var(--sg-ink)]">
+                      <span className="truncate">{note.title}</span>
+                      {note.audioBlob && !sealed && (
+                        <span className="shrink-0 rounded-full bg-[var(--sg-gold-soft)] px-1.5 py-0.5 text-[10px] text-[var(--sg-gold)]">
+                          ♪ 语音
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 font-[var(--font-mono)] text-[10px] tracking-wider text-[var(--sg-ink-faint)]">
                       {formatDisplayDate(note.date)}
@@ -339,9 +629,8 @@ export function NotesView() {
             )}
 
             <div className="sg-card min-h-[420px] rounded-[28px] px-6 py-7 sm:px-10 sm:py-9">
-
               {editing ? (
-                <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
+                <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sg-line)] pb-4">
                     <input
                       type="text"
@@ -368,6 +657,7 @@ export function NotesView() {
                     </div>
                   </div>
 
+                  {/* Time-capsule unlock date */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)]/50 px-3.5 py-2.5">
                     <div className="min-w-[160px] flex-1">
                       <label htmlFor="sg-note-unlock-at" className="block text-xs tracking-wider text-[var(--sg-ink-soft)]">
@@ -403,8 +693,76 @@ export function NotesView() {
                     </div>
                   </div>
 
+                  {/* Voice postcard recorder / file attach */}
+                  <div
+                    data-testid="voice-recorder-bar"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)]/50 px-3.5 py-2.5 text-xs"
+                  >
+                    <input
+                      ref={audioFileInputRef}
+                      type="file"
+                      accept="audio/*"
+                      aria-label="选择语音文件"
+                      className="hidden"
+                      onChange={(e) => void handleAudioFilePicked(e.target.files?.[0])}
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleStartRecord()}
+                        className={`cursor-pointer rounded-full px-3.5 py-1 text-xs tracking-wider transition-colors ${
+                          recording
+                            ? 'bg-[var(--sg-rose)] text-[#fffaf5] animate-pulse'
+                            : 'border border-[var(--sg-line)] bg-[var(--sg-surface-solid)] text-[var(--sg-ink-soft)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
+                        }`}
+                      >
+                        {recording ? `■ 停止录音 (${formatDuration(recSeconds)})` : '♪ 录一段语音'}
+                      </button>
+
+                      {!recording && (
+                        <button
+                          type="button"
+                          onClick={() => audioFileInputRef.current?.click()}
+                          className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] text-[var(--sg-ink-faint)] hover:text-[var(--sg-ink)]"
+                        >
+                          选音频文件
+                        </button>
+                      )}
+                    </div>
+
+                    {(editing.audioBytes || (editing.hasExistingAudio && !editing.removeAudio)) && (
+                      <div className="flex items-center gap-2">
+                        {previewAudioUrl && (
+                          <audio controls src={previewAudioUrl} className="h-7 max-w-[170px]" />
+                        )}
+                        <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-gold)]">
+                          ♪ {formatDuration(editing.audioDuration)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearPreviewAudio()
+                            setEditing({
+                              ...editing,
+                              audioBytes: undefined,
+                              audioMime: undefined,
+                              audioDuration: undefined,
+                              removeAudio: true,
+                            })
+                          }}
+                          className="cursor-pointer text-[11px] text-[var(--sg-ink-faint)] hover:text-[var(--sg-rose)]"
+                        >
+                          移除语音
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {recError && <p className="text-xs text-[var(--sg-rose)]">{recError}</p>}
+
                   <textarea
-                    rows={10}
+                    rows={9}
                     value={editing.body}
                     onChange={(e) => setEditing({ ...editing, body: e.target.value })}
                     placeholder="从这一行开始慢慢写…"
@@ -422,6 +780,8 @@ export function NotesView() {
                       <button
                         type="button"
                         onClick={() => {
+                          stopActiveRecorder()
+                          clearPreviewAudio()
                           setEditing(null)
                           setError(null)
                           if (notes.length === 0) setMobileDetail(false)
@@ -433,7 +793,7 @@ export function NotesView() {
                       </button>
                       <button
                         type="submit"
-                        disabled={saving}
+                        disabled={saving || recording}
                         className="sg-btn-primary cursor-pointer rounded-full px-6 py-2 text-xs tracking-widest"
                       >
                         {saving ? '正在收好…' : '收好这封信'}
@@ -505,96 +865,154 @@ export function NotesView() {
                     )}
                   </article>
                 ) : (
-                <article className="flex h-full flex-col justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--sg-line)] pb-5">
-                      <div>
-                        <h2 className="text-xl tracking-wide text-[var(--sg-ink)] sm:text-2xl">
-                          {selectedNote.title}
-                        </h2>
-                        {selectedNote.unlockAt && (
-                          <p className="mt-1.5 text-[11px] tracking-wider text-[var(--sg-gold)]">
-                            ✦ 时光胶囊已于 {formatDisplayDate(selectedNote.unlockAt)} 如约启封
-                          </p>
+                  <article className="flex h-full flex-col justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--sg-line)] pb-5">
+                        <div>
+                          <h2 className="text-xl tracking-wide text-[var(--sg-ink)] sm:text-2xl">
+                            {selectedNote.title}
+                          </h2>
+                          {selectedNote.unlockAt && (
+                            <p className="mt-1.5 text-[11px] tracking-wider text-[var(--sg-gold)]">
+                              ✦ 时光胶囊已于 {formatDisplayDate(selectedNote.unlockAt)} 如约启封
+                            </p>
+                          )}
+                        </div>
+                        <span className="font-[var(--font-mono)] text-xs tracking-widest text-[var(--sg-gold)]">
+                          {formatDisplayDate(selectedNote.date)}
+                        </span>
+                      </div>
+
+                      {/* Voice postcard player */}
+                      {selectedNote.audioBlob && (
+                        <div
+                          data-testid="voice-note-player"
+                          className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)]/70 px-4 py-3"
+                        >
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              disabled={!activeAudioUrl}
+                              onClick={() => void toggleVoicePlayback()}
+                              aria-label={audioPlaying ? '暂停语音小纸条' : '播放语音小纸条'}
+                              className="sg-btn-primary flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-xs"
+                            >
+                              {audioPlaying ? '❚❚' : '▶'}
+                            </button>
+                            <div>
+                              <p className="text-xs font-medium tracking-wider text-[var(--sg-ink)]">
+                                附带语音小纸条
+                              </p>
+                              <p className="mt-0.5 font-[var(--font-mono)] text-[11px] text-[var(--sg-ink-faint)]">
+                                {activeAudioUrl
+                                  ? `${formatDuration(selectedNote.audioDuration)} · 端到端加密录音`
+                                  : failedAudioBlobs[selectedNote.audioBlob]
+                                    ? '语音读取失败'
+                                    : '正在解码语音…'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {activeAudioUrl ? (
+                            <audio
+                              ref={audioPlayerRef}
+                              src={activeAudioUrl}
+                              onEnded={() => setAudioPlaying(false)}
+                              onPause={() => setAudioPlaying(false)}
+                              onPlay={() => setAudioPlaying(true)}
+                              className="hidden"
+                            />
+                          ) : failedAudioBlobs[selectedNote.audioBlob] ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFailedAudioBlobs((prev) => {
+                                  const next = { ...prev }
+                                  delete next[selectedNote.audioBlob!]
+                                  return next
+                                })
+                                setRetryTick((t) => t + 1)
+                              }}
+                              className="sg-btn-ghost cursor-pointer rounded-full px-3 py-1 text-xs"
+                            >
+                              重试
+                            </button>
+                          ) : null}
+                        </div>
+                      )}
+
+                      <div className="mt-6 whitespace-pre-wrap text-[16.5px] leading-[1.98] tracking-wide text-[var(--sg-ink)]">
+                        {bodies[selectedNote.hash] !== undefined ? (
+                          bodies[selectedNote.hash] || <span className="text-[var(--sg-ink-faint)]">这封信暂时还是空白的。</span>
+                        ) : failedHashes[selectedNote.hash] ? (
+                          <div className="flex items-center gap-3 text-sm text-[var(--sg-rose)]">
+                            <span>信件内容暂未读取成功</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFailedHashes((prev) => {
+                                  const next = { ...prev }
+                                  delete next[selectedNote.hash]
+                                  return next
+                                })
+                                setRetryTick((t) => t + 1)
+                              }}
+                              className="sg-btn-ghost cursor-pointer rounded-full px-3 py-1 text-xs"
+                            >
+                              重新加载
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-[var(--sg-ink-faint)]">正在展开信纸…</span>
                         )}
                       </div>
-                      <span className="font-[var(--font-mono)] text-xs tracking-widest text-[var(--sg-gold)]">
-                        {formatDisplayDate(selectedNote.date)}
-                      </span>
                     </div>
 
-                    <div className="mt-6 whitespace-pre-wrap text-[16.5px] leading-[1.98] tracking-wide text-[var(--sg-ink)]">
-                      {bodies[selectedNote.hash] !== undefined ? (
-                        bodies[selectedNote.hash] || <span className="text-[var(--sg-ink-faint)]">这封信暂时还是空白的。</span>
-                      ) : failedHashes[selectedNote.hash] ? (
-                        <div className="flex items-center gap-3 text-sm text-[var(--sg-rose)]">
-                          <span>信件内容暂未读取成功</span>
+                    {error && <p role="alert" className="mt-4 text-xs text-[var(--sg-rose)]">{error}</p>}
+
+                    {(mobileDetail || canEdit) && (
+                      <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sg-line)] pt-5">
+                        {mobileDetail ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              setFailedHashes((prev) => {
-                                const next = { ...prev }
-                                delete next[selectedNote.hash]
-                                return next
-                              })
-                              setRetryTick((t) => t + 1)
-                            }}
-                            className="sg-btn-ghost cursor-pointer rounded-full px-3 py-1 text-xs"
+                            onClick={() => setMobileDetail(false)}
+                            className="sg-btn-ghost inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs tracking-widest lg:hidden"
                           >
-                            重新加载
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden="true">
+                              <path d="M10 3.5 5.5 8 10 12.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            <span>返回目录</span>
                           </button>
-                        </div>
-                      ) : (
-                        <span className="text-sm text-[var(--sg-ink-faint)]">正在展开信纸…</span>
-                      )}
-                    </div>
-                  </div>
+                        ) : (
+                          <span className="hidden lg:inline" />
+                        )}
 
-                  {error && <p role="alert" className="mt-4 text-xs text-[var(--sg-rose)]">{error}</p>}
-
-                  {(mobileDetail || canEdit) && (
-                    <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sg-line)] pt-5">
-                      {mobileDetail ? (
-                        <button
-                          type="button"
-                          onClick={() => setMobileDetail(false)}
-                          className="sg-btn-ghost inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs tracking-widest lg:hidden"
-                        >
-                          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden="true">
-                            <path d="M10 3.5 5.5 8 10 12.5" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                          <span>返回目录</span>
-                        </button>
-                      ) : (
-                        <span className="hidden lg:inline" />
-                      )}
-
-                      {canEdit && (
-                        <div className="ml-auto flex items-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(selectedNote)}
-                            disabled={deleting}
-                            className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs tracking-widest transition-colors ${
-                              armedDelete
-                                ? 'border-[var(--sg-rose)] bg-[var(--sg-rose)] text-[#fffaf5]'
-                                : 'border-[var(--sg-line)] text-[var(--sg-ink-faint)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
-                            }`}
-                          >
-                            {deleting ? '正在删除…' : armedDelete ? '确认删除？' : '删除'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => startEdit(selectedNote)}
-                            className="sg-btn-ghost cursor-pointer rounded-full px-5 py-1.5 text-xs tracking-widest"
-                          >
-                            编辑
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </article>
+                        {canEdit && (
+                          <div className="ml-auto flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(selectedNote)}
+                              disabled={deleting}
+                              className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs tracking-widest transition-colors ${
+                                armedDelete
+                                  ? 'border-[var(--sg-rose)] bg-[var(--sg-rose)] text-[#fffaf5]'
+                                  : 'border-[var(--sg-line)] text-[var(--sg-ink-faint)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
+                              }`}
+                            >
+                              {deleting ? '正在删除…' : armedDelete ? '确认删除？' : '删除'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startEdit(selectedNote)}
+                              className="sg-btn-ghost cursor-pointer rounded-full px-5 py-1.5 text-xs tracking-widest"
+                            >
+                              编辑
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
                 )
               ) : null}
             </div>

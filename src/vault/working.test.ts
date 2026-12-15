@@ -10,9 +10,12 @@ import {
   deletePhoto,
   emptyWorking,
   mergeWorking,
+  saveList,
   saveNote,
+  saveQnaAnswer,
   deleteNote,
   sealVaultFile,
+  setPartnerMood,
   updatePhoto,
   webNoteSource,
   webPhotoSource,
@@ -356,5 +359,125 @@ describe('updatePhoto and time-capsule notes', () => {
         dek,
       ),
     ).rejects.toBeInstanceOf(WorkingValidationError)
+  })
+})
+
+describe('Phase 3 partner moods and wish memories', () => {
+  it('merges partner moods independently by LWW timestamp per role', async () => {
+    const base = setPartnerMood(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      'girl',
+      { text: '想你了' },
+      100,
+    )
+    const incoming = setPartnerMood(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      'boy',
+      { text: '在买奶茶' },
+      110,
+    )
+    const merged = mergeWorking(base, incoming)
+    expect(merged.manifest.moods).toEqual({
+      girl: { text: '想你了', updatedAt: 100 },
+      boy: { text: '在买奶茶', updatedAt: 110 },
+    })
+
+    // Clearing girl at newer timestamp wins without overwriting boy
+    const cleared = setPartnerMood(merged, 'girl', { text: '' }, 200)
+    const afterClear = mergeWorking(merged, cleared)
+    expect(afterClear.manifest.moods).toEqual({
+      girl: { text: '', updatedAt: 200 },
+      boy: { text: '在买奶茶', updatedAt: 110 },
+    })
+  })
+
+  it('preserves list item photoSource, memoryNote, and doneDate across saveList', async () => {
+    const dek = await generateDek()
+    const next = await saveList(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      {
+        title: '一起旅行',
+        items: [
+          {
+            text: '看海',
+            done: true,
+            photoSource: 'web/photos/1',
+            memoryNote: '  阳光刚刚好  ',
+            doneDate: '2025-05-20',
+          },
+          { text: '吃早茶', done: false, memoryNote: '   ' },
+        ],
+      },
+      { now: () => 10, uuid: () => 'l1' },
+      dek,
+    )
+    const entry = next.manifest.lists[0]
+    const plain = await decryptBytes(dek, next.dirtyBlobs[entry.blob])
+    expect(JSON.parse(new TextDecoder().decode(plain))).toEqual({
+      items: [
+        { text: '看海', done: true, photoSource: 'web/photos/1', memoryNote: '阳光刚刚好', doneDate: '2025-05-20' },
+        { text: '吃早茶', done: false },
+      ],
+    })
+  })
+})
+
+describe('Phase 4 QnA mutual merge and voice postcard notes', () => {
+  it('merges girl and boy QnA answers independently by LWW timestamp', () => {
+    const base = saveQnaAnswer(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      { id: 'q01', question: '最喜欢哪一天？', date: '2026-12-15', role: 'girl', text: '海边看日落那天' },
+      100,
+    )
+    const incoming = saveQnaAnswer(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      { id: 'q01', question: '最喜欢哪一天？', date: '2026-12-15', role: 'boy', text: '去冰岛的那天' },
+      120,
+    )
+    const merged = mergeWorking(base, incoming)
+    expect(merged.manifest.qna).toHaveLength(1)
+    expect(merged.manifest.qna![0]).toEqual({
+      id: 'q01',
+      question: '最喜欢哪一天？',
+      date: '2026-12-15',
+      girl: { text: '海边看日落那天', updatedAt: 100 },
+      boy: { text: '去冰岛的那天', updatedAt: 120 },
+    })
+  })
+
+  it('encrypts voice attachment on saveNote, preserves it on text edit, and removes when audio is null', async () => {
+    const dek = await generateDek()
+    const created = await saveNote(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      {
+        title: '晚安语音',
+        date: '2026-12-15',
+        body: '听一听',
+        audio: { bytes: new Uint8Array([9, 8, 7]), mime: 'audio/webm', duration: 5 },
+      },
+      { now: () => 10, uuid: () => 'v1' },
+      dek,
+    )
+    const note = created.manifest.notes[0]
+    expect(note.audioBlob).toBeTruthy()
+    expect(note.audioMime).toBe('audio/webm')
+    expect(note.audioDuration).toBe(5)
+    expect(created.dirtyBlobs[note.audioBlob!]).toBeTruthy()
+
+    const editedText = await saveNote(
+      created,
+      { source: note.source, title: '晚安语音', date: '2026-12-15', body: '改了一句话' },
+      { now: () => 20, uuid: () => 'v1' },
+      dek,
+    )
+    expect(editedText.manifest.notes[0].audioBlob).toBe(note.audioBlob)
+
+    const removedAudio = await saveNote(
+      editedText,
+      { source: note.source, title: '晚安语音', date: '2026-12-15', body: '删掉语音', audio: null },
+      { now: () => 30, uuid: () => 'v1' },
+      dek,
+    )
+    expect(removedAudio.manifest.notes[0].audioBlob).toBeUndefined()
   })
 })

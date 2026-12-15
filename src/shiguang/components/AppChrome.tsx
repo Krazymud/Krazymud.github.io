@@ -14,6 +14,7 @@ const TABS: { id: ShiguangTab; label: string }[] = [
   { id: 'gallery', label: '相册' },
   { id: 'notes', label: '留言' },
   { id: 'lists', label: '清单' },
+  { id: 'qna', label: '问答' },
 ]
 
 export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
@@ -133,7 +134,7 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
               type="button"
               onClick={() => onTabChange(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`min-w-[78px] cursor-pointer rounded-full px-4 py-2 text-sm tracking-[0.14em] transition-all duration-200 ${
+              className={`min-w-[66px] cursor-pointer rounded-full px-3.5 py-2 text-sm tracking-[0.12em] transition-all duration-200 ${
                 active
                   ? 'bg-[var(--sg-rose)] text-[#fffaf5] shadow-sm'
                   : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'

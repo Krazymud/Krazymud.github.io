@@ -8,7 +8,20 @@ import {
   type VaultKey,
 } from './crypto.ts'
 import { isRealDate, type WebDoc } from './web.ts'
-import type { ListContent, ListEntry, ListItem, NoteEntry, PhotoEntry, VaultFile, VaultManifest } from './types.ts'
+import type {
+  CoupleMoods,
+  ListContent,
+  ListEntry,
+  ListItem,
+  NoteEntry,
+  PartnerMood,
+  PartnerRole,
+  PhotoEntry,
+  QnaAnswer,
+  QnaEntry,
+  VaultFile,
+  VaultManifest,
+} from './types.ts'
 
 export type Tombstone = { source: string; updatedAt: number }
 
@@ -156,6 +169,50 @@ function collectDirtyBlobs(
   return out
 }
 
+function mergeMoodSide(baseMood?: PartnerMood, incomingMood?: PartnerMood): PartnerMood | undefined {
+  if (!baseMood) return incomingMood ? { ...incomingMood } : undefined
+  if (!incomingMood) return { ...baseMood }
+  return incomingMood.updatedAt > baseMood.updatedAt ? { ...incomingMood } : { ...baseMood }
+}
+
+function mergeMoods(base?: CoupleMoods, incoming?: CoupleMoods): CoupleMoods | undefined {
+  const girl = mergeMoodSide(base?.girl, incoming?.girl)
+  const boy = mergeMoodSide(base?.boy, incoming?.boy)
+  if (!girl && !boy) return undefined
+  return { ...(girl ? { girl } : {}), ...(boy ? { boy } : {}) }
+}
+
+function mergeQnaAnswer(a?: QnaAnswer, b?: QnaAnswer): QnaAnswer | undefined {
+  if (!a) return b ? { ...b } : undefined
+  if (!b) return { ...a }
+  return b.updatedAt > a.updatedAt ? { ...b } : { ...a }
+}
+
+function mergeQna(base?: QnaEntry[], incoming?: QnaEntry[]): QnaEntry[] | undefined {
+  if ((!base || base.length === 0) && (!incoming || incoming.length === 0)) return undefined
+  const map = new Map<string, QnaEntry>()
+  for (const e of base ?? []) {
+    map.set(e.id, { ...e, ...(e.girl ? { girl: { ...e.girl } } : {}), ...(e.boy ? { boy: { ...e.boy } } : {}) })
+  }
+  for (const e of incoming ?? []) {
+    const prev = map.get(e.id)
+    if (!prev) {
+      map.set(e.id, { ...e, ...(e.girl ? { girl: { ...e.girl } } : {}), ...(e.boy ? { boy: { ...e.boy } } : {}) })
+      continue
+    }
+    const girl = mergeQnaAnswer(prev.girl, e.girl)
+    const boy = mergeQnaAnswer(prev.boy, e.boy)
+    map.set(e.id, {
+      id: e.id,
+      question: e.question || prev.question,
+      date: e.date >= prev.date ? e.date : prev.date,
+      ...(girl ? { girl } : {}),
+      ...(boy ? { boy } : {}),
+    })
+  }
+  return [...map.values()].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+}
+
 export function mergeWorking(base: WorkingVault, incoming: WorkingVault): WorkingVault {
   const notes = mergeBySource(
     base.manifest.notes,
@@ -187,7 +244,10 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
   for (const [source, at] of Object.entries(lists.times)) updatedAt[source] = at
   for (const [source, at] of Object.entries(photos.times)) updatedAt[source] = at
 
-  const noteBlobRefs = notes.records.map((n) => ({ source: n.source, blobs: [n.blob] }))
+  const noteBlobRefs = notes.records.map((n) => ({
+    source: n.source,
+    blobs: n.audioBlob ? [n.blob, n.audioBlob] : [n.blob],
+  }))
   const listBlobRefs = lists.records.map((l) => ({ source: l.source, blobs: [l.blob] }))
   const photoBlobRefs = photos.records.map((p) => ({ source: p.source, blobs: [p.thumb, p.full] }))
 
@@ -197,11 +257,16 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
     ...collectDirtyBlobs(photoBlobRefs, photos.winners, base, incoming),
   }
 
+  const mergedMoods = mergeMoods(base.manifest.moods, incoming.manifest.moods)
+  const mergedQna = mergeQna(base.manifest.qna, incoming.manifest.qna)
+
   return {
     manifest: {
       photos: sortPhotos(photos.records),
       notes: notes.records,
       lists: lists.records,
+      ...(mergedMoods ? { moods: mergedMoods } : {}),
+      ...(mergedQna ? { qna: mergedQna } : {}),
     },
     updatedAt,
     tombstones: {
@@ -213,9 +278,23 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
   }
 }
 
+export interface NoteAudioInput {
+  bytes: Uint8Array
+  mime: string
+  duration: number
+}
+
 export async function saveNote(
   working: WorkingVault,
-  input: { source?: string; title: string; date: string; body: string; unlockAt?: string },
+  input: {
+    source?: string
+    title: string
+    date: string
+    body: string
+    unlockAt?: string
+    audio?: NoteAudioInput | null
+    keepAudio?: boolean
+  },
   clock: { now(): number; uuid(): string },
   dek: VaultKey,
 ): Promise<WorkingVault> {
@@ -226,14 +305,35 @@ export async function saveNote(
   if (unlockAt && !isRealDate(unlockAt)) throw new WorkingValidationError('date')
 
   const source = input.source ?? webNoteSource(clock.uuid())
+  const existing = working.manifest.notes.find((item) => item.source === source)
   const plain = encoder.encode(input.body)
   const hash = await sha256Hex(plain)
   const blob = randomBlobName()
   const sealed = await encryptBytes(dek, plain)
+
+  const extraDirty: Record<string, Uint8Array> = { [blob]: sealed }
+  let audioMeta: Pick<NoteEntry, 'audioBlob' | 'audioMime' | 'audioDuration'> = {}
+  if (input.audio) {
+    const audioBlob = randomBlobName()
+    extraDirty[audioBlob] = await encryptBytes(dek, input.audio.bytes)
+    audioMeta = {
+      audioBlob,
+      audioMime: input.audio.mime || 'audio/webm',
+      audioDuration: Math.max(1, Math.round(input.audio.duration || 1)),
+    }
+  } else if (input.audio !== null && input.keepAudio !== false && existing?.audioBlob) {
+    audioMeta = {
+      audioBlob: existing.audioBlob,
+      ...(existing.audioMime ? { audioMime: existing.audioMime } : {}),
+      ...(typeof existing.audioDuration === 'number' ? { audioDuration: existing.audioDuration } : {}),
+    }
+  }
+
   const entry: NoteEntry = {
     title,
     date: input.date,
     ...(unlockAt ? { unlockAt } : {}),
+    ...audioMeta,
     blob,
     source,
     hash,
@@ -246,7 +346,7 @@ export async function saveNote(
     },
     updatedAt: { ...working.updatedAt, [source]: clock.now() },
     tombstones: { ...working.tombstones, notes: removeTombstone(working.tombstones.notes, source) },
-    dirtyBlobs: { ...working.dirtyBlobs, [blob]: sealed },
+    dirtyBlobs: { ...working.dirtyBlobs, ...extraDirty },
   }
 }
 
@@ -265,21 +365,28 @@ export function deleteNote(working: WorkingVault, source: string, now: number): 
   }
 }
 
-function normalizeListItems(
-  items: { text: string; done: boolean }[],
-): ListItem[] {
+function normalizeListItems(items: ListItem[]): ListItem[] {
   const out: ListItem[] = []
   for (const item of items) {
     const text = item.text.trim()
     if (text === '') continue
-    out.push({ text, done: item.done })
+    const photoSource = item.photoSource?.trim() || ''
+    const memoryNote = item.memoryNote?.trim() || ''
+    const doneDate = item.doneDate?.trim() || ''
+    out.push({
+      text,
+      done: item.done,
+      ...(photoSource ? { photoSource } : {}),
+      ...(memoryNote ? { memoryNote } : {}),
+      ...(doneDate ? { doneDate } : {}),
+    })
   }
   return out
 }
 
 export async function saveList(
   working: WorkingVault,
-  input: { source?: string; title: string; items: { text: string; done: boolean }[] },
+  input: { source?: string; title: string; items: ListItem[] },
   clock: { now(): number; uuid(): string },
   dek: VaultKey,
 ): Promise<WorkingVault> {
@@ -316,6 +423,76 @@ export function deleteList(working: WorkingVault, source: string, now: number): 
       ...working.tombstones,
       lists: addTombstone(working.tombstones.lists, source, now),
     },
+    dirtyBlobs: { ...working.dirtyBlobs },
+  }
+}
+
+export function setPartnerMood(
+  working: WorkingVault,
+  role: PartnerRole,
+  input: { text: string; emoji?: string },
+  now: number,
+): WorkingVault {
+  const text = input.text.trim().slice(0, 40)
+  const emoji = input.emoji?.trim() || ''
+  const nextMood: PartnerMood = {
+    text,
+    ...(text && emoji ? { emoji } : {}),
+    updatedAt: now,
+  }
+  return {
+    manifest: {
+      ...working.manifest,
+      moods: {
+        ...(working.manifest.moods ?? {}),
+        [role]: nextMood,
+      },
+    },
+    updatedAt: {
+      ...working.updatedAt,
+      [`mood/${role}`]: now,
+    },
+    tombstones: working.tombstones,
+    dirtyBlobs: { ...working.dirtyBlobs },
+  }
+}
+
+export function saveQnaAnswer(
+  working: WorkingVault,
+  input: { id: string; question: string; date: string; role: PartnerRole; text: string },
+  now: number,
+): WorkingVault {
+  const id = input.id.trim()
+  const question = input.question.trim()
+  if (!id || !question) throw new WorkingValidationError('title')
+  if (!isRealDate(input.date)) throw new WorkingValidationError('date')
+
+  const text = input.text.trim().slice(0, 600)
+  const existing = (working.manifest.qna ?? []).find((item) => item.id === id)
+  const answer: QnaAnswer = { text, updatedAt: now }
+  const nextEntry: QnaEntry = {
+    id,
+    question,
+    date: existing && existing.date > input.date ? existing.date : input.date,
+    ...(existing?.girl ? { girl: existing.girl } : {}),
+    ...(existing?.boy ? { boy: existing.boy } : {}),
+    [input.role]: answer,
+  }
+  const nextQna = [
+    ...(working.manifest.qna ?? []).filter((item) => item.id !== id),
+    nextEntry,
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+
+  return {
+    manifest: {
+      ...working.manifest,
+      qna: nextQna,
+    },
+    updatedAt: {
+      ...working.updatedAt,
+      [`qna/${id}/${input.role}`]: now,
+    },
+    tombstones: working.tombstones,
     dirtyBlobs: { ...working.dirtyBlobs },
   }
 }

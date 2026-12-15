@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lookupCityByCoords } from './cityLookup'
+import { getCityCoords, lookupCityByCoords } from './cityLookup'
 
 describe('lookupCityByCoords', () => {
   it('resolves Chinese cities from nearby coordinates', () => {
@@ -22,5 +22,11 @@ describe('lookupCityByCoords', () => {
     expect(lookupCityByCoords(Number.NaN, 114)).toBeNull()
     expect(lookupCityByCoords(95, 114)).toBeNull()
     expect(lookupCityByCoords(0, -140)).toBeNull()
+  })
+
+  it('resolves coordinates back from city names for footprint plotting', () => {
+    expect(getCityCoords('深圳')).toEqual({ lat: 22.5431, lon: 114.0579 })
+    expect(getCityCoords('大理 · 洱海')).toEqual({ lat: 25.6065, lon: 100.2676 })
+    expect(getCityCoords('未知秘境')).toBeNull()
   })
 })
