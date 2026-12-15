@@ -215,20 +215,29 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
 
 export async function saveNote(
   working: WorkingVault,
-  input: { source?: string; title: string; date: string; body: string },
+  input: { source?: string; title: string; date: string; body: string; unlockAt?: string },
   clock: { now(): number; uuid(): string },
   dek: VaultKey,
 ): Promise<WorkingVault> {
   const title = input.title.trim()
   if (title === '') throw new WorkingValidationError('title')
   if (!isRealDate(input.date)) throw new WorkingValidationError('date')
+  const unlockAt = input.unlockAt?.trim() || ''
+  if (unlockAt && !isRealDate(unlockAt)) throw new WorkingValidationError('date')
 
   const source = input.source ?? webNoteSource(clock.uuid())
   const plain = encoder.encode(input.body)
   const hash = await sha256Hex(plain)
   const blob = randomBlobName()
   const sealed = await encryptBytes(dek, plain)
-  const entry: NoteEntry = { title, date: input.date, blob, source, hash }
+  const entry: NoteEntry = {
+    title,
+    date: input.date,
+    ...(unlockAt ? { unlockAt } : {}),
+    blob,
+    source,
+    hash,
+  }
 
   return {
     manifest: {
@@ -382,6 +391,48 @@ export async function addPhoto(
   dek: VaultKey,
 ): Promise<WorkingVault> {
   return addPhotos(working, [input], clock, dek)
+}
+
+export interface UpdatePhotoInput {
+  source: string
+  caption: string
+  date: string
+  location?: string
+  backNote?: string
+}
+
+export function updatePhoto(working: WorkingVault, input: UpdatePhotoInput, now: number): WorkingVault {
+  if (!isRealDate(input.date)) throw new WorkingValidationError('date')
+  const existing = working.manifest.photos.find((item) => item.source === input.source)
+  if (!existing) return working
+
+  const location = input.location?.trim() || ''
+  const backNote = input.backNote?.trim() || ''
+  const nextEntry: PhotoEntry = {
+    caption: input.caption.trim(),
+    date: input.date,
+    ...(location ? { location } : {}),
+    ...(backNote ? { backNote } : {}),
+    width: existing.width,
+    height: existing.height,
+    thumb: existing.thumb,
+    full: existing.full,
+    source: existing.source,
+    hash: existing.hash,
+  }
+
+  return {
+    manifest: {
+      ...working.manifest,
+      photos: sortPhotos([
+        ...working.manifest.photos.filter((item) => item.source !== input.source),
+        nextEntry,
+      ]),
+    },
+    updatedAt: { ...working.updatedAt, [input.source]: now },
+    tombstones: { ...working.tombstones, photos: removeTombstone(working.tombstones.photos, input.source) },
+    dirtyBlobs: { ...working.dirtyBlobs },
+  }
 }
 
 export function deletePhoto(working: WorkingVault, source: string, now: number): WorkingVault {

@@ -31,9 +31,11 @@ import {
   sealVaultFile,
   sealWorking,
   toggleListItem as toggleWorkingListItem,
+  updatePhoto as updateWorkingPhoto,
   WorkingBlobError,
   WorkingValidationError,
   type AddPhotoInput,
+  type UpdatePhotoInput,
   type WorkingVault,
 } from './working'
 
@@ -506,7 +508,7 @@ export function useVaultMutate(options: {
       if (phaseRef.current !== 'ready' || gateRef.current === null || syncingRef.current) return Promise.resolve()
       return exclusive(syncPending)
     },
-    saveNote: (input: { source?: string; title: string; date: string; body: string }) =>
+    saveNote: (input: { source?: string; title: string; date: string; body: string; unlockAt?: string }) =>
       mutate((w) => saveWorkingNote(w, input, clockRef.current, dekRef.current)),
     deleteNote: (source: string) => mutate(async (w) => deleteWorkingNote(w, source, clockRef.current.now())),
     saveList: (input: { source?: string; title: string; items: { text: string; done: boolean }[] }) =>
@@ -518,6 +520,8 @@ export function useVaultMutate(options: {
       ),
     addPhoto: (input: AddPhotoInput) => mutate((w) => addWorkingPhoto(w, input, clockRef.current, dekRef.current)),
     addPhotos: (inputs: AddPhotoInput[]) => mutate((w) => addWorkingPhotos(w, inputs, clockRef.current, dekRef.current)),
+    updatePhoto: (input: UpdatePhotoInput) =>
+      mutate(async (w) => updateWorkingPhoto(w, input, clockRef.current.now())),
     deletePhoto: (source: string) => mutate(async (w) => deleteWorkingPhoto(w, source, clockRef.current.now())),
   }
 }

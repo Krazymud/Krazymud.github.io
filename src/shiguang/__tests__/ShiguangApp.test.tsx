@@ -295,4 +295,60 @@ describe('ShiguangApp full experience', () => {
     expect(modal.querySelector('#sg-photo-location')).toBeTruthy()
     expect(screen.getByLabelText('拍摄地点（选填）')).toBeInTheDocument()
   })
+
+  it('supports gallery polaroid view toggle, lightbox 3D flip + back-note editing, postcard button, and time-capsule notes', async () => {
+    await renderUnlockedVault()
+
+    // 1. Dual view mode toggle persisted in localStorage
+    const gallery = await screen.findByTestId('gallery-view')
+    expect(gallery.getAttribute('data-view-mode')).toBe('gallery')
+    fireEvent.click(screen.getByRole('button', { name: '拍立得' }))
+    expect(gallery.getAttribute('data-view-mode')).toBe('polaroid')
+    expect(localStorage.getItem('shiguang.galleryView')).toBe('polaroid')
+
+    // 2. Lightbox postcard button + 3D flip + back-of-card metadata edit
+    fireEvent.click((await screen.findByText('第一次去海边')).closest('button')!)
+    expect(await screen.findByTestId('photo-lightbox')).toBeInTheDocument()
+    expect(screen.getByTestId('lightbox-postcard-btn')).toHaveTextContent('印成明信片')
+
+    fireEvent.click(screen.getByTestId('lightbox-flip-btn'))
+    expect(screen.getByTestId('lightbox-flip-btn')).toHaveAttribute('aria-pressed', 'true')
+    const backFace = screen.getByTestId('lightbox-back-face')
+    expect(backFace).toBeInTheDocument()
+
+    const editBtn = screen.getByRole('button', { name: '编辑详情 / 写背面笔记' })
+    await waitFor(() => expect(editBtn).toBeEnabled())
+    fireEvent.click(editBtn)
+    fireEvent.change(screen.getByLabelText('拍摄地点'), { target: { value: '大理' } })
+    fireEvent.change(screen.getByLabelText('背面批注 / 悄悄话'), { target: { value: '洱海的风轻轻吹过。' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('lightbox-back-face')).toHaveTextContent('洱海的风轻轻吹过。')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '关闭大图' }))
+
+    // 3. Time-capsule letter sealed countdown & two-tap early unseal
+    fireEvent.click(screen.getAllByRole('button', { name: '留言' })[0])
+    expect(await screen.findByTestId('notes-view')).toBeInTheDocument()
+
+    const newNoteBtn = screen.getByRole('button', { name: /写一封信/ })
+    await waitFor(() => expect(newNoteBtn).toBeEnabled())
+    fireEvent.click(newNoteBtn)
+    fireEvent.change(screen.getByLabelText('信件标题'), { target: { value: '十年之约' } })
+    fireEvent.change(screen.getByLabelText('定时拆封日期'), { target: { value: '2099-12-31' } })
+    fireEvent.change(screen.getByLabelText('信件正文'), { target: { value: '未来才能拆开的秘密' } })
+    fireEvent.click(screen.getByRole('button', { name: '收好这封信' }))
+
+    const sealedView = await screen.findByTestId('sealed-letter-view')
+    expect(sealedView).toHaveTextContent('十年之约')
+    expect(sealedView).toHaveTextContent('2099.12.31')
+    expect(screen.queryByText('未来才能拆开的秘密')).toBeNull()
+
+    // Two-tap early open
+    fireEvent.click(screen.getByRole('button', { name: '提前拆封' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认提前拆开这封信？' }))
+    expect((await screen.findAllByText('未来才能拆开的秘密')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByTestId('sealed-letter-view')).toBeNull()
+  })
 })

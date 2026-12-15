@@ -194,7 +194,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
           initialGate={state.gate}
         >
           <div data-testid="darkroom-ready" className="relative min-h-dvh">
-            <ShiguangApp />
+            <ShiguangApp justUnsealed={state.autoUnlocked === false} />
           </div>
         </VaultBridge>
       )

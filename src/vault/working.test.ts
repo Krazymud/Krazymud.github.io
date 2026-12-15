@@ -13,6 +13,7 @@ import {
   saveNote,
   deleteNote,
   sealVaultFile,
+  updatePhoto,
   webNoteSource,
   webPhotoSource,
   WorkingValidationError,
@@ -296,6 +297,62 @@ describe('addPhotos batch mutation', () => {
           { caption: 'bad', date: '2025-02-30', full: new Uint8Array([3]), thumb: new Uint8Array([4]), width: 10, height: 10 },
         ],
         { now: () => 1, uuid: () => 'u' },
+        dek,
+      ),
+    ).rejects.toBeInstanceOf(WorkingValidationError)
+  })
+})
+
+describe('updatePhoto and time-capsule notes', () => {
+  it('updates photo caption, date, location, and backNote without rewriting blobs', async () => {
+    const dek = await generateDek()
+    const added = await addPhoto(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      { caption: '旧标题', date: '2024-05-20', full: new Uint8Array([7]), thumb: new Uint8Array([8]), width: 400, height: 300 },
+      { now: () => 10, uuid: () => 'p1' },
+      dek,
+    )
+    const photo = added.manifest.photos[0]
+    const updated = updatePhoto(
+      added,
+      {
+        source: photo.source,
+        caption: '  海边日落  ',
+        date: '2025-06-01',
+        location: '  厦门  ',
+        backNote: '  那天的风很好。 ',
+      },
+      99,
+    )
+    const next = updated.manifest.photos[0]
+    expect(next.thumb).toBe(photo.thumb)
+    expect(next.full).toBe(photo.full)
+    expect(next.caption).toBe('海边日落')
+    expect(next.date).toBe('2025-06-01')
+    expect(next.location).toBe('厦门')
+    expect(next.backNote).toBe('那天的风很好。')
+    expect(updated.updatedAt[photo.source]).toBe(99)
+
+    expect(() =>
+      updatePhoto(updated, { source: photo.source, caption: 'bad', date: '2025-02-30' }, 100),
+    ).toThrow(WorkingValidationError)
+  })
+
+  it('stores valid unlockAt on time-capsule notes and rejects invalid unlockAt', async () => {
+    const dek = await generateDek()
+    const ok = await saveNote(
+      emptyWorking({ photos: [], notes: [], lists: [] }),
+      { title: '未来的信', date: '2026-12-15', unlockAt: '2027-05-20', body: '生日快乐' },
+      { now: () => 50, uuid: () => 'n1' },
+      dek,
+    )
+    expect(ok.manifest.notes[0].unlockAt).toBe('2027-05-20')
+
+    await expect(
+      saveNote(
+        emptyWorking({ photos: [], notes: [], lists: [] }),
+        { title: '无效日期', date: '2026-12-15', unlockAt: '2027-02-30', body: 'test' },
+        { now: () => 51, uuid: () => 'n2' },
         dek,
       ),
     ).rejects.toBeInstanceOf(WorkingValidationError)

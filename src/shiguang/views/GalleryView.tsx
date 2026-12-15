@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PhotoEntry } from '../../vault/types'
 import { MemoryRecallCard } from '../components/MemoryRecallCard'
 import { getOrCreateBlobUrl, peekBlobUrl } from '../lib/blobUrlCache'
 import { formatDisplayDate, monthKeyAndLabel } from '../lib/imagePrep'
+import { runViewTransition } from '../lib/viewTransition'
 import { usePet } from '../pet/PetContext'
 import { PhotoLightbox } from './PhotoLightbox'
 import { PhotoUploadModal } from './PhotoUploadModal'
@@ -12,6 +13,28 @@ interface MonthGroup {
   key: string
   label: string
   items: { photo: PhotoEntry; globalIndex: number }[]
+}
+
+type GalleryViewMode = 'gallery' | 'polaroid'
+
+const VIEW_MODE_KEY = 'shiguang.galleryView'
+
+function readSavedViewMode(): GalleryViewMode {
+  try {
+    return localStorage.getItem(VIEW_MODE_KEY) === 'polaroid' ? 'polaroid' : 'gallery'
+  } catch {
+    return 'gallery'
+  }
+}
+
+function deterministicTiltDeg(source: string): string {
+  let h = 2166136261
+  for (let i = 0; i < source.length; i += 1) {
+    h ^= source.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  const tilts = [-2.1, 1.7, -1.3, 2.2, -1.8, 1.2, 0.8, -1.5]
+  return `${tilts[(h >>> 0) % tilts.length]}deg`
 }
 
 export function GalleryView() {
@@ -26,13 +49,37 @@ export function GalleryView() {
     return initial
   })
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
+  const [transitionSource, setTransitionSource] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [viewMode, setViewMode] = useState<GalleryViewMode>(readSavedViewMode)
+
+  const changeViewMode = (next: GalleryViewMode) => {
+    setViewMode(next)
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, next)
+    } catch {
+      /* ignore private browsing failure */
+    }
+  }
+
+  const openLightbox = (idx: number) => {
+    const target = photos[idx]
+    if (target) setTransitionSource(target.source)
+    runViewTransition(() => setLightboxIdx(idx))
+  }
+
+  const closeLightbox = () => {
+    if (lightboxIdx !== null && photos[lightboxIdx]) {
+      setTransitionSource(photos[lightboxIdx].source)
+    }
+    runViewTransition(() => setLightboxIdx(null))
+  }
 
   useEffect(() => {
     if (pendingPhotoIndex === null) return
     if (photos.length > 0) {
       const clamped = Math.max(0, Math.min(photos.length - 1, pendingPhotoIndex))
-      setLightboxIdx(clamped)
+      openLightbox(clamped)
     }
     clearPendingPhoto()
   }, [pendingPhotoIndex, photos.length, clearPendingPhoto])
@@ -85,8 +132,14 @@ export function GalleryView() {
     return out
   }, [photos])
 
+  const isPolaroid = viewMode === 'polaroid'
+
   return (
-    <section data-testid="gallery-view" className="sg-animate-in mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-16">
+    <section
+      data-testid="gallery-view"
+      data-view-mode={viewMode}
+      className="sg-animate-in mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-16"
+    >
       {/* Editorial Hero Header */}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--sg-line)] pb-6">
         <div>
@@ -103,23 +156,56 @@ export function GalleryView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setUploadOpen(true)}
-          disabled={!canEdit}
-          title={canEdit ? '收入新照片' : '等待同步校验后即可添加'}
-          className="sg-btn-primary flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm tracking-[0.14em]"
-        >
-          <span aria-hidden="true">+</span>
-          <span>收入新照片</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="group"
+            aria-label="相册视图"
+            className="inline-flex items-center rounded-full border border-[var(--sg-line)] bg-[var(--sg-surface)] p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={!isPolaroid}
+              onClick={() => changeViewMode('gallery')}
+              className={`cursor-pointer rounded-full px-3 py-1 text-xs tracking-wider transition-colors ${
+                !isPolaroid
+                  ? 'bg-[var(--sg-surface-solid)] text-[var(--sg-ink)] shadow-xs'
+                  : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
+              }`}
+            >
+              画廊
+            </button>
+            <button
+              type="button"
+              aria-pressed={isPolaroid}
+              onClick={() => changeViewMode('polaroid')}
+              className={`cursor-pointer rounded-full px-3 py-1 text-xs tracking-wider transition-colors ${
+                isPolaroid
+                  ? 'bg-[var(--sg-surface-solid)] text-[var(--sg-ink)] shadow-xs'
+                  : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
+              }`}
+            >
+              拍立得
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setUploadOpen(true)}
+            disabled={!canEdit}
+            title={canEdit ? '收入新照片' : '等待同步校验后即可添加'}
+            className="sg-btn-primary flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm tracking-[0.14em]"
+          >
+            <span aria-hidden="true">+</span>
+            <span>收入新照片</span>
+          </button>
+        </div>
       </div>
 
       <MemoryRecallCard
         photos={photos}
         notes={notes}
         thumbUrls={thumbUrls}
-        onOpenPhoto={setLightboxIdx}
+        onOpenPhoto={openLightbox}
         onOpenNote={requestOpenNote}
       />
 
@@ -148,19 +234,38 @@ export function GalleryView() {
                 </span>
               </div>
 
-              <div className="columns-2 gap-4 sm:gap-5 md:columns-3 lg:columns-4">
+              <div className={isPolaroid ? 'columns-2 gap-5 pt-2 sm:gap-7 md:columns-3 lg:columns-4' : 'columns-2 gap-4 sm:gap-5 md:columns-3 lg:columns-4'}>
                 {group.items.map(({ photo, globalIndex }) => {
                   const thumbUrl = thumbUrls[photo.thumb]
                   const ar = photo.width > 0 && photo.height > 0 ? `${photo.width} / ${photo.height}` : '4 / 3'
+                  const useVT = lightboxIdx === null && transitionSource === photo.source
+                  const cardStyle = isPolaroid
+                    ? ({ '--sg-tilt': deterministicTiltDeg(photo.source) } as CSSProperties)
+                    : undefined
+
                   return (
                     <button
                       key={photo.source}
                       type="button"
-                      onClick={() => setLightboxIdx(globalIndex)}
-                      className="sg-card group mb-4 block w-full cursor-pointer break-inside-avoid overflow-hidden rounded-2xl p-2 text-left hover:-translate-y-1 sm:mb-5 sm:p-2.5"
+                      onClick={() => openLightbox(globalIndex)}
+                      style={cardStyle}
+                      className={
+                        isPolaroid
+                          ? 'sg-card sg-polaroid-card group relative mb-6 block w-full cursor-pointer break-inside-avoid rounded-xl p-2.5 pb-4 text-left sm:mb-7 sm:p-3 sm:pb-5'
+                          : 'sg-card group mb-4 block w-full cursor-pointer break-inside-avoid overflow-hidden rounded-2xl p-2 text-left hover:-translate-y-1 sm:mb-5 sm:p-2.5'
+                      }
                     >
+                      {isPolaroid && (
+                        <span
+                          aria-hidden="true"
+                          className="sg-washi-tape pointer-events-none absolute -top-2 left-1/2 z-10 h-4 w-14 -translate-x-1/2 -rotate-2 rounded-xs opacity-80"
+                        />
+                      )}
+
                       <div
-                        className="relative w-full overflow-hidden rounded-xl bg-[var(--sg-bg-soft)]"
+                        className={`relative w-full overflow-hidden bg-[var(--sg-bg-soft)] ${
+                          isPolaroid ? 'rounded-md' : 'rounded-xl'
+                        }`}
                         style={{ aspectRatio: ar }}
                       >
                         {thumbUrl ? (
@@ -168,6 +273,7 @@ export function GalleryView() {
                             src={thumbUrl}
                             alt={photo.caption || '相册照片'}
                             loading="lazy"
+                            style={{ viewTransitionName: useVT ? 'sg-active-photo' : undefined }}
                             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                           />
                         ) : (
@@ -175,8 +281,13 @@ export function GalleryView() {
                         )}
                       </div>
 
-                      <div className="mt-2.5 flex items-baseline justify-between gap-2 px-1 pb-0.5">
+                      <div className={`flex items-baseline justify-between gap-2 px-1 ${isPolaroid ? 'mt-3' : 'mt-2.5 pb-0.5'}`}>
                         <span className="min-w-0 truncate text-xs text-[var(--sg-ink-soft)]">
+                          {photo.backNote && (
+                            <span aria-hidden="true" className="mr-1 text-[10px] text-[var(--sg-rose)]">
+                              ✎
+                            </span>
+                          )}
                           {photo.caption || '温柔一瞬'}
                         </span>
                         <span className="flex shrink-0 items-center gap-1 font-[var(--font-mono)] text-[10px] tracking-wider text-[var(--sg-ink-faint)]">
@@ -206,8 +317,11 @@ export function GalleryView() {
           photos={photos}
           index={lightboxIdx}
           thumbUrls={thumbUrls}
-          onStep={setLightboxIdx}
-          onClose={() => setLightboxIdx(null)}
+          onStep={(next) => {
+            if (photos[next]) setTransitionSource(photos[next].source)
+            setLightboxIdx(next)
+          }}
+          onClose={closeLightbox}
         />
       )}
 

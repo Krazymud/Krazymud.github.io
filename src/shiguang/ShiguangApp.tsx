@@ -9,7 +9,7 @@ import { GalleryView } from './views/GalleryView'
 import { ListsView } from './views/ListsView'
 import { NotesView } from './views/NotesView'
 
-export function ShiguangApp() {
+export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
   const { activeTab, setActiveTab, setMusicPlaying } = usePet()
   const { tokenError, lock } = useDarkroomVault()
   const player = usePianoPlayer()
@@ -19,7 +19,10 @@ export function ShiguangApp() {
   }, [player.playing, setMusicPlaying])
 
   return (
-    <div data-testid="shiguang-app" className="relative min-h-dvh">
+    <div
+      data-testid="shiguang-app"
+      className={`relative min-h-dvh ${justUnsealed ? 'sg-unseal-bloom' : ''}`}
+    >
       <AmbientBackdrop />
       <AppChrome activeTab={activeTab} onTabChange={setActiveTab} player={player} />
 

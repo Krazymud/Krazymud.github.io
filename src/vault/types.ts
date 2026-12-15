@@ -11,6 +11,7 @@ export interface PhotoEntry {
   caption: string
   date: string
   location?: string
+  backNote?: string
   width: number
   height: number
   thumb: string
@@ -22,6 +23,7 @@ export interface PhotoEntry {
 export interface NoteEntry {
   title: string
   date: string
+  unlockAt?: string
   blob: string
   source: string
   hash: string

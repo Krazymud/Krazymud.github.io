@@ -68,4 +68,12 @@ describe('computeMemoryRecall', () => {
     expect(first.items).toHaveLength(2)
     expect(first.items[0].key).toBe(again.items[0].key)
   })
+
+  it('excludes future sealed time-capsule notes from recall until unlockAt date arrives', () => {
+    const futureSealed: NoteEntry = { ...note('n-future', '2024-12-15', '未来胶囊'), unlockAt: '2099-12-15' }
+    const matured: NoteEntry = { ...note('n-past', '2024-12-15', '如约开启'), unlockAt: '2025-12-15' }
+
+    const res = computeMemoryRecall([], [futureSealed, matured], '2026-12-15')!
+    expect(res.items.map((i) => i.key)).toEqual(['note:n-past'])
+  })
 })

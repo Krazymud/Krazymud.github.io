@@ -82,6 +82,9 @@ export function computeMemoryRecall(
   notes: NoteEntry[],
   todayIso: string,
 ): RecallResult | null {
+  const visibleNotes = notes.filter(
+    (note) => !note.unlockAt || !todayIso || note.unlockAt <= todayIso,
+  )
   const pool: RecalledMemory[] = [
     ...photos.map((photo, photoIndex) => ({
       kind: 'photo' as const,
@@ -91,7 +94,7 @@ export function computeMemoryRecall(
       photoIndex,
       photo,
     })),
-    ...notes.map((note) => ({
+    ...visibleNotes.map((note) => ({
       kind: 'note' as const,
       key: `note:${note.source}`,
       date: note.date,

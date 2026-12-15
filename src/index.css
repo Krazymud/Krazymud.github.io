@@ -360,10 +360,82 @@ body {
   animation: sg-shimmer 1.8s ease-in-out infinite;
 }
 
+@keyframes sg-unseal-bloom {
+  0% {
+    opacity: 0.2;
+    transform: scale(0.985);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.sg-unseal-bloom {
+  animation: sg-unseal-bloom 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::view-transition-group(sg-active-photo) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sg-flip-scene {
+  perspective: 1400px;
+}
+
+.sg-flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sg-flip-card[data-flipped='true'] {
+  transform: rotateY(180deg);
+}
+
+.sg-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.sg-flip-back {
+  transform: rotateY(180deg);
+}
+
+.sg-polaroid-card {
+  transform: rotate(var(--sg-tilt, 0deg));
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease;
+}
+
+.sg-polaroid-card:hover {
+  transform: rotate(0deg) translateY(-4px) scale(1.015);
+}
+
+.sg-washi-tape {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sg-gold) 26%, transparent),
+    color-mix(in srgb, var(--sg-rose) 18%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--sg-gold) 22%, transparent);
+  backdrop-filter: blur(2px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sg-animate-in,
   .sg-shimmer,
-  .sg-motion-loop {
+  .sg-motion-loop,
+  .sg-unseal-bloom {
     animation: none !important;
+  }
+  .sg-flip-card,
+  .sg-polaroid-card {
+    transition: none !important;
   }
 }

@@ -60,12 +60,15 @@ export function UnlockPanel({ canRemember, notice, onUnlock }: UnlockPanelProps)
         }`}
       >
         <div className="flex flex-col items-center text-center">
-          {/* Warm sunlit botanical halo emblem */}
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--sg-gold-soft)] text-[var(--sg-rose)]">
-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-6 w-6" aria-hidden="true">
-              <circle cx="16" cy="16" r="5.5" fill="currentColor" fillOpacity="0.16" />
-              <path d="M16 4v3.2M16 24.8V28M4 16h3.2M24.8 16H28M7.5 7.5l2.2 2.2M22.3 22.3l2.2 2.2M24.5 7.5l-2.2 2.2M9.7 22.3l-2.2 2.2" strokeLinecap="round" />
-            </svg>
+          {/* Tactile terracotta-gold wax seal emblem */}
+          <div
+            className={`relative flex h-13 w-13 items-center justify-center rounded-full border border-[var(--sg-gold)]/45 bg-[var(--sg-rose)] text-base tracking-widest text-[#fffaf5] shadow-md ${
+              busy ? 'animate-pulse' : ''
+            }`}
+            aria-hidden="true"
+          >
+            <span className="pointer-events-none absolute inset-1 rounded-full border border-[#fffaf5]/30" />
+            <span>拾</span>
           </div>
 
           <h1 className="mt-4 text-2xl font-normal tracking-[0.34em] text-[var(--sg-ink)]">

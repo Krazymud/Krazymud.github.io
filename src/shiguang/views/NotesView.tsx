@@ -9,7 +9,17 @@ type EditorState = {
   source?: string
   title: string
   date: string
+  unlockAt: string
   body: string
+}
+
+function daysUntilDate(targetIso: string, todayIso: string): number {
+  const a = targetIso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const b = todayIso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!a || !b) return 0
+  const targetMs = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]))
+  const todayMs = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]))
+  return Math.max(0, Math.round((targetMs - todayMs) / 86_400_000))
 }
 
 export function NotesView() {
@@ -35,7 +45,10 @@ export function NotesView() {
   const [saving, setSaving] = useState(false)
   const [armedDelete, setArmedDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [openedEarly, setOpenedEarly] = useState<Record<string, boolean>>({})
+  const [armedEarlySource, setArmedEarlySource] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const today = todayLocalIso()
 
   const mountedRef = useRef(true)
   const bodiesRef = useRef(bodies)
@@ -118,20 +131,39 @@ export function NotesView() {
 
   const startNew = () => {
     setArmedDelete(false)
+    setArmedEarlySource(null)
     setError(null)
-    setEditing({ title: '', date: todayLocalIso(), body: '' })
+    setEditing({ title: '', date: todayLocalIso(), unlockAt: '', body: '' })
     setMobileDetail(true)
   }
 
   const startEdit = (note: NoteEntry) => {
     setArmedDelete(false)
+    setArmedEarlySource(null)
     setError(null)
     setEditing({
       source: note.source,
       title: note.title,
       date: note.date,
+      unlockAt: note.unlockAt ?? '',
       body: bodies[note.hash] ?? '',
     })
+  }
+
+  const isSealedNote = (note: NoteEntry) =>
+    Boolean(note.unlockAt && note.unlockAt > today && !openedEarly[note.source])
+
+  const handleEarlyOpen = (note: NoteEntry) => {
+    if (armedEarlySource !== note.source) {
+      setArmedEarlySource(note.source)
+      if (armTimerRef.current !== null) window.clearTimeout(armTimerRef.current)
+      armTimerRef.current = window.setTimeout(() => setArmedEarlySource(null), 3200)
+      return
+    }
+    if (armTimerRef.current !== null) window.clearTimeout(armTimerRef.current)
+    setArmedEarlySource(null)
+    setOpenedEarly((prev) => ({ ...prev, [note.source]: true }))
+    celebrate('提前拆开了这枚时光胶囊 ♥')
   }
 
   const handleSave = async (e: React.FormEvent) => {
@@ -147,6 +179,7 @@ export function NotesView() {
       source: editing.source,
       title: editing.title,
       date: editing.date,
+      unlockAt: editing.unlockAt,
       body: editing.body,
     })
     setSaving(false)
@@ -163,7 +196,11 @@ export function NotesView() {
       )
       return
     }
-    celebrate('这封信已经好好收进匣子里啦 ♥')
+    celebrate(
+      editing.unlockAt && editing.unlockAt > today
+        ? `已用火漆封好，将于 ${formatDisplayDate(editing.unlockAt)} 启封 ✦`
+        : '这封信已经好好收进匣子里啦 ♥',
+    )
     setEditing(null)
   }
 
@@ -232,7 +269,9 @@ export function NotesView() {
           <aside className={`space-y-2.5 ${mobileDetail ? 'hidden lg:block' : 'block'}`}>
             {sortedNotes.map((note) => {
               const active = !editing && selectedNote?.source === note.source
-              const preview = bodies[note.hash]?.trim().slice(0, 56) || ''
+              const sealed = isSealedNote(note)
+              const remainingDays = sealed && note.unlockAt ? daysUntilDate(note.unlockAt, today) : 0
+              const preview = sealed ? '' : bodies[note.hash]?.trim().slice(0, 56) || ''
               return (
                 <button
                   key={note.source}
@@ -240,6 +279,7 @@ export function NotesView() {
                   onClick={() => {
                     setEditing(null)
                     setArmedDelete(false)
+                    setArmedEarlySource(null)
                     setError(null)
                     setSelectedSource(note.source)
                     setMobileDetail(true)
@@ -261,10 +301,16 @@ export function NotesView() {
                       {formatDisplayDate(note.date)}
                     </span>
                   </div>
-                  {preview && (
-                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[var(--sg-ink-soft)]">
-                      {preview}
+                  {sealed ? (
+                    <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--sg-rose-soft)] px-2 py-0.5 text-[11px] text-[var(--sg-rose)]">
+                      封缄 · 还有 {remainingDays} 天启封
                     </p>
+                  ) : (
+                    preview && (
+                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[var(--sg-ink-soft)]">
+                        {preview}
+                      </p>
+                    )
                   )}
                 </button>
               )
@@ -322,8 +368,43 @@ export function NotesView() {
                     </div>
                   </div>
 
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)]/50 px-3.5 py-2.5">
+                    <div className="min-w-[160px] flex-1">
+                      <label htmlFor="sg-note-unlock-at" className="block text-xs tracking-wider text-[var(--sg-ink-soft)]">
+                        定时拆封（时光胶囊·选填）
+                      </label>
+                      <p className="mt-0.5 text-[11px] text-[var(--sg-ink-faint)]">
+                        留空立即寄出；设未来日期将以火漆封缄，到期自动启封
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="sg-input flex w-[160px] items-center overflow-hidden rounded-xl px-2.5 py-1.5">
+                        <input
+                          id="sg-note-unlock-at"
+                          type="date"
+                          aria-label="定时拆封日期"
+                          value={editing.unlockAt}
+                          onChange={(e) => {
+                            setEditing({ ...editing, unlockAt: e.target.value })
+                            setError(null)
+                          }}
+                          className="sg-date-native font-[var(--font-mono)] text-xs leading-5"
+                        />
+                      </div>
+                      {editing.unlockAt && (
+                        <button
+                          type="button"
+                          onClick={() => setEditing({ ...editing, unlockAt: '' })}
+                          className="cursor-pointer text-xs text-[var(--sg-ink-faint)] hover:text-[var(--sg-rose)]"
+                        >
+                          清除
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   <textarea
-                    rows={11}
+                    rows={10}
                     value={editing.body}
                     onChange={(e) => setEditing({ ...editing, body: e.target.value })}
                     placeholder="从这一行开始慢慢写…"
@@ -361,12 +442,82 @@ export function NotesView() {
                   </div>
                 </form>
               ) : selectedNote ? (
+                isSealedNote(selectedNote) ? (
+                  <article data-testid="sealed-letter-view" className="flex h-full flex-col justify-between">
+                    <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#fffaf5]/35 bg-[var(--sg-rose)] text-xl tracking-widest text-[#fffaf5] shadow-md">
+                        拾
+                      </div>
+                      <p className="mt-4 font-[var(--font-latin)] text-[11px] tracking-[0.26em] text-[var(--sg-ink-faint)] uppercase">
+                        Sealed Time Capsule
+                      </p>
+                      <h2 className="mt-2 text-xl tracking-wide text-[var(--sg-ink)] sm:text-2xl">
+                        {selectedNote.title}
+                      </h2>
+                      <p className="mt-3 rounded-full bg-[var(--sg-rose-soft)] px-4 py-1.5 text-xs tracking-wider text-[var(--sg-rose)]">
+                        距 {formatDisplayDate(selectedNote.unlockAt ?? '')} 自动启封还有{' '}
+                        {daysUntilDate(selectedNote.unlockAt ?? today, today)} 天
+                      </p>
+                      <p className="mt-3 max-w-sm text-xs leading-relaxed text-[var(--sg-ink-soft)]">
+                        写于 {formatDisplayDate(selectedNote.date)} · 到达约定那一天，火漆会悄悄化开，这封信就会展现在你眼前。
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleEarlyOpen(selectedNote)}
+                        className={`mt-6 cursor-pointer rounded-full border px-5 py-2 text-xs tracking-widest transition-colors ${
+                          armedEarlySource === selectedNote.source
+                            ? 'border-[var(--sg-rose)] bg-[var(--sg-rose)] text-[#fffaf5]'
+                            : 'border-[var(--sg-line-strong)] bg-[var(--sg-surface)] text-[var(--sg-ink-soft)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
+                        }`}
+                      >
+                        {armedEarlySource === selectedNote.source ? '确认提前拆开这封信？' : '提前拆封'}
+                      </button>
+                    </div>
+
+                    {(mobileDetail || canEdit) && (
+                      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sg-line)] pt-5">
+                        {mobileDetail ? (
+                          <button
+                            type="button"
+                            onClick={() => setMobileDetail(false)}
+                            className="sg-btn-ghost inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs tracking-widest lg:hidden"
+                          >
+                            <span>返回目录</span>
+                          </button>
+                        ) : (
+                          <span className="hidden lg:inline" />
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(selectedNote)}
+                            disabled={deleting}
+                            className={`ml-auto cursor-pointer rounded-full border px-4 py-1.5 text-xs tracking-widest transition-colors ${
+                              armedDelete
+                                ? 'border-[var(--sg-rose)] bg-[var(--sg-rose)] text-[#fffaf5]'
+                                : 'border-[var(--sg-line)] text-[var(--sg-ink-faint)] hover:border-[var(--sg-rose)] hover:text-[var(--sg-rose)]'
+                            }`}
+                          >
+                            {deleting ? '正在删除…' : armedDelete ? '确认删除？' : '删除'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                ) : (
                 <article className="flex h-full flex-col justify-between">
                   <div>
                     <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--sg-line)] pb-5">
-                      <h2 className="text-xl tracking-wide text-[var(--sg-ink)] sm:text-2xl">
-                        {selectedNote.title}
-                      </h2>
+                      <div>
+                        <h2 className="text-xl tracking-wide text-[var(--sg-ink)] sm:text-2xl">
+                          {selectedNote.title}
+                        </h2>
+                        {selectedNote.unlockAt && (
+                          <p className="mt-1.5 text-[11px] tracking-wider text-[var(--sg-gold)]">
+                            ✦ 时光胶囊已于 {formatDisplayDate(selectedNote.unlockAt)} 如约启封
+                          </p>
+                        )}
+                      </div>
                       <span className="font-[var(--font-mono)] text-xs tracking-widest text-[var(--sg-gold)]">
                         {formatDisplayDate(selectedNote.date)}
                       </span>
@@ -444,6 +595,7 @@ export function NotesView() {
                     </div>
                   )}
                 </article>
+                )
               ) : null}
             </div>
           </div>
