@@ -8,6 +8,7 @@ interface AppChromeProps {
   activeTab: ShiguangTab
   onTabChange: (tab: ShiguangTab) => void
   player: PianoPlayer
+  unsealing?: boolean
 }
 
 const TABS: { id: ShiguangTab; label: string }[] = [
@@ -17,7 +18,7 @@ const TABS: { id: ShiguangTab; label: string }[] = [
   { id: 'qna', label: '问答' },
 ]
 
-export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
+export function AppChrome({ activeTab, onTabChange, player, unsealing = false }: AppChromeProps) {
   const { theme, toggleTheme } = useTheme()
   const { syncing, unsynced, tokenError, retrySync, lock } = useDarkroomVault()
 
@@ -32,24 +33,30 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
   return (
     <>
       {/* Top floating header */}
-      <header className="sticky top-0 z-20 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] sm:px-6 sm:pt-[max(1rem,env(safe-area-inset-top))]">
-        <div className="sg-glass mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full px-4 py-2 sm:px-5">
+      <header
+        className={`sticky top-0 z-20 px-2 pt-[max(0.875rem,env(safe-area-inset-top))] min-[360px]:px-2.5 min-[420px]:px-4 sm:px-6 sm:pt-[max(1rem,env(safe-area-inset-top))] ${
+          unsealing ? 'sg-unseal-bloom' : ''
+        }`}
+      >
+        <div
+          className="sg-glass mx-auto flex w-full max-w-6xl items-center justify-between gap-1 rounded-full px-2 py-1.5 min-[360px]:gap-1.5 min-[360px]:px-2.5 sm:gap-3 sm:px-5 sm:py-2"
+        >
           {/* Left brand */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1 whitespace-nowrap min-[390px]:gap-1.5 sm:gap-2.5">
             <span
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--sg-rose-soft)] text-xs text-[var(--sg-rose)]"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--sg-rose-soft)] text-[11px] text-[var(--sg-rose)] sm:h-7 sm:w-7 sm:text-xs"
               aria-hidden="true"
             >
               ✦
             </span>
-            <span className="text-base tracking-[0.22em] text-[var(--sg-ink)]">拾光</span>
+            <span className="text-sm tracking-[0.12em] text-[var(--sg-ink)] sm:text-base sm:tracking-[0.22em]">拾光</span>
             <span className="hidden font-[var(--font-latin)] text-[11px] tracking-[0.18em] text-[var(--sg-ink-faint)] lg:inline">
               FOR TWO
             </span>
           </div>
 
           {/* Center desktop navigation */}
-          <nav aria-label="主导航" className="hidden items-center gap-1 rounded-full bg-[var(--sg-bg-soft)] p-1 md:flex">
+          <nav aria-label="主导航" className="hidden shrink-0 items-center gap-1 rounded-full bg-[var(--sg-bg-soft)] p-1 md:flex">
             {TABS.map((tab) => {
               const active = activeTab === tab.id
               return (
@@ -58,7 +65,7 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
                   type="button"
                   onClick={() => onTabChange(tab.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`cursor-pointer rounded-full px-5 py-1.5 text-sm tracking-[0.14em] transition-all duration-200 ${
+                  className={`cursor-pointer rounded-full px-3 py-1.5 text-sm tracking-[0.14em] transition-all duration-200 lg:px-5 ${
                     active
                       ? 'bg-[var(--sg-surface-solid)] text-[var(--sg-ink)] shadow-sm'
                       : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
@@ -71,7 +78,7 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
           </nav>
 
           {/* Right controls: Piano, Theme, Sync, Lock */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-0.5 min-[360px]:gap-1 min-[420px]:gap-1.5 sm:gap-2">
             <MusicPill player={player} />
 
             <button
@@ -79,7 +86,7 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
               onClick={toggleTheme}
               aria-label={theme === 'day' ? '切换暮夜模式' : '切换晴昼模式'}
               title={theme === 'day' ? '切换暮夜 · 晚灯微光' : '切换晴昼 · 树影晴光'}
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--sg-ink-soft)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-ink)]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--sg-ink-soft)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-ink)] sm:h-8 sm:w-8"
             >
               {theme === 'day' ? (
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4" aria-hidden="true">
@@ -99,9 +106,9 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
               disabled={syncing}
               aria-label="云端同步与刷新"
               title={tokenError || (unsynced ? '有未上传改动，点击立即同步' : '已同步 · 点击刷新对方最新动态')}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[10px] tracking-wider transition-opacity sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${syncTone}`}
+              className={`inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-1 text-[10px] tracking-normal transition-opacity min-[420px]:px-2 min-[420px]:tracking-wider sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${syncTone}`}
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
               <span>{syncLabel}</span>
             </button>
 
@@ -110,9 +117,9 @@ export function AppChrome({ activeTab, onTabChange, player }: AppChromeProps) {
               onClick={lock}
               aria-label="锁上"
               title="锁上拾光"
-              className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs tracking-wider text-[var(--sg-ink-faint)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-rose)]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full px-0 text-xs tracking-wider text-[var(--sg-ink-faint)] transition-colors hover:bg-[var(--sg-bg-soft)] hover:text-[var(--sg-rose)] sm:h-8 sm:w-auto sm:px-2.5"
             >
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-3.5 w-3.5" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
                 <rect x="3" y="7" width="10" height="7" rx="2" />
                 <path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" strokeLinecap="round" />
               </svg>

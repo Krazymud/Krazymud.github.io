@@ -7,9 +7,9 @@ import { makeTestVault, TEST_PASSPHRASE } from '../../vault/testVault'
 
 vi.mock('../../audio/sound', () => ({ play: vi.fn(async () => undefined) }))
 
-async function renderUnlockedVault(strict = false) {
+async function renderUnlockedVault(strict = false, webFetch?: typeof fetch) {
   const vault = await makeTestVault()
-  const ui = <DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} />
+  const ui = <DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} webFetch={webFetch} />
   render(strict ? <StrictMode>{ui}</StrictMode> : ui)
   fireEvent.change(await screen.findByLabelText('口令'), { target: { value: TEST_PASSPHRASE } })
   fireEvent.submit(screen.getByLabelText('口令').closest('form')!)
@@ -533,5 +533,30 @@ describe('ShiguangApp full experience', () => {
     expect(localStorage.getItem('shiguang.roomLayout')).toBeNull()
     expect(placedLamp.style.left).toBe(initialLeft)
     fireEvent.click(screen.getByRole('button', { name: '关闭小窝' }))
+  })
+
+  it('keeps the fixed pet and mobile navigation outside the unlock animation', async () => {
+    await renderUnlockedVault()
+    expect(screen.getByTestId('gallery-view').closest('.sg-unseal-bloom')).not.toBeNull()
+    const nav = screen.getByRole('navigation', { name: '移动端主导航' })
+    expect(nav.closest('.sg-unseal-bloom')).toBeNull()
+    expect(screen.getByTestId('pixel-couple-pet').closest('.sg-unseal-bloom')).toBeNull()
+  })
+
+  it('exposes the full track name even when the compact player hides the label', async () => {
+    await renderUnlockedVault()
+    const play = screen.getByRole('button', { name: '播放钢琴曲' })
+    expect(play.title).toContain('吉诺佩蒂')
+    fireEvent.click(screen.getByRole('button', { name: '下一首钢琴曲' }))
+    expect(play.title).toContain('夜曲')
+  })
+
+  it('can still lock the vault with the longer sync error label in the header', async () => {
+    const deniedFetch = async () => Response.json({ error: 'gate' }, { status: 401 })
+    await renderUnlockedVault(false, deniedFetch)
+    const sync = screen.getByRole('button', { name: '云端同步与刷新' })
+    await waitFor(() => expect(sync).toHaveTextContent('校验异常'))
+    fireEvent.click(screen.getByRole('button', { name: '锁上' }))
+    expect(await screen.findByLabelText('口令')).toBeInTheDocument()
   })
 })

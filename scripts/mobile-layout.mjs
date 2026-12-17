@@ -1,0 +1,109 @@
+// node --import tsx scripts/mobile-layout.mjs
+// jsdom 没有实际布局，使用 Chromium 检查触摸目标是否越界或被遮挡。
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { chromium } from 'playwright'
+import sharp from 'sharp'
+import { build } from 'vite'
+import { encryptBytes } from '../src/vault/crypto.ts'
+import { makeTestVault, TEST_PASSPHRASE } from '../src/vault/testVault.ts'
+
+const origin = 'https://layout.test'
+const vault = await makeTestVault()
+const jpeg = await sharp({ create: { width: 120, height: 90, channels: 3, background: '#af7054' } }).jpeg().toBuffer()
+const image = Buffer.from(await encryptBytes(vault.dek, jpeg))
+
+// 仅使用内存构建、本地字体和合成加密数据，未匹配的请求不访问外网。
+const bundle = await build({
+  envFile: false,
+  publicDir: false,
+  logLevel: 'error',
+  define: { 'import.meta.env.VITE_STS_ISSUER_URL': JSON.stringify(origin + '/ticket') },
+  build: { write: false },
+})
+const assets = new Map([bundle].flat().flatMap(chunk => chunk.output.map(asset =>
+  ['/' + asset.fileName, Buffer.from(asset.code ?? asset.source)],
+)))
+
+async function serve(route) {
+  const request = route.request()
+  const url = new URL(request.url())
+  if (url.origin !== origin) return route.abort()
+  if (url.pathname === '/ticket') return route.fulfill({ status: 503, json: { error: 'offline' } })
+  if (request.method() !== 'GET') return route.abort()
+  const path = url.pathname === '/' ? '/index.html' : url.pathname
+  if (path === '/vault/vault.json') return route.fulfill({ json: vault.file })
+  if (/^\/vault\/blobs\/(thumb|full)-/.test(path)) {
+    return route.fulfill({ body: image, contentType: 'application/octet-stream' })
+  }
+  if (/^\/(?:darkroom\/)?fonts\/[\w-]+\.woff2$/.test(path)) return route.fulfill({ path: 'public' + path })
+  if (!assets.has(path)) return route.fulfill({ status: 404 })
+  const contentType = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html'
+  return route.fulfill({ body: assets.get(path), contentType })
+}
+
+async function assertReachable(button, label) {
+  const info = await button.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    const doc = document.documentElement
+    const center = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return {
+      viewport: doc.clientWidth, page: doc.scrollWidth, left: rect.left, right: rect.right,
+      hit: el.contains(center),
+    }
+  })
+  assert.equal(info.page, info.viewport, label + ' horizontal overflow')
+  assert.ok(info.left >= 0 && info.right <= info.viewport && info.hit,
+    label + ' cropped or obscured: ' + JSON.stringify(info))
+}
+
+const browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' })
+try {
+  for (const width of [320, 360, 390, 430, 768]) {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true })
+    page.setDefaultTimeout(5000)
+    await page.route('**/*', serve)
+    const button = name => page.getByRole('button', { name, exact: true })
+    await page.goto(origin)
+    await page.getByLabel('口令', { exact: true }).fill(TEST_PASSPHRASE)
+    await page.locator('form button[type="submit"]').tap()
+    for (const phase of ['unlock', 'reload']) {
+      if (phase === 'reload') await page.reload()
+      const label = width + 'px ' + phase
+      const app = page.getByTestId('shiguang-app')
+      await app.waitFor()
+      await app.evaluate(async el => {
+        const animations = el.getAnimations({ subtree: true }).filter(a => a.animationName === 'sg-unseal-bloom')
+        await Promise.all([document.fonts.ready, ...animations.map(a => a.finished)])
+      })
+      await assertReachable(button('锁上'), label + ' lock')
+      const photo = page.getByTestId('gallery-view').locator('img').first()
+      await photo.evaluate(img => img.decode())
+      await photo.tap()
+      const close = button('关闭大图')
+      await close.waitFor()
+      await page.evaluate(() => document.activeViewTransition?.finished)
+      await close.tap({ trial: true })
+      await assertReachable(close, label + ' close')
+      await close.tap()
+      await page.getByTestId('photo-lightbox').waitFor({ state: 'hidden' })
+    }
+    // 长曲名与四字状态同时出现时，检查切换导航布局的临界宽度。
+    await button('锁上').tap()
+    await page.route(origin + '/ticket', route => route.fulfill({ status: 401, json: { error: 'gate' } }))
+    await page.getByLabel('口令', { exact: true }).fill(TEST_PASSPHRASE)
+    await page.locator('form button[type="submit"]').tap()
+    await button('云端同步与刷新').filter({ hasText: '校验异常' }).waitFor()
+    await button('下一首钢琴曲').tap()
+    const mixer = await button('环境音混音台').boundingBox()
+    const theme = await button('切换暮夜模式').boundingBox()
+    assert.ok(mixer.x + mixer.width <= theme.x, width + 'px mixer overlaps theme')
+    await assertReachable(button('锁上'), width + 'px long track')
+    await button('锁上').tap()
+    await page.getByLabel('口令', { exact: true }).waitFor()
+    await page.close()
+    console.log(width + 'px unlock, reload, close and lock passed')
+  }
+} finally {
+  await browser.close()
+}

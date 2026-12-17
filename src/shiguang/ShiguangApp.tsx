@@ -21,12 +21,10 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
   }, [player.playing, setMusicPlaying])
 
   return (
-    <div
-      data-testid="shiguang-app"
-      className={`relative min-h-dvh ${justUnsealed ? 'sg-unseal-bloom' : ''}`}
-    >
+    <div data-testid="shiguang-app" className="relative min-h-dvh">
       <AmbientBackdrop />
-      <AppChrome activeTab={activeTab} onTabChange={setActiveTab} player={player} />
+      {/* Keep fixed overlays outside the animated elements, even during the first frame. */}
+      <AppChrome activeTab={activeTab} onTabChange={setActiveTab} player={player} unsealing={justUnsealed} />
 
       {tokenError && (
         <div
@@ -65,7 +63,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
         </div>
       )}
 
-      <div className="relative z-10">
+      <div className={`relative z-10 ${justUnsealed ? 'sg-unseal-bloom' : ''}`}>
         {activeTab === 'gallery' && <GalleryView />}
         {activeTab === 'notes' && <NotesView />}
         {activeTab === 'lists' && <ListsView />}

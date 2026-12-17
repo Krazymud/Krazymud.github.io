@@ -374,7 +374,8 @@ body {
 }
 
 .sg-unseal-bloom {
-  animation: sg-unseal-bloom 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Release the transform/filter containing block when the animation finishes. */
+  animation: sg-unseal-bloom 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 ::view-transition-group(sg-active-photo) {
