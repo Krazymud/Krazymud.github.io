@@ -54,7 +54,8 @@ function deterministicPinStyle(source: string, salt = 0): 'tape-gold' | 'tape-ro
 
 export function GalleryView() {
   const { photos, notes, canEdit } = useDarkroomVault()
-  const { pendingPhotoIndex, clearPendingPhoto, pendingReplySource, clearPendingReply, requestOpenNote } = usePet()
+  const { pendingPhotoIndex, clearPendingPhoto, pendingReplySource, clearPendingReply, requestOpenNote,
+    pendingFootprint, clearPendingFootprint } = usePet()
   // A partner's upload can re-sort the gallery while a reply is being written.
   const [openSource, setOpenSource] = useState<string | null>(null)
   const selected = openSource === null ? -1 : photos.findIndex(photo => photo.source === openSource)
@@ -65,6 +66,12 @@ export function GalleryView() {
   const [flippedSources, setFlippedSources] = useState<Record<string, boolean>>({})
   const [allFlipped, setAllFlipped] = useState(false)
   const [scatterSeed, setScatterSeed] = useState(0)
+
+  useEffect(() => {
+    if (!pendingFootprint) return
+    setViewMode('footprint')
+    clearPendingFootprint()
+  }, [pendingFootprint, clearPendingFootprint])
 
   const changeViewMode = (next: GalleryViewMode) => {
     setViewMode(next)

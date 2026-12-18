@@ -90,6 +90,34 @@ export interface PhotoReply {
   deleted?: boolean
 }
 
+export type CareAction = 'feed' | 'pet' | 'play'
+
+export interface PetCareEntry {
+  date: string
+  role: PartnerRole
+  action: CareAction
+  at: number
+}
+
+export interface RoomPiece {
+  x?: number
+  y?: number
+  hidden: boolean
+  updatedAt: number
+}
+
+export interface SharedHome {
+  furniture: Record<string, RoomPiece>
+  petName?: { value: string; updatedAt: number }
+  outfit?: { value: string; updatedAt: number }
+  care: PetCareEntry[]
+}
+
+export type HomeChange =
+  | { type: 'layout'; items: Record<string, Omit<RoomPiece, 'updatedAt'>>; outfit?: string }
+  | { type: 'name'; name: string }
+  | { type: 'care'; date: string; role: PartnerRole; action: CareAction }
+
 export interface VaultManifest {
   photos: PhotoEntry[]
   notes: NoteEntry[]
@@ -98,6 +126,7 @@ export interface VaultManifest {
   qna?: QnaEntry[]
   dailyPairs?: DailyPair[]
   photoReplies?: PhotoReply[]
+  sharedHome?: SharedHome
 }
 
 export interface WishPlan {

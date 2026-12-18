@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { FetchBytes, VaultSession } from '../vault/repo'
-import type { CoupleMoods, DailyPair, ListEntry, NoteEntry, PhotoEntry, PhotoReply, QnaEntry, VaultFile } from '../vault/types'
+import type { CoupleMoods, DailyPair, ListEntry, NoteEntry, PhotoEntry, PhotoReply, QnaEntry, SharedHome, VaultFile } from '../vault/types'
+import { EMPTY_HOME } from '../vault/sharedHome'
 import { useVaultMutate, type MutateResult } from '../vault/useVaultMutate'
 import { GATE_DENIED } from '../vault/vaultErrors'
 import { localCalendarToday, type WebClock } from '../vault/web'
@@ -8,6 +9,8 @@ import { defaultWebStore, type WebStore } from '../vault/webStore'
 import { classifyPhotosIntoRolls, type FilmRoll } from './rolls'
 
 type Mutate = ReturnType<typeof useVaultMutate>
+const NO_QNA: QnaEntry[] = []
+const NO_PAIRS: DailyPair[] = []
 
 export type DarkroomVault = {
   rolls: FilmRoll[]
@@ -18,6 +21,8 @@ export type DarkroomVault = {
   qna: QnaEntry[]
   dailyPairs: DailyPair[]
   photoReplies: PhotoReply[]
+  sharedHome: SharedHome
+  updateHome: Mutate['updateHome']
   savePairHalf: Mutate['savePairHalf']
   sendPhotoReply: Mutate['sendPhotoReply']
   deletePhotoReply: Mutate['deletePhotoReply']
@@ -104,9 +109,11 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     notes: manifest.notes,
     lists: manifest.lists,
     moods: manifest.moods,
-    qna: manifest.qna ?? [],
-    dailyPairs: manifest.dailyPairs ?? [],
+    qna: manifest.qna ?? NO_QNA,
+    dailyPairs: manifest.dailyPairs ?? NO_PAIRS,
     photoReplies,
+    sharedHome: manifest.sharedHome ?? EMPTY_HOME,
+    updateHome: vault.updateHome,
     savePairHalf: vault.savePairHalf,
     sendPhotoReply: vault.sendPhotoReply,
     deletePhotoReply: vault.deletePhotoReply,

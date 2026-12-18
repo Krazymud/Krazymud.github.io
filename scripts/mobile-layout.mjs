@@ -1,7 +1,7 @@
 // node --import tsx scripts/mobile-layout.mjs
 // jsdom 没有实际布局，使用 Chromium 检查触摸目标是否越界或被遮挡。
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { build } from 'vite'
@@ -87,6 +87,27 @@ try {
         await assertReachable(nav.getByRole('button', { name, exact: true }), label + ' ' + name)
       }
       if (phase === 'unlock') {
+        await button('像素小屋').tap()
+        await page.getByTestId('pixel-room-stage').waitFor()
+        await button('关闭小窝').tap({ trial: true })
+        await assertReachable(button('关闭小窝'), label + ' room close')
+        await page.getByRole('region', { name: '一起养猫' }).waitFor()
+        await button('关闭小窝').tap()
+        await button('回忆册').tap()
+        await page.getByTestId('book-page').waitFor()
+        await button('下一页').tap()
+        if (width === 390) {
+          const [download] = await Promise.all([page.waitForEvent('download'), button('下载 PDF').tap()])
+          const pdf = readFileSync(await download.path()).toString('latin1')
+          assert.ok(pdf.startsWith('%PDF-') && pdf.endsWith('%%EOF\n'))
+          const xref = Number(pdf.match(/startxref\n(\d+)\n/)?.[1])
+          assert.equal(pdf.slice(xref, xref + 4), 'xref')
+        }
+        await button('放映这一期').tap()
+        await page.getByTestId('private-film').waitFor()
+        await button('开始放映').tap()
+        await button('暂停').tap()
+        await nav.getByRole('button', { name: '今天', exact: true }).tap()
         await button('加入合拍').tap()
         await button('从相册选').tap()
         await page.getByRole('region', { name: '双人明信片' }).getByRole('button', { name: '第一次去海边' }).tap()
@@ -134,7 +155,7 @@ try {
     await button('锁上').tap()
     await page.getByLabel('口令', { exact: true }).waitFor()
     await page.close()
-    console.log(width + 'px unlock, reload, close and lock passed')
+    console.log(width + 'px room, book, cinema, gallery, reload and lock passed')
   }
 } finally {
   await browser.close()

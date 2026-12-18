@@ -9,9 +9,11 @@ import {
 } from './crypto.ts'
 import { isRealDate, type WebDoc } from './web.ts'
 import { mergePhotoActivity } from './photoActivity.ts'
+import { EMPTY_HOME, homePatch, markHomeEdits, mergeHome } from './sharedHome.ts'
 import type {
   CoupleMoods,
   DailyPair,
+  HomeChange,
   ListContent,
   ListEntry,
   ListItem,
@@ -274,6 +276,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
 
   const mergedMoods = mergeMoods(base.manifest.moods, incoming.manifest.moods)
   const mergedQna = mergeQna(base.manifest.qna, incoming.manifest.qna)
+  const sharedHome = mergeHome(base.manifest.sharedHome, incoming.manifest.sharedHome)
 
   return {
     manifest: {
@@ -282,6 +285,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
       lists: lists.records,
       ...(mergedMoods ? { moods: mergedMoods } : {}),
       ...(mergedQna ? { qna: mergedQna } : {}),
+      ...(sharedHome ? { sharedHome } : {}),
       ...mergePhotoActivity(photos.records, base.manifest, incoming.manifest),
     },
     updatedAt,
@@ -292,6 +296,19 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
     },
     dirtyBlobs,
     ...(incoming.planEdits?.length ? { planEdits: incoming.planEdits } : {}),
+  }
+}
+
+export function updateHome(working: WorkingVault, change: HomeChange, now: number): WorkingVault {
+  const home = working.manifest.sharedHome ?? EMPTY_HOME
+  const patch = homePatch(home, change, now)
+  if (!patch) throw new WorkingValidationError(change.type === 'care' ? 'date' : 'title')
+  if (change.type === 'care' && home.care.some(item => item.date === change.date &&
+    item.role === change.role && item.action === change.action)) return working
+  return {
+    ...working,
+    manifest: { ...working.manifest, sharedHome: mergeHome(home, patch) },
+    updatedAt: markHomeEdits(working.updatedAt, patch),
   }
 }
 

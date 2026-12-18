@@ -153,13 +153,13 @@ export function MiniPixelCouple({ className = '' }: { className?: string }) {
 /** Interactive, dressable & draggable pixel couple companion. */
 export function PixelCouplePet() {
   const { activeTab, musicPlaying, lightboxOpen, whisper, celebrating, celebrate, requestOpenPhoto,
-    role: moodRole, setRole: setMoodRole } = usePet()
+    roomOpen, setRoomOpen, role: moodRole, setRole: setMoodRole } = usePet()
   const { theme } = useTheme()
   const { photos, notes, lists, qna, moods, setPartnerMood, canEdit } = useDarkroomVault()
 
   const [collapsed, setCollapsed] = useState(false)
   const [trayOpen, setTrayOpen] = useState(false)
-  const [roomOpen, setRoomOpen] = useState(false)
+  const [roomDraft, setRoomDraft] = useState<import('./PixelRoomModal').RoomDraft>({})
   const [moodEditorOpen, setMoodEditorOpen] = useState(false)
   const [wardrobeOpen, setWardrobeOpen] = useState(false)
   const [moodDraft, setMoodDraft] = useState('')
@@ -446,14 +446,18 @@ export function PixelCouplePet() {
           ? 'music'
           : cycleMood
 
-  const hidden = lightboxOpen || ((activeTab === 'qna' || activeTab === 'timeline') && viewportW < 1024)
+  const hidden = lightboxOpen || activeTab === 'book' || activeTab === 'cinema' ||
+    ((activeTab === 'qna' || activeTab === 'timeline') && viewportW < 1024)
+  // On short phones the default fixed position covers the studio shortcuts.
+  // Use the space reserved below Today; a manually dragged position stays fixed.
+  const anchor = activeTab === 'home' && !pos ? 'fixed [@media(max-height:810px)_and_(max-width:1023px)]:absolute' : 'fixed'
 
-  if (collapsed) {
+  if (collapsed && !roomOpen) {
     return (
       <div
         inert={hidden}
-        className={`fixed bottom-[calc(82px+env(safe-area-inset-bottom))] right-4 z-30 transition-opacity duration-300 md:bottom-5 md:right-6 ${
-          hidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+        className={`${anchor} bottom-[calc(82px+env(safe-area-inset-bottom))] right-4 z-30 transition-opacity duration-300 md:bottom-5 md:right-6 ${
+          hidden ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
         }`}
       >
         <button
@@ -576,8 +580,8 @@ export function PixelCouplePet() {
       data-mood={mood}
       data-outfit={outfit}
       style={pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : undefined}
-      className={`fixed ${dockClass} z-30 transition-opacity duration-300 ${
-        hidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+      className={`${anchor} ${dockClass} z-30 transition-opacity duration-300 ${
+        hidden ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
       }`}
     >
       {/* Sprite stage (fixed footprint; bubbles/tray dock aside cleanly so sky FX & stance never clash) */}
@@ -1109,6 +1113,8 @@ export function PixelCouplePet() {
         <Suspense fallback={null}>
           <PixelRoomModal
             open={roomOpen}
+            draft={roomDraft}
+            setDraft={setRoomDraft}
             outfit={outfit}
             onChangeOutfit={selectOutfit}
             stats={roomStats}

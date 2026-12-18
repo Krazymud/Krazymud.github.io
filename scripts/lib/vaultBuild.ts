@@ -91,6 +91,7 @@ export async function buildVault(
   manifest.notes.sort(byDateDesc)
   if (prev.moods) manifest.moods = prev.moods
   if (prev.qna) manifest.qna = prev.qna
+  if (prev.sharedHome) manifest.sharedHome = prev.sharedHome
   Object.assign(manifest, mergePhotoActivity(manifest.photos, prev))
   return { manifest, writes }
 }

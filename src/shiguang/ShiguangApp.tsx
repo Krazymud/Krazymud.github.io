@@ -13,6 +13,7 @@ const ListsView = lazy(() => import('./views/ListsView').then(m => ({ default: m
 const NotesView = lazy(() => import('./views/NotesView').then(m => ({ default: m.NotesView })))
 const QnaView = lazy(() => import('./views/QnaView').then((m) => ({ default: m.QnaView })))
 const TimelineView = lazy(() => import('./views/TimelineView').then(m => ({ default: m.TimelineView })))
+const MemoriesView = lazy(() => import('./views/MemoriesView').then(m => ({ default: m.MemoriesView })))
 
 // Compare only while unlocked. Don't persist an activity log or expose sealed content.
 function useInteractionNotice() {
@@ -60,9 +61,10 @@ function useInteractionNotice() {
 }
 
 export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
-  const { activeTab, setActiveTab, setMusicPlaying } = usePet()
+  const { activeTab, setActiveTab, setMusicPlaying, roomOpen } = usePet()
   const { tokenError, unsynced, syncing, retrySync, lock } = useDarkroomVault()
   const player = usePianoPlayer()
+  const inStudio = activeTab === 'book' || activeTab === 'cinema'
   useInteractionNotice()
 
   useLayoutEffect(() => {
@@ -74,10 +76,10 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
   }, [player.playing, setMusicPlaying])
 
   return (
-    <div data-testid="shiguang-app" className="relative min-h-dvh">
+    <div data-testid="shiguang-app" inert={roomOpen} className="relative min-h-dvh">
       <AmbientBackdrop />
       {/* Keep fixed overlays outside the animated elements, even during the first frame. */}
-      <AppChrome activeTab={activeTab === 'timeline' ? 'home' : activeTab} onTabChange={setActiveTab} player={player} unsealing={justUnsealed} />
+      <AppChrome activeTab={activeTab === 'timeline' || inStudio ? 'home' : activeTab} onTabChange={setActiveTab} player={player} unsealing={justUnsealed} />
 
       {tokenError && (
         <div
@@ -120,6 +122,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
         <Suspense fallback={<div role="status" className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">正在翻开这一页…</div>}>
           {activeTab === 'home' && <HomeView />}
           {activeTab === 'timeline' && <TimelineView />}
+          {inStudio && <MemoriesView cinema={activeTab === 'cinema'} />}
           {activeTab === 'gallery' && <GalleryView />}
           {activeTab === 'notes' && <NotesView />}
           {activeTab === 'lists' && <ListsView />}
@@ -127,7 +130,10 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
         </Suspense>
       </div>
 
-      <PixelCouplePet />
+      {/* Confine decorative particles to the pet layer, not the page scroll area. */}
+      <div className="pointer-events-none absolute inset-0 z-30 overflow-clip">
+        <PixelCouplePet />
+      </div>
     </div>
   )
 }

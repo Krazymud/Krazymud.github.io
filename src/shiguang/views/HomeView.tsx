@@ -46,9 +46,9 @@ function EmptyAlbum() {
 }
 
 export function HomeView() {
-  const { photos, notes, moods, qna, lists = [], photoReplies = [], setPartnerMood, canEdit, lastSyncedAt, loading,
+  const { photos, notes, moods, qna, lists = [], photoReplies = [], sharedHome, setPartnerMood, canEdit, lastSyncedAt, loading,
     syncUnavailable, retrySync, syncing, tokenError, unsynced } = useDarkroomVault()
-  const { role, setRole, setActiveTab, requestOpenPhoto, requestOpenNote, requestOpenQuestion, requestOpenWish, celebrate } = usePet()
+  const { role, setRole, setActiveTab, setRoomOpen, requestOpenPhoto, requestOpenNote, requestOpenQuestion, requestOpenWish, celebrate } = usePet()
   const { contents, partial, retryLists } = useWishContents(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
@@ -156,6 +156,24 @@ export function HomeView() {
             ))}
           </div>
           {error && <p role="alert" className="mt-2 text-xs text-[var(--sg-rose)]">心情更新失败，请再试一次</p>}
+          <div className="mt-6 grid grid-cols-3 gap-2 border-t border-dashed border-[var(--sg-line-strong)] pt-4" role="group" aria-label="我们的小家">
+            {[
+              { title: '像素小屋', detail: '去看' + (sharedHome?.petName?.value || '奶糖'), open: () => setRoomOpen(true),
+                icon: 'M3 12 12 4l9 8m-15-2v10h12V10m-8 10v-6h4v6M17 5v2' },
+              { title: '回忆册', detail: '月刊与年刊', open: () => setActiveTab('book'),
+                icon: 'M12 7C9 4 5 4 2 5v14c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2Zm0 0v14' },
+              { title: '放映室', detail: '私人影片', open: () => setActiveTab('cinema'),
+                icon: 'M3 5h18v14H3Zm7 4 5 3-5 3Zm-4-4v14m12-14v14' },
+            ].map(item => <button key={item.title} type="button" aria-label={item.title} onClick={item.open}
+              className="group min-w-0 cursor-pointer rounded-xl py-2 hover:bg-[var(--sg-surface)]">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round" strokeLinecap="round"
+                className="mx-auto size-6 text-[var(--sg-rose)] transition-transform motion-safe:group-hover:-translate-y-0.5">
+                <path d={item.icon} />
+              </svg>
+              <span className="mt-1.5 block text-sm tracking-wider">{item.title}</span>
+              <span className="mt-1 block truncate px-1 text-[11px] text-[var(--sg-ink-soft)]">{item.detail}</span>
+            </button>)}
+          </div>
         </section>
         <button className="sg-polaroid-paper relative mx-auto block w-[94%] min-w-0 max-w-sm rotate-2 cursor-pointer rounded-sm p-3 text-left text-[#49382c] transition-transform hover:rotate-0"
           onClick={() => memory?.kind === 'photo' ? requestOpenPhoto(memory.photoIndex) : setActiveTab('gallery')}>

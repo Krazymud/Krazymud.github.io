@@ -12,8 +12,9 @@ import { decryptBytes, decryptJson, type VaultKey } from './crypto'
 import { GitHubWriteError, SYNC_PENDING } from './github'
 import type { FetchBytes } from './repo'
 import { editedActivity } from './photoActivity'
+import { editedHome } from './sharedHome'
 import { fetchStsTicket, ticketValid, type StsCreds } from './stsTicket'
-import type { CoupleMoods, ListItem, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
+import type { CoupleMoods, HomeChange, ListItem, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
 import { GATE_DENIED } from './vaultErrors'
 import { loadPendingDoc, type WebStore } from './webStore'
 import { mergeWebDocs, openWebFile, type WebDoc } from './web'
@@ -39,6 +40,7 @@ import {
   setPartnerMood as setWorkingPartnerMood,
   toggleListItem as toggleWorkingListItem,
   updatePhoto as updateWorkingPhoto,
+  updateHome as updateWorkingHome,
   WorkingBlobError,
   WorkingValidationError,
   type AddPhotoInput,
@@ -98,6 +100,7 @@ function onlyEdits(working: WorkingVault): WorkingVault {
       ...(moods ? { moods } : {}),
       ...(qnaEdited.length > 0 ? { qna: qnaEdited } : {}),
       ...editedActivity(working.manifest, working.updatedAt),
+      sharedHome: editedHome(working.manifest.sharedHome, working.updatedAt),
     },
   }
 }
@@ -739,6 +742,8 @@ export function useVaultMutate(options: {
       ),
     savePairHalf: (input: SavePairInput) =>
       mutate(w => saveWorkingHalf(w, input, clockRef.current, dekRef.current)),
+    updateHome: (change: HomeChange) =>
+      mutate(async w => updateWorkingHome(w, change, clockRef.current.now())),
     sendPhotoReply: (source: string, role: PartnerRole, text: string) =>
       mutate(async w => sendReply(w, source, role, text, clockRef.current)),
     deletePhotoReply: (id: string, role: PartnerRole) =>

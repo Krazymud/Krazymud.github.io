@@ -3,11 +3,16 @@ import type { PartnerRole } from '../../vault/types'
 
 const roleKey = 'shiguang.partnerRole'
 
-export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna' | 'timeline'
+export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna' | 'timeline' | 'book' | 'cinema'
 
 export interface WishTarget { source: string; index: number; text: string }
 
 interface PetContextValue {
+  roomOpen: boolean
+  setRoomOpen: (open: boolean) => void
+  requestFootprint: () => void
+  pendingFootprint: boolean
+  clearPendingFootprint: () => void
   role: PartnerRole
   setRole: (role: PartnerRole) => void
   pendingQuestionId: string | null
@@ -47,6 +52,13 @@ const PetContext = createContext<PetContextValue | null>(null)
 
 export function PetProvider({ children }: { children: ReactNode }) {
   const [activeTab, setActiveTab] = useState<ShiguangTab>('home')
+  const [roomOpen, setRoomOpen] = useState(false)
+  const [pendingFootprint, setPendingFootprint] = useState(false)
+  const requestFootprint = useCallback(() => {
+    setPendingFootprint(true)
+    setActiveTab('gallery')
+  }, [])
+  const clearPendingFootprint = useCallback(() => setPendingFootprint(false), [])
   const [role, changeRole] = useState<PartnerRole>(() => {
     try {
       return localStorage.getItem(roleKey) === 'boy' ? 'boy' : 'girl'
@@ -124,6 +136,11 @@ export function PetProvider({ children }: { children: ReactNode }) {
   return (
     <PetContext.Provider
       value={{
+        roomOpen,
+        setRoomOpen,
+        requestFootprint,
+        pendingFootprint,
+        clearPendingFootprint,
         role,
         setRole,
         pendingQuestionId,
