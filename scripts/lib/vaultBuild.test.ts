@@ -32,6 +32,22 @@ async function open(dek: VaultKey, writes: Map<string, Uint8Array>, name: string
 }
 
 describe('buildVault', () => {
+  it('preserves linked activity and plan metadata only for surviving records', async () => {
+    const dek = await generateDek()
+    const item = photo('a.jpg', 'a', '2026-01-02')
+    const { manifest } = await buildVault([item, note, list], null, dek)
+    manifest.lists[0].hasPlans = true
+    manifest.notes[0].audioBlob = 'voice'
+    manifest.photoReplies = [{ id: 'r', photoSource: item.source, role: 'girl', text: '云', createdAt: 1, updatedAt: 1 }]
+    manifest.dailyPairs = [{ date: item.date, theme: '天空', girl: { photoSource: item.source, updatedAt: 1 } }]
+    const same = await buildVault([item, note, list], manifest, dek)
+    expect(same.manifest).toEqual(manifest)
+    expect(referencedBlobs(same.manifest)).toContain('voice')
+    const removed = await buildVault([note, list], manifest, dek)
+    expect(removed.manifest.dailyPairs).toBeUndefined()
+    expect(removed.manifest.photoReplies).toBeUndefined()
+  })
+
   it('encrypts every item on the first build and sorts by date', async () => {
     const dek = await generateDek()
     const items = [photo('photos/old.jpg', 'p1', '2023-01-01'), photo('photos/new.jpg', 'p2', '2024-05-20', '海边'), note, list]

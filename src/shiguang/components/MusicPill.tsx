@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTheme } from '../theme'
 import { AMBIENT_TRACKS, useAmbientMixer } from '../ambientAudio'
 import { PLAYLIST, type PianoPlayer } from '../music'
 
 export function MusicPill({ player }: { player: PianoPlayer }) {
+  const { auto, setAuto, sky, seasonal, setSeasonal, season } = useTheme()
   const mixer = useAmbientMixer()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -69,7 +71,7 @@ export function MusicPill({ player }: { player: PianoPlayer }) {
           onClick={() => setOpen((v) => !v)}
           aria-label="环境音混音台"
           aria-expanded={open}
-          title="钢琴与环境白噪音混音台"
+          title="昼夜与四季背景 · 钢琴与环境音"
           className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
             open || mixer.activeCount > 0
               ? 'bg-[var(--sg-gold-soft)] text-[var(--sg-gold)]'
@@ -94,8 +96,21 @@ export function MusicPill({ player }: { player: PianoPlayer }) {
       {open && (
         <div
           data-testid="ambient-mixer-panel"
-          className="sg-glass sg-animate-in fixed right-4 top-16 z-30 w-[calc(100vw-2rem)] max-w-[300px] rounded-2xl p-4 text-xs text-[var(--sg-ink)] sm:absolute sm:right-0 sm:top-full sm:mt-2.5 sm:w-[292px]"
+          style={{ background: 'var(--sg-surface-solid)' }}
+          className="sg-glass sg-animate-in fixed max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain right-4 top-16 z-30 w-[calc(100vw-2rem)] max-w-[300px] rounded-2xl p-4 text-xs text-[var(--sg-ink)] sm:absolute sm:right-0 sm:top-full sm:mt-2.5 sm:w-[292px]"
         >
+          <div className="mb-3 space-y-2 border-b border-[var(--sg-line)] pb-3">
+            <p className="mb-2 font-medium tracking-wider">昼夜与四季</p>
+            <label className="flex cursor-pointer items-center justify-between gap-2">
+              跟随本机时间 · {{ morning: '清晨', noon: '晴昼', dusk: '黄昏', evening: '夜晚' }[sky]}
+              <input type="checkbox" aria-label="跟随本机时间" checked={auto} onChange={e => setAuto(e.target.checked)} />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-2">
+              四季背景 · {season}季
+              <input type="checkbox" aria-label="四季背景" checked={seasonal} onChange={e => setSeasonal(e.target.checked)} />
+            </label>
+            {auto && <p className="text-[var(--sg-ink-soft)]">手动切换昼夜会关闭自动跟随。</p>}
+          </div>
           {/* Piano selector + volume */}
           <div className="border-b border-[var(--sg-line)] pb-3">
             <div className="flex items-center justify-between">

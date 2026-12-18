@@ -446,7 +446,7 @@ export function PixelCouplePet() {
           ? 'music'
           : cycleMood
 
-  const hidden = lightboxOpen || (activeTab === 'qna' && viewportW < 1024)
+  const hidden = lightboxOpen || ((activeTab === 'qna' || activeTab === 'timeline') && viewportW < 1024)
 
   if (collapsed) {
     return (

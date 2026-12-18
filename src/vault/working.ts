@@ -8,8 +8,10 @@ import {
   type VaultKey,
 } from './crypto.ts'
 import { isRealDate, type WebDoc } from './web.ts'
+import { mergePhotoActivity } from './photoActivity.ts'
 import type {
   CoupleMoods,
+  DailyPair,
   ListContent,
   ListEntry,
   ListItem,
@@ -17,10 +19,12 @@ import type {
   PartnerMood,
   PartnerRole,
   PhotoEntry,
+  PhotoReply,
   QnaAnswer,
   QnaEntry,
   VaultFile,
   VaultManifest,
+  WishPlan,
 } from './types.ts'
 
 export type Tombstone = { source: string; updatedAt: number }
@@ -30,6 +34,17 @@ export interface WorkingVault {
   updatedAt: Record<string, number>
   tombstones: { notes: Tombstone[]; lists: Tombstone[]; photos: Tombstone[] }
   dirtyBlobs: Record<string, Uint8Array>
+  // Only in the encrypted pending document. Reapply independent plan edits to a
+  // newer version of the same list instead of replacing the partner's changes.
+  planEdits?: PlanEdit[]
+}
+
+interface PlanEdit {
+  source: string
+  index: number
+  text: string
+  plan?: WishPlan
+  baseHash: string
 }
 
 export class WorkingValidationError extends Error {
@@ -267,6 +282,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
       lists: lists.records,
       ...(mergedMoods ? { moods: mergedMoods } : {}),
       ...(mergedQna ? { qna: mergedQna } : {}),
+      ...mergePhotoActivity(photos.records, base.manifest, incoming.manifest),
     },
     updatedAt,
     tombstones: {
@@ -275,6 +291,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
       photos: photos.tombstones,
     },
     dirtyBlobs,
+    ...(incoming.planEdits?.length ? { planEdits: incoming.planEdits } : {}),
   }
 }
 
@@ -340,6 +357,7 @@ export async function saveNote(
   }
 
   return {
+    ...working,
     manifest: {
       ...working.manifest,
       notes: [...working.manifest.notes.filter((item) => item.source !== source), entry],
@@ -352,6 +370,7 @@ export async function saveNote(
 
 export function deleteNote(working: WorkingVault, source: string, now: number): WorkingVault {
   return {
+    ...working,
     manifest: {
       ...working.manifest,
       notes: working.manifest.notes.filter((item) => item.source !== source),
@@ -373,12 +392,22 @@ function normalizeListItems(items: ListItem[]): ListItem[] {
     const photoSource = item.photoSource?.trim() || ''
     const memoryNote = item.memoryNote?.trim() || ''
     const doneDate = item.doneDate?.trim() || ''
+    const plan = item.plan
+    if (plan && (!isRealDate(plan.date) || (plan.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)))) {
+      throw new WorkingValidationError('date')
+    }
     out.push({
       text,
       done: item.done,
       ...(photoSource ? { photoSource } : {}),
       ...(memoryNote ? { memoryNote } : {}),
       ...(doneDate ? { doneDate } : {}),
+      ...(plan ? { plan: {
+        date: plan.date,
+        ...(plan.time ? { time: plan.time } : {}),
+        ...(plan.place?.trim() ? { place: plan.place.trim().slice(0, 80) } : {}),
+        ...(plan.note?.trim() ? { note: plan.note.trim().slice(0, 240) } : {}),
+      } } : {}),
     })
   }
   return out
@@ -386,7 +415,7 @@ function normalizeListItems(items: ListItem[]): ListItem[] {
 
 export async function saveList(
   working: WorkingVault,
-  input: { source?: string; title: string; items: ListItem[] },
+  input: { source?: string; title: string; items: ListItem[]; planIndex?: number },
   clock: { now(): number; uuid(): string },
   dek: VaultKey,
 ): Promise<WorkingVault> {
@@ -400,8 +429,21 @@ export async function saveList(
   const blob = randomBlobName()
   const sealed = await encryptBytes(dek, plain)
   const entry: ListEntry = { title, blob, source, hash }
+  if (content.items.some(item => item.plan && !item.done)) entry.hasPlans = true
+  const index = input.planIndex
+  const planEdits = (working.planEdits ?? []).filter(edit => edit.source !== source || (index !== undefined && edit.index !== index))
+  if (index !== undefined) {
+    const original = working.manifest.lists.find(list => list.source === source)
+    const previous = working.planEdits?.find(edit => edit.source === source)
+    const item = content.items[index]
+    if (!original || !item || item.done) throw new WorkingValidationError('title')
+    if (previous || working.updatedAt[source] === undefined) {
+      planEdits.push({ source, index, text: item.text, plan: item.plan, baseHash: previous?.baseHash ?? original.hash })
+    }
+  }
 
   return {
+    ...(planEdits.length ? { planEdits } : {}),
     manifest: {
       ...working.manifest,
       lists: [...working.manifest.lists.filter((item) => item.source !== source), entry],
@@ -412,8 +454,42 @@ export async function saveList(
   }
 }
 
+// The retry path runs only when a different list revision won a cloud write.
+// Replay plan-only edits onto the latest list; never transfer a date to another wish.
+export async function rebasePlans(
+  edits: WorkingVault, remote: VaultManifest, dek: VaultKey,
+  read: (blob: string) => Promise<Uint8Array | null>,
+): Promise<WorkingVault> {
+  if (!edits.planEdits?.length) return edits
+  let next = edits
+  for (const source of new Set(edits.planEdits.map(item => item.source))) {
+    const patches = edits.planEdits.filter(item => item.source === source)
+    const list = remote.lists.find(l => l.source === source)
+    if (list?.hash === patches[0].baseHash) continue
+    if (!list) {
+      next = { ...next, manifest: { ...next.manifest, lists: next.manifest.lists.filter(l => l.source !== source) },
+        planEdits: next.planEdits?.filter(edit => edit.source !== source) }
+      continue
+    }
+    const sealed = await read(list.blob)
+    if (!sealed) throw new WorkingBlobError()
+    const { items } = JSON.parse(new TextDecoder().decode(await decryptBytes(dek, sealed))) as ListContent
+    for (const patch of patches) {
+      const exact = items[patch.index]
+      const matches = items.filter(item => item.text === patch.text)
+      const target = exact?.text === patch.text ? exact : matches.length === 1 ? matches[0] : null
+      if (target && !target.done) target.plan = patch.plan
+    }
+    const saved = await saveList(next, { source, title: list.title, items },
+      { now: () => edits.updatedAt[source], uuid: () => source }, dek)
+    next = { ...saved, planEdits: next.planEdits?.map(edit => edit.source === source ? { ...edit, baseHash: list.hash } : edit) }
+  }
+  return next
+}
+
 export function deleteList(working: WorkingVault, source: string, now: number): WorkingVault {
   return {
+    ...(working.planEdits ? { planEdits: working.planEdits.filter(edit => edit.source !== source) } : {}),
     manifest: {
       ...working.manifest,
       lists: working.manifest.lists.filter((item) => item.source !== source),
@@ -441,6 +517,7 @@ export function setPartnerMood(
     updatedAt: now,
   }
   return {
+    ...working,
     manifest: {
       ...working.manifest,
       moods: {
@@ -484,6 +561,7 @@ export function saveQnaAnswer(
   ].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 
   return {
+    ...working,
     manifest: {
       ...working.manifest,
       qna: nextQna,
@@ -551,6 +629,7 @@ export async function addPhotos(
   }
 
   return {
+    ...working,
     manifest: {
       ...working.manifest,
       photos: sortPhotos([...working.manifest.photos, ...entries]),
@@ -568,6 +647,81 @@ export async function addPhoto(
   dek: VaultKey,
 ): Promise<WorkingVault> {
   return addPhotos(working, [input], clock, dek)
+}
+
+export interface SavePairInput {
+  date: string
+  theme: string
+  role: PartnerRole
+  photoSource?: string
+  photo?: AddPhotoInput
+  caption?: string
+  location?: string
+}
+
+export async function savePairHalf(
+  working: WorkingVault,
+  input: SavePairInput,
+  clock: { now(): number; uuid(): string },
+  dek: VaultKey,
+): Promise<WorkingVault> {
+  const { date, role, photo } = input
+  if (!isRealDate(date)) throw new WorkingValidationError('date')
+  if (!input.theme.trim() || Boolean(input.photoSource) === Boolean(photo)) throw new WorkingValidationError('title')
+  let next = working
+  let photoSource = input.photoSource
+  if (photo) {
+    const uuid = clock.uuid()
+    photoSource = webPhotoSource(uuid)
+    next = await addPhoto(working, photo, { now: () => clock.now(), uuid: () => uuid }, dek)
+  }
+  if (!photoSource || !next.manifest.photos.some(p => p.source === photoSource)) throw new WorkingBlobError()
+  const pairs = next.manifest.dailyPairs ?? []
+  const existing = pairs.find(p => p.date === date)
+  const updatedAt = Math.max(clock.now(), (existing?.[role]?.updatedAt ?? 0) + 1)
+  const pair: DailyPair = {
+    ...existing, date, theme: existing?.theme ?? input.theme.trim().slice(0, 120),
+    [role]: {
+      photoSource, updatedAt,
+      ...(input.caption?.trim() ? { caption: input.caption.trim().slice(0, 160) } : {}),
+      ...(input.location?.trim() ? { location: input.location.trim().slice(0, 80) } : {}),
+    },
+  }
+  const dailyPairs = [...pairs.filter(p => p.date !== date), pair].sort((a, b) => b.date.localeCompare(a.date))
+  return {
+    ...next,
+    manifest: { ...next.manifest, dailyPairs },
+    updatedAt: { ...next.updatedAt, [`pair/${date}/${role}`]: updatedAt },
+  }
+}
+
+export function sendPhotoReply(
+  working: WorkingVault, photoSource: string, role: PartnerRole, text: string,
+  clock: { now(): number; uuid(): string },
+): WorkingVault {
+  if (!text.trim()) throw new WorkingValidationError('title')
+  if (!working.manifest.photos.some(p => p.source === photoSource)) throw new WorkingBlobError()
+  const now = clock.now()
+  const reply: PhotoReply = {
+    id: clock.uuid(), photoSource, role, text: text.trim().slice(0, 600), createdAt: now, updatedAt: now,
+  }
+  return {
+    ...working,
+    manifest: { ...working.manifest, photoReplies: [...(working.manifest.photoReplies ?? []), reply] },
+    updatedAt: { ...working.updatedAt, [`reply/${reply.id}`]: now },
+  }
+}
+
+export function deletePhotoReply(working: WorkingVault, id: string, role: PartnerRole, now: number): WorkingVault {
+  const replies = working.manifest.photoReplies ?? []
+  const reply = replies.find(item => item.id === id)
+  if (!reply || reply.deleted || reply.role !== role) throw new WorkingValidationError('title')
+  const withdrawn = { ...reply, text: '', deleted: true, updatedAt: now }
+  return {
+    ...working,
+    manifest: { ...working.manifest, photoReplies: replies.map(r => r.id === id ? withdrawn : r) },
+    updatedAt: { ...working.updatedAt, [`reply/${id}`]: now },
+  }
 }
 
 export interface UpdatePhotoInput {
@@ -599,6 +753,7 @@ export function updatePhoto(working: WorkingVault, input: UpdatePhotoInput, now:
   }
 
   return {
+    ...working,
     manifest: {
       ...working.manifest,
       photos: sortPhotos([
@@ -613,10 +768,12 @@ export function updatePhoto(working: WorkingVault, input: UpdatePhotoInput, now:
 }
 
 export function deletePhoto(working: WorkingVault, source: string, now: number): WorkingVault {
+  const photos = working.manifest.photos.filter(item => item.source !== source)
+  const { dailyPairs, photoReplies, ...rest } = working.manifest
   return {
+    ...working,
     manifest: {
-      ...working.manifest,
-      photos: working.manifest.photos.filter((item) => item.source !== source),
+      ...rest, photos, ...mergePhotoActivity(photos, { dailyPairs, photoReplies }),
     },
     updatedAt: { ...working.updatedAt, [source]: now },
     tombstones: {
@@ -647,6 +804,7 @@ export async function toggleListItem(
   done: boolean,
   now: number,
   dek: VaultKey,
+  completedOn?: string,
 ): Promise<WorkingVault> {
   const entry = working.manifest.lists.find((item) => item.source === source)
   if (!entry) return working
@@ -658,15 +816,25 @@ export async function toggleListItem(
   const content = JSON.parse(new TextDecoder().decode(plain)) as ListContent
   if (!Number.isInteger(index) || index < 0 || index >= content.items.length) return working
 
-  const items = content.items.map((item, i) => (i === index ? { ...item, done } : item))
+  if (completedOn && !isRealDate(completedOn)) throw new WorkingValidationError('date')
+  const items = content.items.map((item, i) => {
+    if (i !== index) return item
+    const updated = { ...item, done }
+    if (!done) delete updated.doneDate
+    else if (completedOn) updated.doneDate = completedOn
+    return updated
+  })
   const nextContent: ListContent = { items }
   const nextPlain = encoder.encode(JSON.stringify(nextContent))
   const hash = await sha256Hex(nextPlain)
   const blob = randomBlobName()
   const nextSealed = await encryptBytes(dek, nextPlain)
   const nextEntry: ListEntry = { ...entry, blob, hash }
+  if (items.some(item => item.plan && !item.done)) nextEntry.hasPlans = true
+  else delete nextEntry.hasPlans
 
   return {
+    ...(working.planEdits ? { planEdits: working.planEdits.filter(edit => edit.source !== source) } : {}),
     manifest: {
       ...working.manifest,
       lists: working.manifest.lists.map((item) => (item.source === source ? nextEntry : item)),
@@ -682,6 +850,7 @@ interface SealedWorkingPayload {
   updatedAt: Record<string, number>
   tombstones: WorkingVault['tombstones']
   dirtyBlobs: Record<string, string>
+  planEdits?: PlanEdit[]
 }
 
 export async function sealWorking(dek: VaultKey, working: WorkingVault): Promise<string> {
@@ -692,6 +861,7 @@ export async function sealWorking(dek: VaultKey, working: WorkingVault): Promise
     updatedAt: working.updatedAt,
     tombstones: working.tombstones,
     dirtyBlobs,
+    ...(working.planEdits?.length ? { planEdits: working.planEdits } : {}),
   }
   return JSON.stringify({ version: 1, sealed: await encryptJson(dek, payload) })
 }
@@ -719,6 +889,7 @@ export async function openWorking(dek: VaultKey, text: string): Promise<WorkingV
     updatedAt: payload.updatedAt ?? {},
     tombstones: payload.tombstones ?? { notes: [], lists: [], photos: [] },
     dirtyBlobs,
+    ...(payload.planEdits?.length ? { planEdits: payload.planEdits } : {}),
   }
 }
 

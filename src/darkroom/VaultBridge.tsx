@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { FetchBytes, VaultSession } from '../vault/repo'
-import type { CoupleMoods, ListEntry, NoteEntry, PhotoEntry, QnaEntry, VaultFile } from '../vault/types'
+import type { CoupleMoods, DailyPair, ListEntry, NoteEntry, PhotoEntry, PhotoReply, QnaEntry, VaultFile } from '../vault/types'
 import { useVaultMutate, type MutateResult } from '../vault/useVaultMutate'
 import { GATE_DENIED } from '../vault/vaultErrors'
 import { localCalendarToday, type WebClock } from '../vault/web'
@@ -16,6 +16,11 @@ export type DarkroomVault = {
   lists: ListEntry[]
   moods?: CoupleMoods
   qna: QnaEntry[]
+  dailyPairs: DailyPair[]
+  photoReplies: PhotoReply[]
+  savePairHalf: Mutate['savePairHalf']
+  sendPhotoReply: Mutate['sendPhotoReply']
+  deletePhotoReply: Mutate['deletePhotoReply']
   loading: boolean
   readBlob: Mutate['readBlob']
   saveNote: Mutate['saveNote']
@@ -91,6 +96,7 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
   }, [vault.tokenError])
 
   const rolls = useMemo(() => classifyPhotosIntoRolls(manifest.photos), [manifest.photos])
+  const photoReplies = useMemo(() => (manifest.photoReplies ?? []).filter(reply => !reply.deleted), [manifest.photoReplies])
 
   const value: DarkroomVault = {
     rolls,
@@ -99,6 +105,11 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     lists: manifest.lists,
     moods: manifest.moods,
     qna: manifest.qna ?? [],
+    dailyPairs: manifest.dailyPairs ?? [],
+    photoReplies,
+    savePairHalf: vault.savePairHalf,
+    sendPhotoReply: vault.sendPhotoReply,
+    deletePhotoReply: vault.deletePhotoReply,
     loading: vault.loading,
     readBlob: vault.readBlob,
     saveNote: vault.saveNote,

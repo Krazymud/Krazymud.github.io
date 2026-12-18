@@ -11,7 +11,7 @@ import type { FetchBytes } from './repo'
 import { makeTestVault, type TestVault } from './testVault'
 import type { ListContent, VaultFile, VaultManifest } from './types'
 import { useVaultMutate } from './useVaultMutate'
-import { emptyWorking, openWorking, saveNote, sealWorking, sealVaultFile } from './working'
+import { emptyWorking, openWorking, saveNote, savePairHalf, sealWorking, sealVaultFile, sendPhotoReply } from './working'
 import { sealWebFile, type WebDoc } from './web'
 import { createWebStore, type WebStore } from './webStore'
 
@@ -451,6 +451,45 @@ describe('useVaultMutate', () => {
     await waitFor(() => expect(screen.queryByText(SYNCING)).toBeNull())
     expect(putVaultUpdate).not.toHaveBeenCalled()
     expect(await store.loadVaultPending()).toBeNull()
+  })
+
+  it('only shows a newly saved edit after its encrypted local transaction finishes', async () => {
+    const barrier = deferred<void>()
+    const delayed = { ...store, saveVaultPending: vi.fn(() => barrier.promise) }
+    mount({ store: delayed })
+    await ready()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(delayed.saveVaultPending).toHaveBeenCalledOnce())
+    expect(screen.queryByText('新笔记')).toBeNull()
+    expect(putVaultUpdate).not.toHaveBeenCalled()
+    await act(async () => { barrier.resolve(undefined) })
+    expect(await screen.findByText('新笔记')).toBeInTheDocument()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+  })
+
+  it.each([true, false])('restores pending links missing from the static site, remote photo kept: %s', async kept => {
+    const extra = { ...manifest.photos[0], source: 'web/photos/new-on-partner' }
+    const cloud = { ...manifest, photos: [...manifest.photos, extra] }
+    const withReply = sendPhotoReply(emptyWorking(cloud), extra.source, 'girl', '云朵', clock)
+    const pending = await savePairHalf(withReply, {
+      date: '2026-12-18', role: 'girl', photoSource: extra.source, theme: '今天的光',
+    }, clock, vault.dek)
+    await store.saveVaultPending(await sealWorking(vault.dek, pending))
+    readVaultFile.mockRejectedValue(new TypeError('offline'))
+    mount()
+    expect(await screen.findByText('photo:' + extra.source)).toBeInTheDocument()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    readVaultFile.mockResolvedValue({
+      file: await sealVaultFile(vault.dek, emptyWorking(kept ? cloud : manifest), vault.file),
+      etag: 'fresh',
+    })
+    fireEvent.click(screen.getByRole('button', { name: '刷新同步' }))
+    await waitFor(() => expect(putVaultUpdate).toHaveBeenCalledOnce())
+    const pushed = await committedManifest(putVaultUpdate.mock.calls[0][0])
+    expect(pushed.photos.some(p => p.source === extra.source)).toBe(kept)
+    expect(pushed.photoReplies?.[0].text).toBe(kept ? '云朵' : undefined)
+    expect(pushed.dailyPairs?.[0].girl?.photoSource).toBe(kept ? extra.source : undefined)
+    expect(putVaultUpdate.mock.calls[0][0].blobs).toEqual({})
   })
 
   it('replays a pending edit from an earlier visit once a token is available', async () => {

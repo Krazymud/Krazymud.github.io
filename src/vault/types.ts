@@ -37,6 +37,7 @@ export interface ListEntry {
   blob: string
   source: string
   hash: string
+  hasPlans?: boolean
 }
 
 export type PartnerRole = 'girl' | 'boy'
@@ -65,12 +66,45 @@ export interface QnaEntry {
   boy?: QnaAnswer
 }
 
+export interface PairHalf {
+  photoSource: string
+  caption?: string
+  location?: string
+  updatedAt: number
+}
+
+export interface DailyPair {
+  date: string
+  theme: string
+  girl?: PairHalf
+  boy?: PairHalf
+}
+
+export interface PhotoReply {
+  id: string
+  photoSource: string
+  role: PartnerRole
+  text: string
+  createdAt: number
+  updatedAt: number
+  deleted?: boolean
+}
+
 export interface VaultManifest {
   photos: PhotoEntry[]
   notes: NoteEntry[]
   lists: ListEntry[]
   moods?: CoupleMoods
   qna?: QnaEntry[]
+  dailyPairs?: DailyPair[]
+  photoReplies?: PhotoReply[]
+}
+
+export interface WishPlan {
+  date: string
+  time?: string
+  place?: string
+  note?: string
 }
 
 export interface ListItem {
@@ -79,6 +113,7 @@ export interface ListItem {
   photoSource?: string
   memoryNote?: string
   doneDate?: string
+  plan?: WishPlan
 }
 
 export interface ListContent {

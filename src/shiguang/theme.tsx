@@ -4,7 +4,26 @@ export type ThemeMode = 'day' | 'night'
 
 const STORAGE_KEY = 'shiguang.theme'
 
+export function localSky(now: Date) {
+  const hour = now.getHours()
+  return hour < 5 || hour >= 20 ? 'evening' : hour < 11 ? 'morning' : hour < 17 ? 'noon' : 'dusk'
+}
+
+export function localSeason(now: Date) {
+  return (['冬', '春', '夏', '秋'] as const)[Math.floor(((now.getMonth() + 1) % 12) / 3)]
+}
+
+function readFlag(key: string) {
+  try { return localStorage.getItem(key) === 'true' } catch { return false }
+}
+
 interface ThemeContextValue {
+  auto: boolean
+  setAuto: (enabled: boolean) => void
+  seasonal: boolean
+  setSeasonal: (enabled: boolean) => void
+  sky: ReturnType<typeof localSky>
+  season: ReturnType<typeof localSeason>
   theme: ThemeMode
   setTheme: (next: ThemeMode) => void
   toggleTheme: () => void
@@ -33,28 +52,48 @@ function applyThemeToDocument(theme: ThemeMode) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>(readInitialTheme)
+  const [manual, setManual] = useState<ThemeMode>(readInitialTheme)
+  const [auto, setFollow] = useState(() => readFlag('shiguang.auto'))
+  const [seasonal, setSeasons] = useState(() => readFlag('shiguang.seasonal'))
+  const [now, setNow] = useState(() => new Date())
+  const season = localSeason(now)
+  const sky = auto ? localSky(now) : manual === 'night' ? 'evening' : 'noon'
+  const theme = sky === 'evening' ? 'night' : 'day'
+
+  useEffect(() => {
+    if (!auto && !seasonal) return
+    const refresh = () => setNow(new Date())
+    refresh()
+    const timer = window.setInterval(refresh, 60000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [auto, seasonal])
 
   useEffect(() => {
     applyThemeToDocument(theme)
     try {
-      localStorage.setItem(STORAGE_KEY, theme)
+      localStorage.setItem(STORAGE_KEY, manual)
+      localStorage.setItem('shiguang.auto', String(auto))
+      localStorage.setItem('shiguang.seasonal', String(seasonal))
     } catch {
-      /* ignore storage failure in private browsing */
+      /* Private browsing may disable persistence. */
     }
-  }, [theme])
+  }, [theme, manual, auto, seasonal])
 
   const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next)
+    setFollow(false)
+    setManual(next)
   }, [])
+  const toggleTheme = useCallback(() => setTheme(theme === 'day' ? 'night' : 'day'), [theme, setTheme])
 
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'day' ? 'night' : 'day'))
-  }, [])
-
-  return <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>{children}</ThemeContext.Provider>
+  return <ThemeContext.Provider value={{
+    theme, setTheme, toggleTheme, auto, setAuto: setFollow,
+    seasonal, setSeasonal: setSeasons, sky, season,
+  }}>{children}</ThemeContext.Provider>
 }
-
 export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext)
   if (!ctx) throw new Error('useTheme must be used inside ThemeProvider')

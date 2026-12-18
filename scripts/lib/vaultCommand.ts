@@ -228,8 +228,9 @@ export interface RunRekeyResult {
 function renameBlobs(manifest: VaultManifest, names: Map<string, string>): VaultManifest {
   const rename = (name: string) => names.get(name)!
   return {
+    ...manifest,
     photos: manifest.photos.map((p) => ({ ...p, thumb: rename(p.thumb), full: rename(p.full) })),
-    notes: manifest.notes.map((n) => ({ ...n, blob: rename(n.blob) })),
+    notes: manifest.notes.map(n => ({ ...n, blob: rename(n.blob), ...(n.audioBlob ? { audioBlob: rename(n.audioBlob) } : {}) })),
     lists: manifest.lists.map((l) => ({ ...l, blob: rename(l.blob) })),
   }
 }

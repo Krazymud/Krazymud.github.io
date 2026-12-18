@@ -36,6 +36,10 @@ async function serve(route) {
   if (/^\/vault\/blobs\/(thumb|full)-/.test(path)) {
     return route.fulfill({ body: image, contentType: 'application/octet-stream' })
   }
+  if (path.startsWith('/vault/blobs/')) {
+    const body = await vault.fetchBytes(path.slice('/vault/'.length))
+    if (body) return route.fulfill({ body: Buffer.from(body), contentType: 'application/octet-stream' })
+  }
   if (/^\/(?:darkroom\/)?fonts\/[\w-]+\.woff2$/.test(path)) return route.fulfill({ path: 'public' + path })
   if (!assets.has(path)) return route.fulfill({ status: 404 })
   const contentType = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html'
@@ -82,6 +86,21 @@ try {
       for (const name of ['今天', '相册', '留言', '清单', '问答']) {
         await assertReachable(nav.getByRole('button', { name, exact: true }), label + ' ' + name)
       }
+      if (phase === 'unlock') {
+        await button('加入合拍').tap()
+        await button('从相册选').tap()
+        await page.getByRole('region', { name: '双人明信片' }).getByRole('button', { name: '第一次去海边' }).tap()
+        await page.getByLabel('合拍配文').fill('测试配文')
+        await button('取消').tap()
+        await button('共同时间轴').tap()
+        await page.getByTestId('timeline-view').waitFor()
+        await assertReachable(button('返回今天'), label + ' timeline return')
+        await button('返回今天').tap()
+        await nav.getByRole('button', { name: '清单', exact: true }).tap()
+        await button('安排约会：去冰岛看极光').tap()
+        await assertReachable(button('保存约会'), label + ' date editor')
+        await button('返回').tap()
+      }
       await nav.getByRole('button', { name: '相册', exact: true }).tap()
       await page.getByTestId('gallery-view').waitFor()
       await assertReachable(button('锁上'), label + ' gallery lock')
@@ -93,6 +112,11 @@ try {
       await page.evaluate(() => document.activeViewTransition?.finished)
       await close.tap({ trial: true })
       await assertReachable(close, label + ' close')
+      if (phase === 'unlock') {
+        await page.getByRole('button', { name: /照片回应/ }).tap()
+        await assertReachable(button('关闭回应'), label + ' replies')
+        await button('关闭回应').tap()
+      }
       await close.tap()
       await page.getByTestId('photo-lightbox').waitFor({ state: 'hidden' })
     }

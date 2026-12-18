@@ -54,8 +54,11 @@ function deterministicPinStyle(source: string, salt = 0): 'tape-gold' | 'tape-ro
 
 export function GalleryView() {
   const { photos, notes, canEdit } = useDarkroomVault()
-  const { pendingPhotoIndex, clearPendingPhoto, requestOpenNote } = usePet()
-  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
+  const { pendingPhotoIndex, clearPendingPhoto, pendingReplySource, clearPendingReply, requestOpenNote } = usePet()
+  // A partner's upload can re-sort the gallery while a reply is being written.
+  const [openSource, setOpenSource] = useState<string | null>(null)
+  const selected = openSource === null ? -1 : photos.findIndex(photo => photo.source === openSource)
+  const lightboxIdx = selected < 0 ? null : selected
   const [transitionSource, setTransitionSource] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [viewMode, setViewMode] = useState<GalleryViewMode>(readSavedViewMode)
@@ -74,25 +77,30 @@ export function GalleryView() {
 
   const openLightbox = (idx: number) => {
     const target = photos[idx]
-    if (target) setTransitionSource(target.source)
-    runViewTransition(() => setLightboxIdx(idx))
+    if (!target) return
+    setTransitionSource(target.source)
+    runViewTransition(() => setOpenSource(target.source))
   }
 
   const closeLightbox = () => {
     if (lightboxIdx !== null && photos[lightboxIdx]) {
       setTransitionSource(photos[lightboxIdx].source)
     }
-    runViewTransition(() => setLightboxIdx(null))
+    runViewTransition(() => setOpenSource(null))
   }
 
   useEffect(() => {
     if (pendingPhotoIndex === null) return
-    if (photos.length > 0) {
+    if (pendingReplySource) {
+      const index = photos.findIndex(photo => photo.source === pendingReplySource)
+      if (index >= 0) openLightbox(index)
+      else clearPendingReply()
+    } else if (photos.length > 0) {
       const clamped = Math.max(0, Math.min(photos.length - 1, pendingPhotoIndex))
       openLightbox(clamped)
     }
     clearPendingPhoto()
-  }, [pendingPhotoIndex, photos.length, clearPendingPhoto])
+  }, [pendingPhotoIndex, pendingReplySource, photos.length, clearPendingPhoto, clearPendingReply])
 
   const groups = useMemo<MonthGroup[]>(() => {
     const out: MonthGroup[] = []
@@ -488,8 +496,9 @@ export function GalleryView() {
           photos={photos}
           index={lightboxIdx}
           onStep={(next) => {
-            if (photos[next]) setTransitionSource(photos[next].source)
-            setLightboxIdx(next)
+            if (!photos[next]) return
+            setTransitionSource(photos[next].source)
+            setOpenSource(photos[next].source)
           }}
           onClose={closeLightbox}
         />

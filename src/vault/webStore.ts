@@ -47,7 +47,14 @@ export function createWebStore(factory: IDBFactory | null): WebStore | null {
 
   async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await open()
-    return settle(action(db.transaction(STORE, mode).objectStore(STORE)))
+    const transaction = db.transaction(STORE, mode)
+    const request = action(transaction.objectStore(STORE))
+    if (mode === 'readonly') return settle(request)
+    // A request can succeed before its transaction commits (for example, during reload).
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve(request.result)
+      transaction.onabort = () => reject(transaction.error ?? new Error('Local transaction aborted'))
+    })
   }
 
   async function get(key: string): Promise<string | null> {

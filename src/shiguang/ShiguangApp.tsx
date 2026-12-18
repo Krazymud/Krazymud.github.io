@@ -12,17 +12,32 @@ const GalleryView = lazy(() => import('./views/GalleryView').then(m => ({ defaul
 const ListsView = lazy(() => import('./views/ListsView').then(m => ({ default: m.ListsView })))
 const NotesView = lazy(() => import('./views/NotesView').then(m => ({ default: m.NotesView })))
 const QnaView = lazy(() => import('./views/QnaView').then((m) => ({ default: m.QnaView })))
+const TimelineView = lazy(() => import('./views/TimelineView').then(m => ({ default: m.TimelineView })))
 
 // Compare only while unlocked. Don't persist an activity log or expose sealed content.
 function useInteractionNotice() {
   const { role, celebrate } = usePet()
-  const { photos, notes, qna, moods, loading, syncing, unsynced } = useDarkroomVault()
+  const { photos, notes, qna, moods, dailyPairs, photoReplies, loading, syncing, unsynced } = useDarkroomVault()
   const other = role === 'girl' ? 'boy' : 'girl'
-  const previous = useRef<{ photos: typeof photos; notes: typeof notes; qna: typeof qna; moods: typeof moods } | null>(null)
+  const previous = useRef<{ photos: typeof photos; notes: typeof notes; qna: typeof qna; moods: typeof moods
+    dailyPairs: typeof dailyPairs; photoReplies: typeof photoReplies } | null>(null)
   useEffect(() => {
     const before = previous.current
-    previous.current = loading ? null : { photos, notes, qna, moods }
+    previous.current = loading ? null : { photos, notes, qna, moods, dailyPairs, photoReplies }
     if (!before || loading || syncing || unsynced) return
+    const today = todayLocalIso()
+    const pair = dailyPairs.find(p => p.date === today)
+    if (pair?.[other] && pair[other].updatedAt !== before.dailyPairs.find(p => p.date === today)?.[other]?.updatedAt) {
+      celebrate(pair[role] ? '今天的双人明信片拼好啦' : '对方拍好了，等你来合拍')
+      return
+    }
+    if (photoReplies !== before.photoReplies && photoReplies.length) {
+      const known = new Set(before.photoReplies.map(reply => reply.id))
+      if (photoReplies.some(reply => reply.role === other && !known.has(reply.id))) {
+        celebrate('照片有新回应，去共同时间轴看看吧')
+        return
+      }
+    }
     if (qna !== before.qna) {
       const times = new Map(before.qna.map(q => [q.id, q[other]?.updatedAt]))
       const answer = qna.find(q => q[other]?.text && q[other]?.updatedAt !== times.get(q.id))
@@ -41,7 +56,7 @@ function useInteractionNotice() {
     } else if (photos.length > before.photos.length) {
       celebrate('相册里有新照片啦')
     }
-  }, [photos, notes, qna, moods, loading, syncing, unsynced, other, role, celebrate])
+  }, [photos, notes, qna, moods, dailyPairs, photoReplies, loading, syncing, unsynced, other, role, celebrate])
 }
 
 export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
@@ -62,7 +77,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
     <div data-testid="shiguang-app" className="relative min-h-dvh">
       <AmbientBackdrop />
       {/* Keep fixed overlays outside the animated elements, even during the first frame. */}
-      <AppChrome activeTab={activeTab} onTabChange={setActiveTab} player={player} unsealing={justUnsealed} />
+      <AppChrome activeTab={activeTab === 'timeline' ? 'home' : activeTab} onTabChange={setActiveTab} player={player} unsealing={justUnsealed} />
 
       {tokenError && (
         <div
@@ -104,6 +119,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
       <div className={`relative z-10 ${justUnsealed ? 'sg-unseal-bloom' : ''}`}>
         <Suspense fallback={<div role="status" className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">正在翻开这一页…</div>}>
           {activeTab === 'home' && <HomeView />}
+          {activeTab === 'timeline' && <TimelineView />}
           {activeTab === 'gallery' && <GalleryView />}
           {activeTab === 'notes' && <NotesView />}
           {activeTab === 'lists' && <ListsView />}

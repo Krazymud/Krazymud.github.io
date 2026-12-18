@@ -3,7 +3,9 @@ import type { PartnerRole } from '../../vault/types'
 
 const roleKey = 'shiguang.partnerRole'
 
-export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna'
+export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna' | 'timeline'
+
+export interface WishTarget { source: string; index: number; text: string }
 
 interface PetContextValue {
   role: PartnerRole
@@ -11,6 +13,9 @@ interface PetContextValue {
   pendingQuestionId: string | null
   requestOpenQuestion: (id: string) => void
   clearPendingQuestion: () => void
+  pendingWish: WishTarget | null
+  requestOpenWish: (target: WishTarget) => void
+  clearPendingWish: () => void
   activeTab: ShiguangTab
   setActiveTab: (tab: ShiguangTab) => void
   musicPlaying: boolean
@@ -21,8 +26,10 @@ interface PetContextValue {
   celebrating: boolean
   celebrate: (message?: string) => void
   pendingPhotoIndex: number | null
-  requestOpenPhoto: (index: number) => void
+  requestOpenPhoto: (index: number, replySource?: string) => void
   clearPendingPhoto: () => void
+  pendingReplySource: string | null
+  clearPendingReply: () => void
   pendingNoteSource: string | null
   requestOpenNote: (source: string) => void
   clearPendingNote: () => void
@@ -61,11 +68,19 @@ export function PetProvider({ children }: { children: ReactNode }) {
     setActiveTab('qna')
   }, [])
   const clearPendingQuestion = useCallback(() => setPendingQuestionId(null), [])
+  const [pendingWish, setPendingWish] = useState<WishTarget | null>(null)
+  const requestOpenWish = useCallback((target: WishTarget) => {
+    setPendingWish(target)
+    setActiveTab('lists')
+  }, [])
+  const clearPendingWish = useCallback(() => setPendingWish(null), [])
   const [musicPlaying, setMusicPlaying] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [whisper, setWhisper] = useState<string | null>(null)
   const [celebrating, setCelebrating] = useState(false)
   const [pendingPhotoIndex, setPendingPhotoIndex] = useState<number | null>(null)
+  const [pendingReplySource, setPendingReplySource] = useState<string | null>(null)
+  const clearPendingReply = useCallback(() => setPendingReplySource(null), [])
   const [pendingNoteSource, setPendingNoteSource] = useState<string | null>(null)
   const timerRef = useRef<number | null>(null)
   const idxRef = useRef(0)
@@ -87,9 +102,10 @@ export function PetProvider({ children }: { children: ReactNode }) {
     }, 3200)
   }, [])
 
-  const requestOpenPhoto = useCallback((index: number) => {
+  const requestOpenPhoto = useCallback((index: number, replySource?: string) => {
     setActiveTab('gallery')
     setPendingPhotoIndex(index)
+    setPendingReplySource(replySource ?? null)
   }, [])
 
   const clearPendingPhoto = useCallback(() => {
@@ -113,6 +129,9 @@ export function PetProvider({ children }: { children: ReactNode }) {
         pendingQuestionId,
         requestOpenQuestion,
         clearPendingQuestion,
+        pendingWish,
+        requestOpenWish,
+        clearPendingWish,
         activeTab,
         setActiveTab,
         musicPlaying,
@@ -125,6 +144,8 @@ export function PetProvider({ children }: { children: ReactNode }) {
         pendingPhotoIndex,
         requestOpenPhoto,
         clearPendingPhoto,
+        pendingReplySource,
+        clearPendingReply,
         pendingNoteSource,
         requestOpenNote,
         clearPendingNote,

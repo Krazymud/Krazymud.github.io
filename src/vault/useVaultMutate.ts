@@ -11,6 +11,7 @@ import {
 import { decryptBytes, decryptJson, type VaultKey } from './crypto'
 import { GitHubWriteError, SYNC_PENDING } from './github'
 import type { FetchBytes } from './repo'
+import { editedActivity } from './photoActivity'
 import { fetchStsTicket, ticketValid, type StsCreds } from './stsTicket'
 import type { CoupleMoods, ListItem, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
 import { GATE_DENIED } from './vaultErrors'
@@ -23,12 +24,16 @@ import {
   deleteList as deleteWorkingList,
   deleteNote as deleteWorkingNote,
   deletePhoto as deleteWorkingPhoto,
+  deletePhotoReply as withdrawReply,
   emptyWorking,
   mergeWorking,
   openWorking,
+  rebasePlans,
   saveList as saveWorkingList,
   saveNote as saveWorkingNote,
   saveQnaAnswer as saveWorkingQnaAnswer,
+  savePairHalf as saveWorkingHalf,
+  sendPhotoReply as sendReply,
   sealVaultFile,
   sealWorking,
   setPartnerMood as setWorkingPartnerMood,
@@ -38,6 +43,7 @@ import {
   WorkingValidationError,
   type AddPhotoInput,
   type NoteAudioInput,
+  type SavePairInput,
   type UpdatePhotoInput,
   type WorkingVault,
 } from './working'
@@ -91,6 +97,7 @@ function onlyEdits(working: WorkingVault): WorkingVault {
       lists: working.manifest.lists.filter(edited),
       ...(moods ? { moods } : {}),
       ...(qnaEdited.length > 0 ? { qna: qnaEdited } : {}),
+      ...editedActivity(working.manifest, working.updatedAt),
     },
   }
 }
@@ -227,7 +234,15 @@ export function useVaultMutate(options: {
     try {
       const remote = await readVaultFile({ fetch: fetchRef.current, creds, config: COS_VAULT_CONFIG })
       const remoteManifest = await decryptJson<VaultManifest>(dekRef.current, remote.file.manifest)
-      const merged = mergeWorking(emptyWorking(remoteManifest), onlyEdits(local))
+      const edits = await rebasePlans(onlyEdits(local), remoteManifest, dekRef.current, async blob => {
+        try {
+          return await readBlobFile({ fetch: fetchRef.current, creds, config: COS_VAULT_CONFIG, blobName: blob })
+        } catch (error) {
+          if (isDenied(error)) throw error
+          return bytesRef.current(`blobs/${blob}.bin`)
+        }
+      })
+      const merged = mergeWorking(emptyWorking(remoteManifest), edits)
       fileRef.current = remote.file
       baseEtagRef.current = remote.etag
       return merged
@@ -412,8 +427,8 @@ export function useVaultMutate(options: {
       }
       if (next === workingRef.current) return { ok: true }
       mutationEpochRef.current += 1
-      adopt(next)
       await persist(next)
+      adopt(next)
       await syncPending()
       return { ok: true }
     })
@@ -485,7 +500,26 @@ export function useVaultMutate(options: {
       if (generation.current !== id) return
 
       let next = emptyWorking(latestManifest)
-      if (pending) next = mergeWorking(next, onlyEdits(pending))
+      if (pending) {
+        const edits = onlyEdits(pending)
+        // A static backup may predate a photo that a pending reply or pair refers to.
+        // Restore it as read-only context, never as an upload. A later authoritative
+        // read can still remove the photo and its links if the partner deleted it.
+        if (loadedAt === null) {
+          const links = new Set(edits.manifest.photoReplies?.map(r => r.photoSource))
+          for (const pair of edits.manifest.dailyPairs ?? []) {
+            if (pair.girl) links.add(pair.girl.photoSource)
+            if (pair.boy) links.add(pair.boy.photoSource)
+          }
+          for (const photo of next.manifest.photos) links.delete(photo.source)
+          for (const photo of pending.manifest.photos) {
+            if (links.has(photo.source) && pending.updatedAt[photo.source] === undefined) {
+              next.manifest.photos.push(photo)
+            }
+          }
+        }
+        next = mergeWorking(next, edits)
+      }
       let migrated = false
       if (savedGate) {
         try {
@@ -520,7 +554,9 @@ export function useVaultMutate(options: {
       if (generation.current !== id) return
 
       fileRef.current = latestFile
-      baseEtagRef.current = baseEtag
+      // Re-read before replaying pending plans. The partner may have edited
+      // a different wish while this session was offline.
+      baseEtagRef.current = pending?.planEdits?.length ? null : baseEtag
       gateRef.current = savedGate
       workingRef.current = next
       phaseRef.current = 'ready'
@@ -692,15 +728,21 @@ export function useVaultMutate(options: {
     saveQnaAnswer: (input: { id: string; question: string; date: string; role: PartnerRole; text: string }) =>
       mutate(async (w) => saveWorkingQnaAnswer(w, input, clockRef.current.now())),
     deleteNote: (source: string) => mutate(async (w) => deleteWorkingNote(w, source, clockRef.current.now())),
-    saveList: (input: { source?: string; title: string; items: ListItem[] }) =>
+    saveList: (input: { source?: string; title: string; items: ListItem[]; planIndex?: number }) =>
       mutate((w) => saveWorkingList(w, input, clockRef.current, dekRef.current)),
     setPartnerMood: (role: PartnerRole, input: { text: string; emoji?: string }) =>
       mutate(async (w) => setWorkingPartnerMood(w, role, input, clockRef.current.now())),
     deleteList: (source: string) => mutate(async (w) => deleteWorkingList(w, source, clockRef.current.now())),
-    toggleListItem: (source: string, index: number, done: boolean) =>
+    toggleListItem: (source: string, index: number, done: boolean, completedOn?: string) =>
       mutate(async (w) =>
-        toggleWorkingListItem(await hydrateList(w, source), source, index, done, clockRef.current.now(), dekRef.current),
+        toggleWorkingListItem(await hydrateList(w, source), source, index, done, clockRef.current.now(), dekRef.current, completedOn),
       ),
+    savePairHalf: (input: SavePairInput) =>
+      mutate(w => saveWorkingHalf(w, input, clockRef.current, dekRef.current)),
+    sendPhotoReply: (source: string, role: PartnerRole, text: string) =>
+      mutate(async w => sendReply(w, source, role, text, clockRef.current)),
+    deletePhotoReply: (id: string, role: PartnerRole) =>
+      mutate(async w => withdrawReply(w, id, role, clockRef.current.now())),
     addPhoto: (input: AddPhotoInput) => mutate((w) => addWorkingPhoto(w, input, clockRef.current, dekRef.current)),
     addPhotos: (inputs: AddPhotoInput[]) => mutate((w) => addWorkingPhotos(w, inputs, clockRef.current, dekRef.current)),
     updatePhoto: (input: UpdatePhotoInput) =>

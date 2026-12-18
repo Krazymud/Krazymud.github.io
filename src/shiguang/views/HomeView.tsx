@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import { Thumbnail } from '../components/Thumbnail'
+import { DailyPairCard } from '../components/DailyPairCard'
+import { useWishContents } from '../lib/useWishContents'
+import { plannedDates } from '../lib/timeline'
 import { todayLocalIso } from '../lib/imagePrep'
 import { computeMemoryRecall } from '../lib/memoryRecall'
 import { usePet } from '../pet/PetContext'
@@ -43,23 +46,33 @@ function EmptyAlbum() {
 }
 
 export function HomeView() {
-  const { photos, notes, moods, qna, setPartnerMood, canEdit, lastSyncedAt, loading,
+  const { photos, notes, moods, qna, lists = [], photoReplies = [], setPartnerMood, canEdit, lastSyncedAt, loading,
     syncUnavailable, retrySync, syncing, tokenError, unsynced } = useDarkroomVault()
-  const { role, setRole, setActiveTab, requestOpenPhoto, requestOpenNote, requestOpenQuestion, celebrate } = usePet()
+  const { role, setRole, setActiveTab, requestOpenPhoto, requestOpenNote, requestOpenQuestion, requestOpenWish, celebrate } = usePet()
+  const { contents, partial, retryLists } = useWishContents(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60000)
-    return () => window.clearInterval(timer)
+    const refresh = () => setNow(new Date())
+    const timer = window.setInterval(refresh, 60000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
   const today = todayLocalIso()
+  const plans = useMemo(() => plannedDates(lists, contents), [lists, contents])
+  const nextDate = plans.find(item => item.plan.date >= today) ?? plans.at(-1)
   const hour = now.getHours()
   const greeting = hour < 5 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
   const memory = useMemo(() => computeMemoryRecall(photos, [], today)?.items[0], [photos, today])
   const photo = useMemo(() => newest(photos), [photos])
   const note = useMemo(() => newest(notes.filter(n => !n.unlockAt || n.unlockAt <= today)), [notes, today])
   const other = role === 'girl' ? 'boy' : 'girl'
+  const reply = photoReplies.findLast(r => r.role === other)
+  const replyPhoto = reply ? photos.findIndex(p => p.source === reply.photoSource) : -1
   const pending = qna.filter(q => q[other]?.text.trim() && !q[role]?.text.trim())
   const question = newest(pending)
 
@@ -90,9 +103,12 @@ export function HomeView() {
     <section data-testid="home-view" className="sg-animate-in mx-auto max-w-5xl px-4 pb-52 pt-7 text-[var(--sg-ink)] sm:px-8 sm:pt-12">
       <div className="grid grid-cols-1 items-center gap-7 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-12">
         <section className="min-w-0">
-          <p className="text-xs tracking-[0.2em] text-[var(--sg-gold)]">
-            {now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--sg-gold)]">
+            <span className="tracking-[0.16em]">{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span>
+            <button type="button" className="sg-btn-ghost flex cursor-pointer items-center gap-2 rounded-full px-3 py-2" onClick={() => setActiveTab('timeline')}>
+              共同时间轴 <span aria-hidden="true">↗</span>
+            </button>
+          </div>
           <h1 className="my-5 flex items-center gap-3 text-[clamp(1.75rem,8.6vw,2.75rem)] tracking-wider md:text-[clamp(2rem,4.6vw,2.75rem)]">
             {greeting}，亲爱的<PixelHeart className="w-6 sm:w-8" />
           </h1>
@@ -157,26 +173,46 @@ export function HomeView() {
           </span>
         </button>
       </div>
-      <h2 className="mb-3 mt-10 text-lg tracking-widest">最近的拾光</h2>
-      <div className="sg-card divide-y divide-[var(--sg-line)] overflow-hidden rounded-3xl">
-        {updates.map((item, i) => (
-          <button key={item.label} onClick={item.open}
-            className="flex w-full cursor-pointer items-center gap-3 px-4 py-4 text-left text-sm hover:bg-[var(--sg-bg-soft)] sm:px-6">
-            <span className="w-20 shrink-0 text-xs text-[var(--sg-rose)]">
-              {i === 2 && question && <span aria-hidden="true">● </span>}{item.label}
-            </span>
-            <span className="min-w-0 flex-1 truncate">{item.title}</span>
-            <span className="hidden text-xs text-[var(--sg-ink-faint)] sm:inline">{item.date}</span>
-            <span aria-hidden="true">›</span>
-          </button>
-        ))}
-      </div>
-      <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-[var(--sg-ink-soft)]">
-        {lastSyncedAt ? '上次同步成功 · ' + timeFormat.format(lastSyncedAt) : loading ? '正在获取最新动态…' : '暂无成功同步记录'}
-        {tokenError ? '校验异常' : syncUnavailable ? '网络连接异常' : unsynced ? '有改动待同步' : null}
-        {!tokenError && <button disabled={syncing || loading} className="cursor-pointer py-2 text-[var(--sg-rose)]" onClick={() => void retrySync()}>
-          {syncing ? '同步中…' : syncUnavailable ? '重试同步' : '刷新'}
-        </button>}
+      {nextDate && <button type="button" data-testid="next-date" onClick={() => requestOpenWish(nextDate)}
+        className="mt-8 flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-[var(--sg-gold)]/30 bg-[var(--sg-gold-soft)]/70 px-4 py-4 text-left text-sm sm:px-6">
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs tracking-wider text-[var(--sg-gold)]">{nextDate.plan.date < today ? '待确认的约会' : '下一次约会'} · {nextDate.plan.date} {nextDate.plan.time}</span>
+          <span className="mt-1.5 block truncate">{nextDate.text}{nextDate.plan.place && ' · ' + nextDate.plan.place}</span>
+        </span>
+        <span className="shrink-0 text-xs text-[var(--sg-ink-soft)]">看安排 ›</span>
+      </button>}
+      {partial && <button type="button" onClick={retryLists} className="mt-3 text-xs text-[var(--sg-rose)]">约会加载失败，重试</button>}
+      <div className="mt-8 grid min-w-0 grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <DailyPairCard key={today} date={today} />
+        <section className="min-w-0">
+          <h2 className="mb-3 text-lg tracking-widest">最近的拾光</h2>
+          <div className="sg-card divide-y divide-[var(--sg-line)] overflow-hidden rounded-3xl">
+            {updates.map((item, i) => (
+              <button key={item.label} onClick={item.open}
+                className="flex w-full cursor-pointer items-center gap-3 px-4 py-4 text-left text-sm hover:bg-[var(--sg-bg-soft)] sm:px-6">
+                <span className="w-20 shrink-0 text-xs text-[var(--sg-rose)]">
+                  {i === 2 && question && <span aria-hidden="true">● </span>}{item.label}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                <span className="hidden text-xs text-[var(--sg-ink-faint)] sm:inline">{item.date}</span>
+                <span aria-hidden="true">›</span>
+              </button>
+            ))}
+            {reply && replyPhoto >= 0 && <button type="button" className="flex w-full cursor-pointer items-center gap-3 px-4 py-4 text-left text-sm hover:bg-[var(--sg-bg-soft)] sm:px-6"
+              onClick={() => requestOpenPhoto(replyPhoto, reply.photoSource)}>
+              <span className="w-20 shrink-0 text-xs text-[var(--sg-rose)]">照片回应</span>
+              <span className="min-w-0 flex-1 truncate">{reply.text}</span>
+              <span aria-hidden="true">›</span>
+            </button>}
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-[var(--sg-ink-soft)]">
+            {lastSyncedAt ? '上次同步成功 · ' + timeFormat.format(lastSyncedAt) : loading ? '正在获取最新动态…' : '暂无成功同步记录'}
+            {tokenError ? '校验异常' : syncUnavailable ? '网络连接异常' : unsynced ? '有改动待同步' : null}
+            {!tokenError && <button disabled={syncing || loading} className="cursor-pointer py-2 text-[var(--sg-rose)]" onClick={() => void retrySync()}>
+              {syncing ? '同步中…' : syncUnavailable ? '重试同步' : '刷新'}
+            </button>}
+          </div>
+        </section>
       </div>
     </section>
   )

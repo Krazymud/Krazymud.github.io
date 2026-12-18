@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { encryptBytes, type VaultKey } from '../../src/vault/crypto.ts'
 import type { ListContent, ListItem, VaultManifest } from '../../src/vault/types.ts'
+import { mergePhotoActivity } from '../../src/vault/photoActivity.ts'
 import type { ProcessedPhoto } from './photo.ts'
 
 export type SourceItem =
@@ -20,7 +21,7 @@ export function emptyManifest(): VaultManifest {
 export function referencedBlobs(manifest: VaultManifest): Set<string> {
   return new Set([
     ...manifest.photos.flatMap((p) => [p.thumb, p.full]),
-    ...manifest.notes.map((n) => n.blob),
+    ...manifest.notes.flatMap(n => n.audioBlob ? [n.blob, n.audioBlob] : [n.blob]),
     ...manifest.lists.map((l) => l.blob),
   ])
 }
@@ -74,18 +75,22 @@ export async function buildVault(
     } else if (item.kind === 'note') {
       const old = prev.notes.find(same)
       const blob = old ? old.blob : await seal(encoder.encode(item.body))
-      manifest.notes.push({ title: item.title, date: item.date, blob, source: item.source, hash: item.hash })
+      manifest.notes.push({ ...old, title: item.title, date: item.date, blob, source: item.source, hash: item.hash })
       onItem?.(item.source, old !== undefined)
     } else {
       const old = prev.lists.find(same)
       const content: ListContent = { items: item.items }
       const blob = old ? old.blob : await seal(encoder.encode(JSON.stringify(content)))
-      manifest.lists.push({ title: item.title, blob, source: item.source, hash: item.hash })
+      const hasPlans = old?.hasPlans || item.items.some(wish => wish.plan && !wish.done)
+      manifest.lists.push({ title: item.title, blob, source: item.source, hash: item.hash, ...(hasPlans ? { hasPlans } : {}) })
       onItem?.(item.source, old !== undefined)
     }
   }
 
   manifest.photos.sort(byDateDesc)
   manifest.notes.sort(byDateDesc)
+  if (prev.moods) manifest.moods = prev.moods
+  if (prev.qna) manifest.qna = prev.qna
+  Object.assign(manifest, mergePhotoActivity(manifest.photos, prev))
   return { manifest, writes }
 }

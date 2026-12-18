@@ -576,3 +576,20 @@ html[data-theme='night'] .sg-polaroid-paper {
     transition: none !important;
   }
 }
+
+.sg-sky[data-sky="morning"] { background: linear-gradient(150deg, #82b5da40, transparent 65%); }
+.sg-sky[data-sky="dusk"] { background: linear-gradient(165deg, #b881a64d, #f79d592b 45%, transparent); }
+.sg-sky[data-season="春"] { --sky-tint: #eb759c; }
+.sg-sky[data-season="夏"] { --sky-tint: #4ebf9c; }
+.sg-sky[data-season="秋"] { --sky-tint: #d78530; }
+.sg-sky[data-season="冬"] { --sky-tint: #689de0; }
+.sg-sky[data-season]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, var(--sky-tint), transparent 62%, var(--sky-tint));
+  opacity: .22;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-sky, .sg-sky * { transition: none !important; }
+}

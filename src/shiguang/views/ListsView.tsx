@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { copy } from '../../config/copy'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
-import type { ListContent, ListEntry, PhotoEntry } from '../../vault/types'
+import type { ListEntry, PhotoEntry, WishPlan } from '../../vault/types'
+import { WishPlanEditor } from '../components/WishPlanEditor'
+import { useWishContents } from '../lib/useWishContents'
 import { Thumbnail } from '../components/Thumbnail'
 import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
 import { usePet } from '../pet/PetContext'
@@ -22,13 +24,11 @@ interface DrawCandidate {
 }
 
 export function ListsView() {
-  const { lists, photos, readBlob, saveList, deleteList, toggleListItem, canEdit } = useDarkroomVault()
-  const { celebrate, requestOpenPhoto } = usePet()
+  const { lists, photos, saveList, deleteList, toggleListItem, canEdit } = useDarkroomVault()
+  const { celebrate, requestOpenPhoto, pendingWish, clearPendingWish } = usePet()
 
-  const [contents, setContents] = useState<Record<string, ListContent>>({})
-  const [failedHashes, setFailedHashes] = useState<Record<string, boolean>>({})
-  const [retryTick, setRetryTick] = useState(0)
-
+  const { contents, failedHashes, retryLists } = useWishContents()
+  const [planning, setPlanning] = useState<DrawCandidate | null>(null)
   const [draftItems, setDraftItems] = useState<Record<string, string>>({})
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -46,48 +46,23 @@ export function ListsView() {
   const [drawScope, setDrawScope] = useState<string>('all')
   const [drawnWish, setDrawnWish] = useState<DrawCandidate | null>(null)
 
-  const mountedRef = useRef(true)
-  const contentsRef = useRef(contents)
-  contentsRef.current = contents
-  const pendingRef = useRef<Set<string>>(new Set())
   const armTimerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      if (armTimerRef.current !== null) window.clearTimeout(armTimerRef.current)
-    }
+  const targetRef = useRef<HTMLLIElement>(null)
+  useEffect(() => () => {
+    if (armTimerRef.current !== null) window.clearTimeout(armTimerRef.current)
   }, [])
 
-  // Lazily decrypt each list JSON (StrictMode-safe: uses mountedRef instead of local effect closure)
   useEffect(() => {
-    lists.forEach((l) => {
-      if (contentsRef.current[l.hash] !== undefined || pendingRef.current.has(l.hash)) return
-      pendingRef.current.add(l.hash)
-      readBlob(l.blob)
-        .then((bytes) => {
-          pendingRef.current.delete(l.hash)
-          if (!mountedRef.current) return
-          const parsed = JSON.parse(new TextDecoder().decode(bytes)) as ListContent
-          setFailedHashes((prev) => {
-            if (!prev[l.hash]) return prev
-            const next = { ...prev }
-            delete next[l.hash]
-            return next
-          })
-          setContents((prev) => ({
-            ...prev,
-            [l.hash]: Array.isArray(parsed?.items) ? parsed : { items: [] },
-          }))
-        })
-        .catch(() => {
-          pendingRef.current.delete(l.hash)
-          if (!mountedRef.current) return
-          setFailedHashes((prev) => ({ ...prev, [l.hash]: true }))
-        })
-    })
-  }, [lists, readBlob, retryTick])
+    if (!pendingWish) return
+    const list = lists.find(l => l.source === pendingWish.source)
+    if (list && !contents[list.hash] && !failedHashes[list.hash]) return
+    const target = targetRef.current
+    if (target) {
+      target.scrollIntoView?.({ block: 'center' })
+      target.focus({ preventScroll: true })
+    }
+    clearPendingWish()
+  }, [pendingWish, lists, contents, failedHashes, clearPendingWish])
 
   const photoBySource = useMemo(() => {
     const map = new Map<string, { photo: PhotoEntry; index: number }>()
@@ -158,10 +133,15 @@ export function ListsView() {
 
   const handleToggle = async (list: ListEntry, index: number, currentDone: boolean) => {
     if (!canEdit || busySource) return
+    if (!lists.some(current => current.source === list.source && current.hash === list.hash)) {
+      setError('清单已更新，请再选一次心愿')
+      return
+    }
     const items = contents[list.hash]?.items ?? []
+    setJustCompleted(null)
     setBusySource(list.source)
     setError(null)
-    const res = await toggleListItem(list.source, index, !currentDone)
+    const res = await toggleListItem(list.source, index, !currentDone, todayLocalIso())
     setBusySource(null)
     if (!res.ok) {
       setError(res.reason === 'locked' ? '正在同步或尚未校验，请稍等再试' : copy.darkroom.saveFailed)
@@ -223,9 +203,28 @@ export function ListsView() {
     if (!res.ok) setError('删除清单失败，请稍后重试')
   }
 
+  const savePlan = async (plan?: WishPlan) => {
+    if (!planning || !canEdit || busySource) return false
+    const { list, index, text } = planning
+    const current = lists.find(l => l.source === list.source)
+    const items = current && contents[current.hash]?.items
+    if (!current || current.hash !== list.hash || !items || items[index]?.text !== text || items[index].done) return false
+    setBusySource(list.source)
+    try {
+      const res = await saveList({
+        source: list.source, title: list.title, planIndex: index,
+        items: items.map((item, i) => i === index ? { ...item, plan } : item),
+      })
+      if (res.ok) celebrate(plan ? '约会安排好啦 ♥' : '心愿还在，约会已取消')
+      return res.ok
+    } finally {
+      setBusySource(null)
+    }
+  }
+
   const openMemoryEditor = (list: ListEntry, index: number) => {
     const item = contents[list.hash]?.items[index]
-    if (!item) return
+    if (!item?.done) return
     setJustCompleted(null)
     setMemoryEditor({
       list,
@@ -239,6 +238,11 @@ export function ListsView() {
   const handleSaveMemory = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!memoryEditor || !canEdit || busySource) return
+    if (!lists.some(l => l.source === memoryEditor.list.source && l.hash === memoryEditor.list.hash)) {
+      setMemoryEditor(null)
+      setError('清单已更新，请重新选择要关联的心愿')
+      return
+    }
     const current = contents[memoryEditor.list.hash]?.items ?? []
     const next = current.map((item, idx) =>
       idx === memoryEditor.index
@@ -270,6 +274,11 @@ export function ListsView() {
     drawScope === 'all'
       ? incompleteCandidates.length
       : incompleteCandidates.filter((c) => c.list.source === drawScope).length
+
+  // The new encrypted list body arrives after the checkbox write. Don't expose
+  // the shortcut until it points to the completed item in that exact revision.
+  const completedList = justCompleted && lists.find(list => list.source === justCompleted.list.source)
+  const completedItem = completedList && contents[completedList.hash]?.items[justCompleted.index]
 
   return (
     <section data-testid="lists-view" className="sg-animate-in mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-16">
@@ -318,7 +327,7 @@ export function ListsView() {
       </div>
 
       {/* Gentle prompt bar right after checking off a wish */}
-      {justCompleted && (
+      {justCompleted && completedList && completedItem?.done && completedItem.text === justCompleted.itemText && (
         <div
           data-testid="wish-completed-prompt"
           className="sg-card sg-animate-in mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-[var(--sg-rose)]/30 bg-[var(--sg-rose-soft)]/50 px-4 py-3 text-xs text-[var(--sg-ink)]"
@@ -329,7 +338,7 @@ export function ListsView() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => openMemoryEditor(justCompleted.list, justCompleted.index)}
+              onClick={() => openMemoryEditor(completedList, justCompleted.index)}
               className="sg-btn-primary cursor-pointer rounded-full px-3.5 py-1 text-[11px] tracking-wider"
             >
               关联回忆
@@ -423,14 +432,7 @@ export function ListsView() {
                           <span>读取失败</span>
                           <button
                             type="button"
-                            onClick={() => {
-                              setFailedHashes((prev) => {
-                                const next = { ...prev }
-                                delete next[list.hash]
-                                return next
-                              })
-                              setRetryTick((t) => t + 1)
-                            }}
+                            onClick={retryLists}
                             className="cursor-pointer underline"
                           >
                             重试
@@ -477,7 +479,9 @@ export function ListsView() {
                       const hasMemory = Boolean(linked || item.memoryNote)
 
                       return (
-                        <li key={idx} className="py-2.5">
+                        <li key={idx} tabIndex={-1}
+                          ref={pendingWish?.source === list.source && pendingWish.index === idx && pendingWish.text === item.text ? targetRef : null}
+                          className="scroll-mt-24 py-2.5 [overflow-wrap:anywhere] focus:rounded-xl focus:outline-2 focus:outline-offset-4 focus:outline-[var(--sg-gold)]">
                           <div className="group flex items-center gap-3">
                             <button
                               type="button"
@@ -507,6 +511,13 @@ export function ListsView() {
                               {item.text}
                             </span>
 
+                            {!item.done && canEdit && (
+                              <button type="button" disabled={!!busySource} aria-label={`${item.plan ? '修改约会' : '安排约会'}：${item.text}`}
+                                onClick={() => setPlanning({ list, index: idx, text: item.text })}
+                                className="sg-btn-ghost shrink-0 cursor-pointer rounded-full px-2.5 py-1.5 text-[11px]">
+                                {item.plan ? '改约' : '约时间'}
+                              </button>
+                            )}
                             {item.done && canEdit && (
                               <button
                                 type="button"
@@ -531,6 +542,13 @@ export function ListsView() {
                             )}
                           </div>
 
+                          {item.plan && (
+                            <div className="ml-8 mt-2 rounded-xl bg-[var(--sg-gold-soft)]/65 p-3 text-xs leading-relaxed text-[var(--sg-ink-soft)]">
+                              <p className="font-medium text-[var(--sg-gold)]">{item.done ? '约会回忆' : '已约好'} · {formatDisplayDate(item.plan.date)} {item.plan.time}</p>
+                              {item.plan.place && <p className="mt-1">{item.plan.place}</p>}
+                              {item.plan.note && <p className="whitespace-pre-wrap">{item.plan.note}</p>}
+                            </div>
+                          )}
                           {hasMemory && (
                             <div
                               data-testid="wish-memory-chip"
@@ -597,6 +615,11 @@ export function ListsView() {
             )
           })}
         </div>
+      )}
+
+      {planning && (
+        <WishPlanEditor text={planning.text} initial={contents[planning.list.hash]?.items[planning.index]?.plan}
+          onSave={savePlan} onClose={() => setPlanning(null)} />
       )}
 
       {/* Random Wish Draw Modal ("替我们决定") */}
@@ -701,6 +724,12 @@ export function ListsView() {
                 >
                   再抽一签
                 </button>
+                {drawnWish && canEdit && (
+                  <button type="button" className="sg-btn-ghost cursor-pointer rounded-full px-4 py-2 text-xs"
+                    onClick={() => { setPlanning(drawnWish); setDrawOpen(false) }}>
+                    安排约会
+                  </button>
+                )}
                 {drawnWish && canEdit && (
                   <button
                     type="button"

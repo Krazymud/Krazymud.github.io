@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { PhotoReplies } from '../components/PhotoReplies'
 import { copy } from '../../config/copy'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PhotoEntry } from '../../vault/types'
@@ -228,8 +229,8 @@ export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxP
     }
     if (photos.length <= 1) {
       onClose()
-    } else if (index >= photos.length - 1) {
-      onStep(Math.max(0, photos.length - 2))
+    } else {
+      onStep(index + 1 < photos.length ? index + 1 : index - 1)
     }
   }
 
@@ -589,6 +590,8 @@ export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxP
             </span>
           )}
           <span className="font-[var(--font-mono)] tracking-wider">{formatDisplayDate(photo.date)}</span>
+          <PhotoReplies key={photo.source} source={photo.source} disabled={editingBack || deleting}
+            onOpen={() => setArmedDelete(false)} />
           {canEdit && (
             <button
               type="button"

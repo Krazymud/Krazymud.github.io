@@ -13,25 +13,13 @@ const MOTES = [
   { left: '89%', top: '52%', size: 7, delay: '-4.5s', dur: '14s' },
 ]
 
-type SkySlot = 'morning' | 'noon' | 'dusk' | 'evening'
-
-function detectSkySlot(): SkySlot {
-  const hour = new Date().getHours()
-  if (hour >= 5 && hour < 11) return 'morning'
-  if (hour >= 11 && hour < 17) return 'noon'
-  if (hour >= 17 && hour < 20) return 'dusk'
-  return 'evening'
-}
-
 export function AmbientBackdrop() {
-  const { theme } = useTheme()
+  const { theme, sky, seasonal, season } = useTheme()
   const isNight = theme === 'night'
-  const sky = detectSkySlot()
+
 
   const primaryGlow = isNight
-    ? sky === 'dusk'
-      ? 'radial-gradient(circle, rgba(227,132,116,0.18) 0%, rgba(226,178,120,0.1) 46%, transparent 74%)'
-      : 'radial-gradient(circle, rgba(226,178,120,0.16) 0%, rgba(227,132,116,0.08) 45%, transparent 74%)'
+    ? 'radial-gradient(circle, rgba(226,178,120,0.16) 0%, rgba(227,132,116,0.08) 45%, transparent 74%)'
     : sky === 'morning'
       ? 'radial-gradient(circle, rgba(255,250,236,0.96) 0%, rgba(238,214,174,0.36) 44%, transparent 74%)'
       : sky === 'dusk'
@@ -41,8 +29,8 @@ export function AmbientBackdrop() {
   return (
     <div
       aria-hidden="true"
-      data-sky={sky}
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-700"
+      data-sky={sky} data-season={seasonal ? season : undefined}
+      className="sg-sky pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-700"
     >
       {/* Primary soft window glow */}
       <div
@@ -77,6 +65,13 @@ export function AmbientBackdrop() {
           </g>
         </svg>
       )}
+
+      {seasonal && MOTES.slice(0, 6).map((m) => (
+        <span key={m.left} className="sg-motion-loop absolute text-2xl text-[var(--sg-ink)] opacity-20"
+          style={{ left: m.left, top: m.top, animation: 'sg-mote-drift ' + m.dur + ' ease-in-out ' + m.delay + ' infinite' }}>
+          {{ 春: '❀', 夏: '☼', 秋: '❧', 冬: '❄' }[season]}
+        </span>
+      ))}
 
       {/* Drifting sunlit / candlelight motes */}
       {MOTES.map((m, idx) => (
