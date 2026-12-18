@@ -1,8 +1,8 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PhotoEntry } from '../../vault/types'
 import { MemoryRecallCard } from '../components/MemoryRecallCard'
-import { getOrCreateBlobUrl, peekBlobUrl } from '../lib/blobUrlCache'
+import { Thumbnail } from '../components/Thumbnail'
 import { formatDisplayDate, monthKeyAndLabel } from '../lib/imagePrep'
 import { runViewTransition } from '../lib/viewTransition'
 import { usePet } from '../pet/PetContext'
@@ -53,16 +53,8 @@ function deterministicPinStyle(source: string, salt = 0): 'tape-gold' | 'tape-ro
 }
 
 export function GalleryView() {
-  const { photos, notes, readBlob, canEdit } = useDarkroomVault()
+  const { photos, notes, canEdit } = useDarkroomVault()
   const { pendingPhotoIndex, clearPendingPhoto, requestOpenNote } = usePet()
-  const [thumbUrls, setThumbUrls] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {}
-    photos.forEach((p) => {
-      const cached = peekBlobUrl(p.thumb)
-      if (cached) initial[p.thumb] = cached.url
-    })
-    return initial
-  })
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [transitionSource, setTransitionSource] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -101,38 +93,6 @@ export function GalleryView() {
     }
     clearPendingPhoto()
   }, [pendingPhotoIndex, photos.length, clearPendingPhoto])
-
-  const mountedRef = useRef(true)
-  const thumbUrlsRef = useRef(thumbUrls)
-  thumbUrlsRef.current = thumbUrls
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  // Lazily decrypt thumbnails via StrictMode-safe shared blob cache
-  useEffect(() => {
-    photos.forEach((p) => {
-      const cached = peekBlobUrl(p.thumb)
-      if (cached) {
-        if (!thumbUrlsRef.current[p.thumb]) {
-          setThumbUrls((prev) => ({ ...prev, [p.thumb]: cached.url }))
-        }
-        return
-      }
-      getOrCreateBlobUrl(p.thumb, () => readBlob(p.thumb))
-        .then((entry) => {
-          if (!mountedRef.current || !entry) return
-          setThumbUrls((prev) => (prev[p.thumb] === entry.url ? prev : { ...prev, [p.thumb]: entry.url }))
-        })
-        .catch(() => {
-          /* ignore broken thumbnail; shimmer remains */
-        })
-    })
-  }, [photos, readBlob])
 
   const groups = useMemo<MonthGroup[]>(() => {
     const out: MonthGroup[] = []
@@ -251,7 +211,6 @@ export function GalleryView() {
       <MemoryRecallCard
         photos={photos}
         notes={notes}
-        thumbUrls={thumbUrls}
         onOpenPhoto={openLightbox}
         onOpenNote={requestOpenNote}
       />
@@ -265,7 +224,7 @@ export function GalleryView() {
             </div>
           }
         >
-          <FootprintView photos={photos} thumbUrls={thumbUrls} onOpenPhoto={openLightbox} />
+          <FootprintView photos={photos} onOpenPhoto={openLightbox} />
         </Suspense>
       ) : photos.length === 0 ? (
         <div className="sg-card mx-auto my-12 max-w-md rounded-3xl px-8 py-12 text-center">
@@ -326,7 +285,6 @@ export function GalleryView() {
 
                 <div className="grid grid-cols-1 gap-7 pt-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {group.items.map(({ photo, globalIndex }, localIdx) => {
-                    const thumbUrl = thumbUrls[photo.thumb]
                     const useVT = lightboxIdx === null && transitionSource === photo.source
                     const isFlipped = Boolean(flippedSources[photo.source])
                     const pinStyle = deterministicPinStyle(photo.source, scatterSeed)
@@ -385,17 +343,13 @@ export function GalleryView() {
                             }`}
                           >
                             <div className="relative aspect-[4/4.2] w-full overflow-hidden rounded-[2px] bg-[#e9dfd2] shadow-[inset_0_1px_4px_rgba(0,0,0,0.16)]">
-                              {thumbUrl ? (
-                                <img
-                                  src={thumbUrl}
-                                  alt={photo.caption || '相册照片'}
-                                  loading="lazy"
-                                  style={{ viewTransitionName: useVT ? 'sg-active-photo' : undefined }}
-                                  className="h-full w-full object-cover contrast-[1.03] saturate-[0.94] sepia-[0.06] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                                />
-                              ) : (
-                                <div className="sg-shimmer h-full w-full" />
-                              )}
+                              <Thumbnail
+                                blobKey={photo.thumb}
+                                alt={photo.caption || '相册照片'}
+                                loading="lazy"
+                                style={{ viewTransitionName: useVT ? 'sg-active-photo' : undefined }}
+                                className="h-full w-full object-cover contrast-[1.03] saturate-[0.94] sepia-[0.06] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                              />
                             </div>
 
                             {/* Generous Polaroid handwritten chin */}
@@ -473,7 +427,6 @@ export function GalleryView() {
 
               <div className="columns-2 gap-3 sm:gap-4 md:columns-3 lg:columns-4">
                 {group.items.map(({ photo, globalIndex }) => {
-                  const thumbUrl = thumbUrls[photo.thumb]
                   const ar = photo.width > 0 && photo.height > 0 ? `${photo.width} / ${photo.height}` : '4 / 3'
                   const useVT = lightboxIdx === null && transitionSource === photo.source
                   const plateNum = String(globalIndex + 1).padStart(2, '0')
@@ -486,17 +439,13 @@ export function GalleryView() {
                       className="group relative mb-3 block w-full cursor-pointer break-inside-avoid overflow-hidden rounded-2xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)] p-0 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--sg-line-strong)] hover:shadow-md sm:mb-4"
                       style={{ aspectRatio: ar }}
                     >
-                      {thumbUrl ? (
-                        <img
-                          src={thumbUrl}
-                          alt={photo.caption || '相册照片'}
-                          loading="lazy"
-                          style={{ viewTransitionName: useVT ? 'sg-active-photo' : undefined }}
-                          className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-                        />
-                      ) : (
-                        <div className="sg-shimmer h-full w-full" />
-                      )}
+                      <Thumbnail
+                        blobKey={photo.thumb}
+                        alt={photo.caption || '相册照片'}
+                        loading="lazy"
+                        style={{ viewTransitionName: useVT ? 'sg-active-photo' : undefined }}
+                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+                      />
 
                       {/* Subtle top-left exhibition plate index */}
                       <span
@@ -538,7 +487,6 @@ export function GalleryView() {
         <PhotoLightbox
           photos={photos}
           index={lightboxIdx}
-          thumbUrls={thumbUrls}
           onStep={(next) => {
             if (photos[next]) setTransitionSource(photos[next].source)
             setLightboxIdx(next)

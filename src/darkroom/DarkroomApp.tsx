@@ -194,7 +194,9 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
           initialGate={state.gate}
         >
           <div data-testid="darkroom-ready" className="relative min-h-dvh">
-            <ShiguangApp justUnsealed={state.autoUnlocked === false} />
+            <PetProvider>
+              <ShiguangApp justUnsealed={state.autoUnlocked === false} />
+            </PetProvider>
           </div>
         </VaultBridge>
       )
@@ -204,9 +206,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
 export function DarkroomApp(props: DarkroomAppProps) {
   return (
     <ThemeProvider>
-      <PetProvider>
-        <DarkroomInner {...props} />
-      </PetProvider>
+      <DarkroomInner {...props} />
     </ThemeProvider>
   )
 }

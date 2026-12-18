@@ -95,7 +95,7 @@ function onlyEdits(working: WorkingVault): WorkingVault {
   }
 }
 
-function referencedBlobs(working: WorkingVault): Record<string, Uint8Array> {
+function referencedBlobs(working: WorkingVault, blobs = working.dirtyBlobs): Record<string, Uint8Array> {
   const { photos, notes, lists } = working.manifest
   const names = new Set<string>([
     ...photos.flatMap((p) => [p.thumb, p.full]),
@@ -103,7 +103,7 @@ function referencedBlobs(working: WorkingVault): Record<string, Uint8Array> {
     ...lists.map((l) => l.blob),
   ])
   const out: Record<string, Uint8Array> = {}
-  for (const [name, bytes] of Object.entries(working.dirtyBlobs)) {
+  for (const [name, bytes] of Object.entries(blobs)) {
     if (names.has(name)) out[name] = bytes
   }
   return out
@@ -126,8 +126,13 @@ export function useVaultMutate(options: {
   const [unsynced, setUnsynced] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [tokenError, setTokenError] = useState<string | null>(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
+  const [syncUnavailable, setSyncUnavailable] = useState(false)
 
   const workingRef = useRef(working)
+  // Let the writer reopen its photos immediately, without re-sealing and re-uploading
+  // their bytes with every later mood change or answer.
+  const uploaded = useRef<Record<string, Uint8Array>>({})
   const fileRef = useRef(file)
   const baseEtagRef = useRef<string | null>(null)
   const phaseRef = useRef<Phase>('loading')
@@ -142,6 +147,7 @@ export function useVaultMutate(options: {
   const generation = useRef(0)
   const mutationEpochRef = useRef(0)
   const pullingRef = useRef(false)
+  const pullId = useRef(0)
   const lastPullAtRef = useRef(0)
   const dekRef = useRef(dek)
   const storeRef = useRef(store)
@@ -157,6 +163,22 @@ export function useVaultMutate(options: {
   function markUnsynced(value: boolean) {
     unsyncedRef.current = value
     if (alive.current) setUnsynced(value)
+  }
+
+  // Only a confirmed remote read or write counts. A local pending save doesn't.
+  function markSynced() {
+    if (!alive.current) return
+    lastPullAtRef.current = Date.now()
+    setLastSyncedAt(lastPullAtRef.current)
+    setSyncUnavailable(false)
+    setTokenError(null)
+  }
+
+  function reportSyncFailure(error: unknown) {
+    if (!alive.current) return
+    const denied = isDenied(error)
+    setSyncUnavailable(!denied)
+    setTokenError(denied ? GATE_DENIED : null)
   }
 
   function adopt(next: WorkingVault) {
@@ -245,7 +267,7 @@ export function useVaultMutate(options: {
         })
         fileRef.current = vaultFile
         baseEtagRef.current = etag
-        lastPullAtRef.current = Date.now()
+        markSynced()
         if (webMigratedRef.current) {
           webMigratedRef.current = false
           try {
@@ -255,10 +277,8 @@ export function useVaultMutate(options: {
             // Absorbing the same web.json again later is harmless.
           }
         }
-        return {
-          ...emptyWorking(local.manifest),
-          dirtyBlobs: referencedBlobs(local),
-        }
+        uploaded.current = referencedBlobs(local, { ...uploaded.current, ...local.dirtyBlobs })
+        return emptyWorking(local.manifest)
       } catch (error) {
         if (!(error instanceof CosConflictError)) throw error
         if (retried) throw new GitHubWriteError(SYNC_PENDING)
@@ -280,6 +300,10 @@ export function useVaultMutate(options: {
     }
     const epoch = mutationEpochRef.current
     const gen = generation.current
+    const request = ++pullId.current
+    const current = () => alive.current && generation.current === gen && request === pullId.current &&
+      gate === gateRef.current && epoch === mutationEpochRef.current &&
+      !(options.silent && (syncingRef.current || unsyncedRef.current))
     pullingRef.current = true
     try {
       const creds = await ensureTicket(gate)
@@ -288,28 +312,23 @@ export function useVaultMutate(options: {
         creds,
         config: COS_VAULT_CONFIG,
       })
-      lastPullAtRef.current = Date.now()
-      if (!alive.current || generation.current !== gen) return
-      if (options.silent && (syncingRef.current || mutationEpochRef.current !== epoch || unsyncedRef.current)) return
+      if (!current()) return
       if (remote.etag && remote.etag === baseEtagRef.current && !unsyncedRef.current) {
-        if (alive.current) setTokenError(null)
+        markSynced()
         return
       }
       const remoteManifest = await decryptJson<VaultManifest>(dekRef.current, remote.file.manifest)
-      if (!alive.current || generation.current !== gen) return
-      if (options.silent && (syncingRef.current || mutationEpochRef.current !== epoch || unsyncedRef.current)) return
+      if (!current()) return
       const merged = mergeWorking(emptyWorking(remoteManifest), onlyEdits(workingRef.current))
       fileRef.current = remote.file
       baseEtagRef.current = remote.etag
+      uploaded.current = referencedBlobs(merged, uploaded.current)
       adopt(merged)
-      if (alive.current) setTokenError(null)
+      markSynced()
     } catch (error) {
-      if (error instanceof CosNotFoundError) return
-      if (isDenied(error)) {
-        if (alive.current) setTokenError(GATE_DENIED)
-      }
+      if (current()) reportSyncFailure(error)
     } finally {
-      pullingRef.current = false
+      if (request === pullId.current) pullingRef.current = false
     }
   }
 
@@ -330,7 +349,7 @@ export function useVaultMutate(options: {
       }
     } catch (error) {
       markUnsynced(true)
-      if (alive.current) setTokenError(isDenied(error) ? GATE_DENIED : null)
+      reportSyncFailure(error)
     }
   }
 
@@ -355,6 +374,8 @@ export function useVaultMutate(options: {
   async function hydrateList(current: WorkingVault, source: string): Promise<WorkingVault> {
     const entry = current.manifest.lists.find((item) => item.source === source)
     if (!entry || current.dirtyBlobs[entry.blob]) return current
+    const cached = uploaded.current[entry.blob]
+    if (cached) return { ...current, dirtyBlobs: { ...current.dirtyBlobs, [entry.blob]: cached } }
     let bytes: Uint8Array | null = null
     try {
       bytes = await bytesRef.current(`blobs/${entry.blob}.bin`)
@@ -407,6 +428,7 @@ export function useVaultMutate(options: {
 
   useEffect(() => {
     const id = ++generation.current
+    uploaded.current = {}
     void (async () => {
       const current = store
       const explicitGate = initialGate?.trim() || null
@@ -423,7 +445,8 @@ export function useVaultMutate(options: {
       let latestFile = file
       let latestManifest = manifest
       let baseEtag: string | null = null
-      let denied = false
+      let loadedAt: number | null = null
+      let loadError: unknown
       if (savedGate) {
         try {
           const creds = await ensureTicket(savedGate)
@@ -435,13 +458,9 @@ export function useVaultMutate(options: {
           latestManifest = await decryptJson<VaultManifest>(dek, remote.file.manifest)
           latestFile = remote.file
           baseEtag = remote.etag
-          lastPullAtRef.current = Date.now()
+          loadedAt = Date.now()
         } catch (error) {
-          if (error instanceof CosNotFoundError) {
-            baseEtag = null
-          } else {
-            denied = isDenied(error)
-          }
+          loadError = error
         }
       }
       if (generation.current !== id) return
@@ -507,7 +526,10 @@ export function useVaultMutate(options: {
       phaseRef.current = 'ready'
       setWorking(next)
       setToken(savedGate)
-      setTokenError(denied ? GATE_DENIED : null)
+      lastPullAtRef.current = loadedAt ?? 0
+      setLastSyncedAt(loadedAt)
+      setSyncUnavailable(Boolean(savedGate && !loadedAt && !isDenied(loadError)))
+      setTokenError(isDenied(loadError) ? GATE_DENIED : null)
       setPhase('ready')
       if (pending !== null || migrated) markUnsynced(true)
       if (migrated) await persist(next)
@@ -530,39 +552,66 @@ export function useVaultMutate(options: {
       void pullFromCos({ silent: true, force })
     }
 
-    const onVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        syncOnResume(false)
+    // Poll faster while the couple is interacting. A hidden tab needs no timer.
+    let activeAt = Date.now()
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (document.visibilityState === 'hidden' || !navigator.onLine) return
+      const delay = Date.now() - activeAt < 90_000 ? 8_000 : 30_000
+      timer = window.setTimeout(() => {
+        if (document.visibilityState !== 'hidden' && navigator.onLine) syncOnResume()
+        schedule()
+      }, delay)
+    }
+    const onInteraction = () => {
+      const idle = Date.now() - activeAt >= 90_000
+      activeAt = Date.now()
+      if (idle) {
+        syncOnResume()
+        schedule()
       }
     }
-    const onFocus = () => syncOnResume(false)
-    const onPageShow = () => syncOnResume(false)
-    const onOnline = () => syncOnResume(true)
+    const resume = () => {
+      activeAt = Date.now()
+      if (document.visibilityState !== 'hidden' && navigator.onLine) syncOnResume()
+      schedule()
+    }
+    const onOnline = () => {
+      activeAt = Date.now()
+      if (document.visibilityState !== 'hidden') syncOnResume(true)
+      schedule()
+    }
+    const onOffline = () => {
+      window.clearTimeout(timer)
+      setSyncUnavailable(true)
+    }
 
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('focus', onFocus)
-    window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', resume)
+    document.addEventListener('pointerdown', onInteraction)
+    document.addEventListener('keydown', onInteraction)
+    window.addEventListener('focus', resume)
+    window.addEventListener('pageshow', resume)
     window.addEventListener('online', onOnline)
-
-    const timer = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        syncOnResume(false)
-      }
-    }, 25_000)
+    window.addEventListener('offline', onOffline)
+    schedule()
 
     return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('focus', onFocus)
-      window.removeEventListener('pageshow', onPageShow)
+      document.removeEventListener('visibilitychange', resume)
+      document.removeEventListener('pointerdown', onInteraction)
+      document.removeEventListener('keydown', onInteraction)
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('pageshow', resume)
       window.removeEventListener('online', onOnline)
-      window.clearInterval(timer)
+      window.removeEventListener('offline', onOffline)
+      window.clearTimeout(timer)
     }
   }, [phase, token])
 
   const canEdit = phase === 'ready' && token !== null && !syncing
 
   const readBlob = useCallback(async (name: string): Promise<Uint8Array<ArrayBuffer>> => {
-    const local = workingRef.current.dirtyBlobs[name]
+    const local = workingRef.current.dirtyBlobs[name] ?? uploaded.current[name]
     if (local) return decryptBytes(dekRef.current, local)
     let bytes: Uint8Array | null = null
     let failure: unknown = null
@@ -588,6 +637,8 @@ export function useVaultMutate(options: {
     loading: phase === 'loading',
     syncing,
     unsynced,
+    lastSyncedAt,
+    syncUnavailable,
     tokenError,
     tokenSaved: token !== null,
     canEdit,
@@ -608,8 +659,9 @@ export function useVaultMutate(options: {
         }
         try {
           adopt(await rebase(workingRef.current, next))
+          if (baseEtagRef.current !== null) markSynced()
         } catch (error) {
-          if (alive.current) setTokenError(isDenied(error) ? GATE_DENIED : null)
+          reportSyncFailure(error)
         }
       })
     },
@@ -619,6 +671,8 @@ export function useVaultMutate(options: {
       ticketRef.current = null
       setToken(null)
       setTokenError(null)
+      setLastSyncedAt(null)
+      setSyncUnavailable(false)
       if (current) await current.forgetToken()
     },
     retrySync: () => {

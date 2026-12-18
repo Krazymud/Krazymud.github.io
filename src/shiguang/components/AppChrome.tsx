@@ -1,6 +1,6 @@
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PianoPlayer } from '../music'
-import type { ShiguangTab } from '../pet/PetContext'
+import { usePet, type ShiguangTab } from '../pet/PetContext'
 import { useTheme } from '../theme'
 import { MusicPill } from './MusicPill'
 
@@ -12,6 +12,7 @@ interface AppChromeProps {
 }
 
 const TABS: { id: ShiguangTab; label: string }[] = [
+  { id: 'home', label: '今天' },
   { id: 'gallery', label: '相册' },
   { id: 'notes', label: '留言' },
   { id: 'lists', label: '清单' },
@@ -20,15 +21,22 @@ const TABS: { id: ShiguangTab; label: string }[] = [
 
 export function AppChrome({ activeTab, onTabChange, player, unsealing = false }: AppChromeProps) {
   const { theme, toggleTheme } = useTheme()
-  const { syncing, unsynced, tokenError, retrySync, lock } = useDarkroomVault()
+  const { role } = usePet()
+  const { qna, loading, syncing, syncUnavailable, unsynced, tokenError, retrySync, lock } = useDarkroomVault()
 
-  const syncTone = tokenError || unsynced
+  const other = role === 'girl' ? 'boy' : 'girl'
+  const pending = qna.some(q => q[other]?.text.trim() && !q[role]?.text.trim())
+  const badge = pending && (
+    <span aria-hidden="true" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--sg-gold)]" />
+  )
+
+  const syncTone = tokenError || unsynced || syncUnavailable
     ? 'text-[var(--sg-rose)] bg-[var(--sg-rose-soft)]'
     : syncing
       ? 'text-[var(--sg-gold)] bg-[var(--sg-gold-soft)]'
       : 'text-[var(--sg-sage)] bg-[var(--sg-sage-soft)]'
 
-  const syncLabel = tokenError ? '校验异常' : syncing ? '同步中' : unsynced ? '待同步' : '已存妥'
+  const syncLabel = tokenError ? '校验异常' : loading || syncing ? '同步中' : unsynced ? '待同步' : syncUnavailable ? '连接失败' : '已存妥'
 
   return (
     <>
@@ -65,13 +73,13 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
                   type="button"
                   onClick={() => onTabChange(tab.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`cursor-pointer rounded-full px-3 py-1.5 text-sm tracking-[0.14em] transition-all duration-200 lg:px-5 ${
+                  className={`relative cursor-pointer rounded-full px-1.5 py-1.5 text-sm min-[880px]:px-3 tracking-[0.14em] transition-all duration-200 lg:px-5 ${
                     active
                       ? 'bg-[var(--sg-surface-solid)] text-[var(--sg-ink)] shadow-sm'
                       : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
                   }`}
                 >
-                  {tab.label}
+                  {tab.label}{tab.id === 'qna' && badge}
                 </button>
               )
             })}
@@ -103,9 +111,9 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
             <button
               type="button"
               onClick={() => void retrySync()}
-              disabled={syncing}
+              disabled={syncing || loading}
               aria-label="云端同步与刷新"
-              title={tokenError || (unsynced ? '有未上传改动，点击立即同步' : '已同步 · 点击刷新对方最新动态')}
+              title={tokenError || (loading || syncing ? '正在同步' : syncUnavailable ? '连接失败，点击重试' : unsynced ? '有未上传改动，点击立即同步' : '已同步 · 点击刷新对方最新动态')}
               className={`inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-1 text-[10px] tracking-normal transition-opacity min-[420px]:px-2 min-[420px]:tracking-wider sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${syncTone}`}
             >
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
@@ -132,7 +140,7 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
       {/* Mobile bottom floating navigation dock */}
       <nav
         aria-label="移动端主导航"
-        className="sg-glass fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full p-1.5 md:hidden"
+        className="sg-glass fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-20 grid w-[min(23rem,calc(100%-1rem))] -translate-x-1/2 grid-cols-5 items-center gap-0.5 rounded-full p-1.5 md:hidden"
       >
         {TABS.map((tab) => {
           const active = activeTab === tab.id
@@ -142,13 +150,13 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
               type="button"
               onClick={() => onTabChange(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`min-w-[66px] cursor-pointer rounded-full px-3.5 py-2 text-sm tracking-[0.12em] transition-all duration-200 ${
+              className={`relative min-w-0 cursor-pointer whitespace-nowrap rounded-full px-1 py-2 text-sm tracking-[0.12em] transition-all duration-200 ${
                 active
                   ? 'bg-[var(--sg-rose)] text-[#fffaf5] shadow-sm'
                   : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
               }`}
             >
-              {tab.label}
+              {tab.label}{tab.id === 'qna' && badge}
             </button>
           )
         })}

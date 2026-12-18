@@ -62,6 +62,8 @@ function Harness(props: {
       {v.syncing && <p>{SYNCING}</p>}
       {v.unsynced && <p>还没同步</p>}
       {v.tokenError && <p role="alert">{v.tokenError}</p>}
+      <p data-testid="last-sync">{v.lastSyncedAt ?? 'none'}</p>
+      {v.syncUnavailable && <p>连接中断</p>}
       <p>{v.loading ? 'loading' : 'ready'}</p>
       <p>{v.tokenSaved ? 'token' : 'no-token'}</p>
       <p data-testid="girl-mood">{v.manifest.moods?.girl?.text ?? ''}</p>
@@ -182,6 +184,19 @@ describe('useVaultMutate', () => {
     const added = sent.notes.find((n) => n.title === '新笔记')!
     expect(Object.keys(call.blobs)).toEqual([added.blob])
     expect(new TextDecoder().decode(await decryptBytes(vault.dek, call.blobs[added.blob]))).toBe('你好')
+  })
+
+  it('does not upload previously acknowledged media again with the next edit', async () => {
+    mount()
+    await ready()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(putVaultUpdate).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    expect(Object.keys(putVaultUpdate.mock.calls[0][0].blobs)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '删除晚安' }))
+    await waitFor(() => expect(putVaultUpdate).toHaveBeenCalledTimes(2))
+    expect(putVaultUpdate.mock.calls[1][0].blobs).toEqual({})
+    expect((await committedManifest(putVaultUpdate.mock.calls[1][0])).notes.some(n => n.title === '新笔记')).toBe(true)
   })
 
   it('shows the token error and keeps the edit pending when GitHub answers 401', async () => {
@@ -667,6 +682,49 @@ describe('useVaultMutate', () => {
     } finally {
       nowSpy.mockRestore()
     }
+  })
+
+  it('never presents the site snapshot as a successful cloud read and retains the last success on errors', async () => {
+    readVaultFile.mockRejectedValueOnce(new TypeError('offline'))
+    mount()
+    await ready()
+    const last = screen.getByTestId('last-sync')
+    expect(last).toHaveTextContent('none')
+    expect(screen.getByText('连接中断')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '刷新同步' }))
+    await waitFor(() => expect(last).not.toHaveTextContent('none'))
+    const confirmed = last.textContent
+    expect(screen.queryByText('连接中断')).toBeNull()
+    readVaultFile.mockRejectedValueOnce(new TypeError('offline'))
+    fireEvent.click(screen.getByRole('button', { name: '刷新同步' }))
+    expect(await screen.findByText('连接中断')).toBeInTheDocument()
+    expect(last.textContent).toBe(confirmed)
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(screen.queryByText('连接中断')).toBeNull())
+    expect(putVaultUpdate).not.toHaveBeenCalled()
+  })
+
+  it('ignores a stale silent request finishing after a successful manual refresh', async () => {
+    mount()
+    await ready()
+    // The ready DOM is committed before React installs the connectivity listeners.
+    await waitFor(() => {
+      fireEvent(window, new Event('offline'))
+      expect(screen.getByText('连接中断')).toBeInTheDocument()
+    })
+    const old = deferred<Awaited<ReturnType<typeof readVaultFile>>>()
+    readVaultFile.mockReturnValueOnce(old.promise)
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(readVaultFile).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: '刷新同步' }))
+    await waitFor(() => expect(readVaultFile).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    expect(screen.queryByText('连接中断')).toBeNull()
+    await act(async () => {
+      old.reject(new TypeError('stale failure'))
+      await old.promise.catch(() => undefined)
+    })
+    expect(screen.queryByText('连接中断')).toBeNull()
   })
 
   it('automatically flushes pending local edits when online event fires', async () => {

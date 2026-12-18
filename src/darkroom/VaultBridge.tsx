@@ -36,6 +36,8 @@ export type DarkroomVault = {
   canEdit: boolean
   tokenError: string | null
   syncing: boolean
+  lastSyncedAt: number | null
+  syncUnavailable: boolean
   retrySync: () => Promise<void>
   lock: () => void
 }
@@ -117,6 +119,8 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     canEdit: vault.canEdit,
     tokenError: vault.tokenError,
     syncing: vault.syncing,
+    lastSyncedAt: vault.lastSyncedAt,
+    syncUnavailable: vault.syncUnavailable,
     retrySync: vault.retrySync,
     lock: onLock,
   }

@@ -152,7 +152,8 @@ export function MiniPixelCouple({ className = '' }: { className?: string }) {
 
 /** Interactive, dressable & draggable pixel couple companion. */
 export function PixelCouplePet() {
-  const { activeTab, musicPlaying, lightboxOpen, whisper, celebrating, celebrate, requestOpenPhoto } = usePet()
+  const { activeTab, musicPlaying, lightboxOpen, whisper, celebrating, celebrate, requestOpenPhoto,
+    role: moodRole, setRole: setMoodRole } = usePet()
   const { theme } = useTheme()
   const { photos, notes, lists, qna, moods, setPartnerMood, canEdit } = useDarkroomVault()
 
@@ -161,8 +162,14 @@ export function PixelCouplePet() {
   const [roomOpen, setRoomOpen] = useState(false)
   const [moodEditorOpen, setMoodEditorOpen] = useState(false)
   const [wardrobeOpen, setWardrobeOpen] = useState(false)
-  const [moodRole, setMoodRole] = useState<PartnerRole>('girl')
   const [moodDraft, setMoodDraft] = useState('')
+  const previousRole = useRef(moodRole)
+  useEffect(() => {
+    if (previousRole.current !== moodRole) {
+      previousRole.current = moodRole
+      setMoodDraft(moods?.[moodRole]?.text ?? '')
+    }
+  }, [moodRole, moods])
   const [savingMood, setSavingMood] = useState(false)
   const [fireworks, setFireworks] = useState(false)
   const [blink, setBlink] = useState(false)
@@ -439,11 +446,12 @@ export function PixelCouplePet() {
           ? 'music'
           : cycleMood
 
-  const hidden = lightboxOpen
+  const hidden = lightboxOpen || (activeTab === 'qna' && viewportW < 1024)
 
   if (collapsed) {
     return (
       <div
+        inert={hidden}
         className={`fixed bottom-[calc(82px+env(safe-area-inset-bottom))] right-4 z-30 transition-opacity duration-300 md:bottom-5 md:right-6 ${
           hidden ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
@@ -563,6 +571,7 @@ export function PixelCouplePet() {
   return (
     <div
       ref={rootRef}
+      inert={hidden}
       data-testid="pixel-couple-pet"
       data-mood={mood}
       data-outfit={outfit}
@@ -701,7 +710,9 @@ export function PixelCouplePet() {
             {hasMoodBubbles && (
               <div
                 data-testid="pet-mood-bubbles"
-                className="sg-glass flex w-max max-w-[230px] flex-wrap items-center gap-1.5 rounded-2xl px-2.5 py-1 text-[11px] text-[var(--sg-ink)]"
+                className={`sg-glass w-max max-w-[230px] flex-wrap items-center gap-1.5 rounded-2xl px-2.5 py-1 text-[11px] text-[var(--sg-ink)] [overflow-wrap:anywhere] ${
+                  activeTab === 'home' && !trayOpen ? 'hidden' : 'flex'
+                }`}
               >
                 {girlMoodText && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sg-rose-soft)] px-2 py-0.5 text-[var(--sg-rose)]">

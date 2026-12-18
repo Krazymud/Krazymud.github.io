@@ -1,20 +1,58 @@
-import { Suspense, lazy, useEffect } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react'
 import { useDarkroomVault } from '../darkroom/VaultBridge'
 import { AmbientBackdrop } from './components/AmbientBackdrop'
 import { AppChrome } from './components/AppChrome'
+import { todayLocalIso } from './lib/imagePrep'
 import { usePianoPlayer } from './music'
 import { usePet } from './pet/PetContext'
 import { PixelCouplePet } from './pet/PixelCouplePet'
-import { GalleryView } from './views/GalleryView'
-import { ListsView } from './views/ListsView'
-import { NotesView } from './views/NotesView'
+import { HomeView } from './views/HomeView'
 
+const GalleryView = lazy(() => import('./views/GalleryView').then(m => ({ default: m.GalleryView })))
+const ListsView = lazy(() => import('./views/ListsView').then(m => ({ default: m.ListsView })))
+const NotesView = lazy(() => import('./views/NotesView').then(m => ({ default: m.NotesView })))
 const QnaView = lazy(() => import('./views/QnaView').then((m) => ({ default: m.QnaView })))
+
+// Compare only while unlocked. Don't persist an activity log or expose sealed content.
+function useInteractionNotice() {
+  const { role, celebrate } = usePet()
+  const { photos, notes, qna, moods, loading, syncing, unsynced } = useDarkroomVault()
+  const other = role === 'girl' ? 'boy' : 'girl'
+  const previous = useRef<{ photos: typeof photos; notes: typeof notes; qna: typeof qna; moods: typeof moods } | null>(null)
+  useEffect(() => {
+    const before = previous.current
+    previous.current = loading ? null : { photos, notes, qna, moods }
+    if (!before || loading || syncing || unsynced) return
+    if (qna !== before.qna) {
+      const times = new Map(before.qna.map(q => [q.id, q[other]?.updatedAt]))
+      const answer = qna.find(q => q[other]?.text && q[other]?.updatedAt !== times.get(q.id))
+      if (answer) {
+        celebrate(answer[role]?.text ? '有一份双人回答可以重温了' : '有一道问答在等你回应')
+        return
+      }
+    }
+    if (moods?.[other]?.text && moods[other]?.updatedAt !== before.moods?.[other]?.updatedAt) {
+      celebrate('对方更新了心情，去「今天」看看吧')
+    } else if (notes.length > before.notes.length) {
+      const known = new Set(before.notes.map(n => n.source))
+      if (notes.some(n => !known.has(n.source) && (!n.unlockAt || n.unlockAt <= todayLocalIso()))) {
+        celebrate('收到一封新信，去「留言」看看吧')
+      }
+    } else if (photos.length > before.photos.length) {
+      celebrate('相册里有新照片啦')
+    }
+  }, [photos, notes, qna, moods, loading, syncing, unsynced, other, role, celebrate])
+}
 
 export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
   const { activeTab, setActiveTab, setMusicPlaying } = usePet()
   const { tokenError, unsynced, syncing, retrySync, lock } = useDarkroomVault()
   const player = usePianoPlayer()
+  useInteractionNotice()
+
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0
+  }, [activeTab])
 
   useEffect(() => {
     setMusicPlaying(player.playing)
@@ -64,20 +102,13 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
       )}
 
       <div className={`relative z-10 ${justUnsealed ? 'sg-unseal-bloom' : ''}`}>
-        {activeTab === 'gallery' && <GalleryView />}
-        {activeTab === 'notes' && <NotesView />}
-        {activeTab === 'lists' && <ListsView />}
-        {activeTab === 'qna' && (
-          <Suspense
-            fallback={
-              <div className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">
-                正在翻开问答年鉴…
-              </div>
-            }
-          >
-            <QnaView />
-          </Suspense>
-        )}
+        <Suspense fallback={<div role="status" className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">正在翻开这一页…</div>}>
+          {activeTab === 'home' && <HomeView />}
+          {activeTab === 'gallery' && <GalleryView />}
+          {activeTab === 'notes' && <NotesView />}
+          {activeTab === 'lists' && <ListsView />}
+          {activeTab === 'qna' && <QnaView />}
+        </Suspense>
       </div>
 
       <PixelCouplePet />

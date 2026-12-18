@@ -1,3 +1,4 @@
+import { Thumbnail } from './Thumbnail'
 import { useEffect, useMemo, useState } from 'react'
 import type { NoteEntry, PhotoEntry } from '../../vault/types'
 import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
@@ -6,7 +7,6 @@ import { computeMemoryRecall } from '../lib/memoryRecall'
 interface MemoryRecallCardProps {
   photos: PhotoEntry[]
   notes: NoteEntry[]
-  thumbUrls: Record<string, string>
   onOpenPhoto: (index: number) => void
   onOpenNote: (source: string) => void
   todayIso?: string
@@ -15,7 +15,6 @@ interface MemoryRecallCardProps {
 export function MemoryRecallCard({
   photos,
   notes,
-  thumbUrls,
   onOpenPhoto,
   onOpenNote,
   todayIso,
@@ -69,15 +68,11 @@ export function MemoryRecallCard({
         >
           {item.kind === 'photo' ? (
             <div className="h-[68px] w-[68px] shrink-0 overflow-hidden rounded-2xl bg-[var(--sg-bg-soft)] ring-1 ring-[var(--sg-line)] sm:h-[76px] sm:w-[76px]">
-              {thumbUrls[item.photo.thumb] ? (
-                <img
-                  src={thumbUrls[item.photo.thumb]}
-                  alt={item.photo.caption || '回忆缩略图'}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-              ) : (
-                <div className="sg-shimmer h-full w-full" />
-              )}
+              <Thumbnail
+                blobKey={item.photo.thumb}
+                alt={item.photo.caption || '回忆缩略图'}
+                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+              />
             </div>
           ) : (
             <div className="flex h-[68px] w-[68px] shrink-0 flex-col items-center justify-center rounded-2xl border border-[var(--sg-gold)]/25 bg-[var(--sg-gold-soft)] text-[var(--sg-gold)] sm:h-[76px] sm:w-[76px]">

@@ -1,8 +1,16 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { PartnerRole } from '../../vault/types'
 
-export type ShiguangTab = 'gallery' | 'notes' | 'lists' | 'qna'
+const roleKey = 'shiguang.partnerRole'
+
+export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna'
 
 interface PetContextValue {
+  role: PartnerRole
+  setRole: (role: PartnerRole) => void
+  pendingQuestionId: string | null
+  requestOpenQuestion: (id: string) => void
+  clearPendingQuestion: () => void
   activeTab: ShiguangTab
   setActiveTab: (tab: ShiguangTab) => void
   musicPlaying: boolean
@@ -31,7 +39,28 @@ const DEFAULT_WHISPERS = [
 const PetContext = createContext<PetContextValue | null>(null)
 
 export function PetProvider({ children }: { children: ReactNode }) {
-  const [activeTab, setActiveTab] = useState<ShiguangTab>('gallery')
+  const [activeTab, setActiveTab] = useState<ShiguangTab>('home')
+  const [role, changeRole] = useState<PartnerRole>(() => {
+    try {
+      return localStorage.getItem(roleKey) === 'boy' ? 'boy' : 'girl'
+    } catch {
+      return 'girl'
+    }
+  })
+  const setRole = useCallback((next: PartnerRole) => {
+    changeRole(next)
+    try {
+      localStorage.setItem(roleKey, next)
+    } catch {
+      // Storage may be disabled. Keep the choice for this session.
+    }
+  }, [])
+  const [pendingQuestionId, setPendingQuestionId] = useState<string | null>(null)
+  const requestOpenQuestion = useCallback((id: string) => {
+    setPendingQuestionId(id)
+    setActiveTab('qna')
+  }, [])
+  const clearPendingQuestion = useCallback(() => setPendingQuestionId(null), [])
   const [musicPlaying, setMusicPlaying] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [whisper, setWhisper] = useState<string | null>(null)
@@ -40,6 +69,9 @@ export function PetProvider({ children }: { children: ReactNode }) {
   const [pendingNoteSource, setPendingNoteSource] = useState<string | null>(null)
   const timerRef = useRef<number | null>(null)
   const idxRef = useRef(0)
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+  }, [])
 
   const celebrate = useCallback((message?: string) => {
     if (timerRef.current !== null) {
@@ -76,6 +108,11 @@ export function PetProvider({ children }: { children: ReactNode }) {
   return (
     <PetContext.Provider
       value={{
+        role,
+        setRole,
+        pendingQuestionId,
+        requestOpenQuestion,
+        clearPendingQuestion,
         activeTab,
         setActiveTab,
         musicPlaying,

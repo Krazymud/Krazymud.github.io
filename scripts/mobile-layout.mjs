@@ -77,6 +77,14 @@ try {
         await Promise.all([document.fonts.ready, ...animations.map(a => a.finished)])
       })
       await assertReachable(button('锁上'), label + ' lock')
+      await page.getByTestId('home-view').waitFor()
+      const nav = page.getByRole('navigation', { name: width >= 768 ? '主导航' : '移动端主导航', exact: true })
+      for (const name of ['今天', '相册', '留言', '清单', '问答']) {
+        await assertReachable(nav.getByRole('button', { name, exact: true }), label + ' ' + name)
+      }
+      await nav.getByRole('button', { name: '相册', exact: true }).tap()
+      await page.getByTestId('gallery-view').waitFor()
+      await assertReachable(button('锁上'), label + ' gallery lock')
       const photo = page.getByTestId('gallery-view').locator('img').first()
       await photo.evaluate(img => img.decode())
       await photo.tap()

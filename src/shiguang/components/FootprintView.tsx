@@ -1,3 +1,4 @@
+import { Thumbnail } from './Thumbnail'
 import { useMemo, useState } from 'react'
 import type { PhotoEntry } from '../../vault/types'
 import { getCityCoords } from '../lib/cityLookup'
@@ -40,11 +41,10 @@ export function aggregateCityFootprints(photos: PhotoEntry[]): CityFootprint[] {
 
 interface FootprintViewProps {
   photos: PhotoEntry[]
-  thumbUrls: Record<string, string>
   onOpenPhoto: (index: number) => void
 }
 
-export function FootprintView({ photos, thumbUrls, onOpenPhoto }: FootprintViewProps) {
+export function FootprintView({ photos, onOpenPhoto }: FootprintViewProps) {
   const footprints = useMemo(() => aggregateCityFootprints(photos), [photos])
   const [selectedCity, setSelectedCity] = useState<string | null>(null)
 
@@ -190,7 +190,6 @@ export function FootprintView({ photos, thumbUrls, onOpenPhoto }: FootprintViewP
         {footprints.map((fp) => {
           const isActive = selectedCity === fp.city
           const cover = fp.items[0]
-          const coverThumb = cover ? thumbUrls[cover.photo.thumb] : ''
           return (
             <button
               key={fp.city}
@@ -201,11 +200,7 @@ export function FootprintView({ photos, thumbUrls, onOpenPhoto }: FootprintViewP
               }`}
             >
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-dashed border-[var(--sg-rose)]/55 bg-[var(--sg-rose-soft)]/50">
-                {coverThumb ? (
-                  <img src={coverThumb} alt={fp.city} className="h-full w-full object-cover" />
-                ) : (
-                  <span className="text-xs font-medium text-[var(--sg-rose)]">{fp.city.slice(0, 2)}</span>
-                )}
+                {cover && <Thumbnail blobKey={cover.photo.thumb} alt={fp.city} className="h-full w-full object-cover" />}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium tracking-wide text-[var(--sg-ink)]">{fp.city}</p>
@@ -236,7 +231,6 @@ export function FootprintView({ photos, thumbUrls, onOpenPhoto }: FootprintViewP
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {activeGroup.items.map(({ photo, globalIndex }) => {
-              const url = thumbUrls[photo.thumb]
               return (
                 <button
                   key={photo.source}
@@ -245,15 +239,11 @@ export function FootprintView({ photos, thumbUrls, onOpenPhoto }: FootprintViewP
                   className="group cursor-pointer overflow-hidden rounded-xl border border-[var(--sg-line)] bg-[var(--sg-bg-soft)] text-left"
                 >
                   <div className="aspect-square overflow-hidden">
-                    {url ? (
-                      <img
-                        src={url}
-                        alt={photo.caption || activeGroup.city}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="sg-shimmer h-full w-full" />
-                    )}
+                    <Thumbnail
+                      blobKey={photo.thumb}
+                      alt={photo.caption || activeGroup.city}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
                   </div>
                   <p className="truncate px-2 py-1.5 text-[11px] text-[var(--sg-ink-soft)]">
                     {photo.caption || formatDisplayDate(photo.date)}

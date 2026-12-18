@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { copy } from '../../config/copy'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { ListContent, ListEntry, PhotoEntry } from '../../vault/types'
-import { getOrCreateBlobUrl, peekBlobUrl } from '../lib/blobUrlCache'
+import { Thumbnail } from '../components/Thumbnail'
 import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
 import { usePet } from '../pet/PetContext'
 
@@ -28,14 +28,6 @@ export function ListsView() {
   const [contents, setContents] = useState<Record<string, ListContent>>({})
   const [failedHashes, setFailedHashes] = useState<Record<string, boolean>>({})
   const [retryTick, setRetryTick] = useState(0)
-  const [thumbUrls, setThumbUrls] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {}
-    photos.forEach((p) => {
-      const cached = peekBlobUrl(p.thumb)
-      if (cached) initial[p.thumb] = cached.url
-    })
-    return initial
-  })
 
   const [draftItems, setDraftItems] = useState<Record<string, string>>({})
   const [creating, setCreating] = useState(false)
@@ -57,8 +49,6 @@ export function ListsView() {
   const mountedRef = useRef(true)
   const contentsRef = useRef(contents)
   contentsRef.current = contents
-  const thumbUrlsRef = useRef(thumbUrls)
-  thumbUrlsRef.current = thumbUrls
   const pendingRef = useRef<Set<string>>(new Set())
   const armTimerRef = useRef<number | null>(null)
 
@@ -98,40 +88,6 @@ export function ListsView() {
         })
     })
   }, [lists, readBlob, retryTick])
-
-  // Hydrate photo thumbnails needed by wish memory chips / picker
-  const referencedPhotoSources = useMemo(() => {
-    const set = new Set<string>()
-    lists.forEach((l) => {
-      contents[l.hash]?.items.forEach((it) => {
-        if (it.photoSource) set.add(it.photoSource)
-      })
-    })
-    return set
-  }, [lists, contents])
-
-  useEffect(() => {
-    const needed = memoryEditor
-      ? photos
-      : photos.filter((p) => referencedPhotoSources.has(p.source))
-    needed.forEach((p) => {
-      const cached = peekBlobUrl(p.thumb)
-      if (cached) {
-        if (!thumbUrlsRef.current[p.thumb]) {
-          setThumbUrls((prev) => ({ ...prev, [p.thumb]: cached.url }))
-        }
-        return
-      }
-      getOrCreateBlobUrl(p.thumb, () => readBlob(p.thumb))
-        .then((entry) => {
-          if (!mountedRef.current || !entry) return
-          setThumbUrls((prev) => (prev[p.thumb] === entry.url ? prev : { ...prev, [p.thumb]: entry.url }))
-        })
-        .catch(() => {
-          /* ignore broken thumbnail */
-        })
-    })
-  }, [photos, referencedPhotoSources, memoryEditor, readBlob])
 
   const photoBySource = useMemo(() => {
     const map = new Map<string, { photo: PhotoEntry; index: number }>()
@@ -518,7 +474,6 @@ export function ListsView() {
                   <ul className="mt-4 divide-y divide-[var(--sg-line)]">
                     {items.map((item, idx) => {
                       const linked = item.photoSource ? photoBySource.get(item.photoSource) : undefined
-                      const linkedThumb = linked ? thumbUrls[linked.photo.thumb] : ''
                       const hasMemory = Boolean(linked || item.memoryNote)
 
                       return (
@@ -588,17 +543,11 @@ export function ListsView() {
                                   aria-label={`查看关联照片：${linked.photo.caption || '拾光照片'}`}
                                   className="h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--sg-bg-soft)] ring-1 ring-[var(--sg-line)] transition-transform hover:scale-105"
                                 >
-                                  {linkedThumb ? (
-                                    <img
-                                      src={linkedThumb}
-                                      alt={linked.photo.caption || '关联照片'}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <span className="flex h-full w-full items-center justify-center text-[10px] text-[var(--sg-gold)]">
-                                      ✦
-                                    </span>
-                                  )}
+                                  <Thumbnail
+                                    blobKey={linked.photo.thumb}
+                                    alt={linked.photo.caption || '关联照片'}
+                                    className="h-full w-full object-cover"
+                                  />
                                 </button>
                               )}
                               <div className="min-w-0 flex-1 text-[11px] leading-snug">
@@ -829,7 +778,6 @@ export function ListsView() {
                   <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-4">
                     {photos.map((p) => {
                       const selected = memoryEditor.photoSource === p.source
-                      const url = thumbUrls[p.thumb]
                       return (
                         <button
                           key={p.source}
@@ -848,11 +796,7 @@ export function ListsView() {
                               : 'border-transparent opacity-85 hover:opacity-100'
                           }`}
                         >
-                          {url ? (
-                            <img src={url} alt={p.caption || '相册照片'} className="h-full w-full object-cover" />
-                          ) : (
-                            <div className="sg-shimmer h-full w-full" />
-                          )}
+                          <Thumbnail blobKey={p.thumb} alt={p.caption || '相册照片'} className="h-full w-full object-cover" />
                           {p.caption && (
                             <span className="absolute inset-x-0 bottom-0 truncate bg-black/45 px-1 py-0.5 text-[9px] text-white">
                               {p.caption}

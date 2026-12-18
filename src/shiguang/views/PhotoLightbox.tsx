@@ -12,13 +12,12 @@ import { useTheme } from '../theme'
 interface PhotoLightboxProps {
   photos: PhotoEntry[]
   index: number
-  thumbUrls: Record<string, string>
   onStep: (nextIndex: number) => void
   onClose: () => void
 }
 
-export function PhotoLightbox({ photos, index, thumbUrls, onStep, onClose }: PhotoLightboxProps) {
-  const { readBlob, updatePhoto, deletePhoto, canEdit } = useDarkroomVault()
+export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxProps) {
+  const { readBlob, updatePhoto, deletePhoto, canEdit, loading } = useDarkroomVault()
   const { setLightboxOpen, celebrate } = usePet()
   const { theme } = useTheme()
   const photo = photos[index]
@@ -80,7 +79,7 @@ export function PhotoLightbox({ photos, index, thumbUrls, onStep, onClose }: Pho
 
   // Decrypt full-res photo via StrictMode-safe shared blob cache
   useEffect(() => {
-    if (!photo) return
+    if (!photo || loading) return
     const cached = peekBlobUrl(photo.full)
     if (cached) {
       setFullEntries((prev) => (prev[photo.full]?.url === cached.url ? prev : { ...prev, [photo.full]: cached }))
@@ -105,10 +104,10 @@ export function PhotoLightbox({ photos, index, thumbUrls, onStep, onClose }: Pho
     return () => {
       cancelled = true
     }
-  }, [photo, readBlob, retryTick])
+  }, [photo, readBlob, retryTick, loading])
 
   const fullEntry = photo ? fullEntries[photo.full] ?? peekBlobUrl(photo.full) : undefined
-  const thumbUrl = photo ? thumbUrls[photo.thumb] ?? peekBlobUrl(photo.thumb)?.url ?? '' : ''
+  const thumbUrl = photo ? peekBlobUrl(photo.thumb)?.url ?? '' : ''
   const activeUrl = fullEntry?.url || thumbUrl
   const activeMime = fullEntry?.mime || 'image/jpeg'
   const isLoadingFull = Boolean(photo && !fullEntry && !failedFull[photo.full])

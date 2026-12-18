@@ -1,3 +1,5 @@
+import { moreQuestions } from './dailyQuestionsExtra'
+
 export interface DailyQuestion {
   id: string
   category: string
@@ -47,18 +49,19 @@ export const DAILY_QUESTIONS: DailyQuestion[] = [
   { id: 'q40', category: '默契', prompt: '把今天的天空、风和心情连在一起，给今天起一个电影片名吧。' },
 ]
 
-function hashDate(iso: string): number {
-  let h = 2166136261
-  for (let i = 0; i < iso.length; i += 1) {
-    h ^= iso.charCodeAt(i)
-    h = Math.imul(h, 16777619)
+for (const [category, prompts] of moreQuestions) {
+  for (const prompt of prompts) {
+    DAILY_QUESTIONS.push({ id: 'q' + (DAILY_QUESTIONS.length + 1), category, prompt })
   }
-  return h >>> 0
 }
 
 export function pickQuestionForDate(todayIso: string, offset = 0): DailyQuestion {
-  const base = hashDate(todayIso || 'shiguang')
-  const len = DAILY_QUESTIONS.length
-  const idx = (((base + offset) % len) + len) % len
-  return DAILY_QUESTIONS[idx]
+  // Use a fixed common year for stable month/day pairs. Both steps are coprime to 365.
+  const [, month, day] = todayIso.split('-').map(Number)
+  if (month === 2 && day === 29 && offset === 0) {
+    return { id: 'leap', category: '特别一页', prompt: '平白多出来的这一天，你想陪我做哪件平时舍不得花时间的事？' }
+  }
+  const ordinal = (Date.UTC(2001, month - 1, day) - Date.UTC(2001, 0, 1)) / 86_400_000 || 0
+  const index = (ordinal * 137 + offset * 23) % DAILY_QUESTIONS.length
+  return DAILY_QUESTIONS[(index + DAILY_QUESTIONS.length) % DAILY_QUESTIONS.length]
 }

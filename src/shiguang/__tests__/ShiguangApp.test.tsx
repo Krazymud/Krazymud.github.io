@@ -45,6 +45,33 @@ describe('ShiguangApp full experience', () => {
     vi.restoreAllMocks()
   })
 
+  it('opens Today and shares the selected mood identity with the pet', async () => {
+    await renderUnlockedVault(true)
+    expect(screen.getByTestId('home-view')).toHaveTextContent('今日重温')
+    expect(screen.queryByTestId('gallery-view')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '我是男生' }))
+    expect(localStorage.getItem('shiguang.partnerRole')).toBe('boy')
+    const hug = screen.getByRole('button', { name: '抱抱' })
+    await waitFor(() => expect(hug).toBeEnabled())
+    fireEvent.click(hug)
+    expect(await screen.findByTestId('pet-mood-bubbles')).toHaveTextContent('他 · 抱抱')
+    fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
+    fireEvent.click(screen.getByTestId('pet-mood-toggle'))
+    expect(screen.getByLabelText('此刻心情状态')).toHaveValue('抱抱')
+    fireEvent.click(screen.getByRole('button', { name: '女生' }))
+    expect(screen.getByRole('button', { name: '我是女生' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('opens a recent photo and letter directly from Today', async () => {
+    await renderUnlockedVault()
+    fireEvent.click(screen.getByRole('button', { name: /最近照片/ }))
+    expect(await screen.findByTestId('photo-lightbox')).toHaveTextContent('第一次去海边')
+    fireEvent.click(screen.getByRole('button', { name: '关闭大图' }))
+    fireEvent.click(screen.getAllByRole('button', { name: '今天' })[0])
+    fireEvent.click(screen.getByRole('button', { name: /最近信件/ }))
+    expect(await screen.findByTestId('notes-back-to-list')).toBeInTheDocument()
+  })
+
   it('defaults to day theme and switches cleanly to night theme', async () => {
     await renderUnlockedVault()
     expect(document.documentElement.dataset.theme).toBe('day')
@@ -59,6 +86,7 @@ describe('ShiguangApp full experience', () => {
 
   it('renders gallery photos, opens lightbox, and hides pixel couple pet while viewing', async () => {
     await renderUnlockedVault()
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
     expect(await screen.findByTestId('gallery-view')).toBeInTheDocument()
     expect(await screen.findByText('第一次去海边')).toBeInTheDocument()
 
@@ -118,11 +146,13 @@ describe('ShiguangApp full experience', () => {
 
   it('decrypts Gallery lightbox, Notes, and Lists cleanly under React StrictMode without hanging or revoking active blobs', async () => {
     await renderUnlockedVault(true)
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
+    await screen.findByTestId('gallery-view')
 
     fireEvent.click((await screen.findByText('第一次去海边')).closest('button')!)
     const lightbox = await screen.findByTestId('photo-lightbox')
     expect(lightbox.parentElement).toBe(document.body)
-    expect(lightbox.querySelector('img')?.getAttribute('src')).toBe('blob:mock-photo')
+    await waitFor(() => expect(lightbox.querySelector('img')?.getAttribute('src')).toBe('blob:mock-photo'))
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '关闭大图' }))
 
@@ -200,6 +230,8 @@ describe('ShiguangApp full experience', () => {
 
   it('shows prominent back-to-directory button on note click and aligns Safari date input in upload modal', async () => {
     await renderUnlockedVault()
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
+    await screen.findByTestId('gallery-view')
 
     // PhotoUploadModal: native date input wrapped inside .sg-input w-full overflow-hidden
     const uploadBtn = screen.getByRole('button', { name: /收入新照片/ })
@@ -232,6 +264,8 @@ describe('ShiguangApp full experience', () => {
 
   it('displays On This Day recall card, cycles memories, and jumps to photo lightbox or notes', async () => {
     await renderUnlockedVault()
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
+    await screen.findByTestId('gallery-view')
 
     const card = await screen.findByTestId('memory-recall-card')
     expect(card).toBeInTheDocument()
@@ -262,6 +296,8 @@ describe('ShiguangApp full experience', () => {
 
   it('supports multi-photo batch selection with filename date detection in upload modal', async () => {
     await renderUnlockedVault()
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
+    await screen.findByTestId('gallery-view')
 
     const uploadBtn = screen.getByRole('button', { name: /收入新照片/ })
     await waitFor(() => expect(uploadBtn).toBeEnabled())
@@ -298,7 +334,7 @@ describe('ShiguangApp full experience', () => {
 
   it('supports gallery polaroid view toggle, lightbox 3D flip + back-note editing, postcard button, and time-capsule notes', async () => {
     await renderUnlockedVault()
-
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
     // 1. Dual view mode toggle persisted in localStorage
     const gallery = await screen.findByTestId('gallery-view')
     expect(gallery.getAttribute('data-view-mode')).toBe('gallery')
@@ -413,6 +449,8 @@ describe('ShiguangApp full experience', () => {
 
   it('supports Daily QnA mutual reveal, Footprint map view, Pixel Mini Room, and Voice Postcards', async () => {
     await renderUnlockedVault()
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
+    await screen.findByTestId('gallery-view')
 
     // 1. Footprint view toggle in GalleryView
     fireEvent.click(screen.getByRole('button', { name: '足迹' }))
@@ -456,6 +494,13 @@ describe('ShiguangApp full experience', () => {
     expect(screen.queryByTestId('qna-partner-pending-banner')).toBeNull()
     expect(screen.getByText(/她已经写好回答啦/)).toBeInTheDocument()
 
+    fireEvent.click(screen.getAllByRole('button', { name: '今天' })[0])
+    expect(screen.getByRole('button', { name: '我是男生' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('换一题悄悄答的')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /1 个待回复/ }))
+    expect(await screen.findByText(/她已经写好回答啦/)).toBeInTheDocument()
+    expect(screen.queryByText('换一题悄悄答的')).toBeNull()
+
     // 3. Pixel Mini Room modal from couple toolbar
     fireEvent.click(screen.getByRole('button', { name: '打开小人儿互动菜单' }))
     fireEvent.click(screen.getByTestId('pet-room-toggle'))
@@ -487,6 +532,8 @@ describe('ShiguangApp full experience', () => {
 
   it('keeps pet fireworks sky unobstructed, opens 8-outfit wardrobe, distinguishes Polaroid board, and drags Pixel Room items', async () => {
     await renderUnlockedVault()
+    fireEvent.click(screen.getAllByRole('button', { name: '相册' })[0])
+    await screen.findByTestId('gallery-view')
 
     // 1. Polaroid scrapbook board + wall-inline flip
     fireEvent.click(screen.getByRole('button', { name: '拍立得' }))
@@ -537,7 +584,7 @@ describe('ShiguangApp full experience', () => {
 
   it('keeps the fixed pet and mobile navigation outside the unlock animation', async () => {
     await renderUnlockedVault()
-    expect(screen.getByTestId('gallery-view').closest('.sg-unseal-bloom')).not.toBeNull()
+    expect(screen.getByTestId('home-view').closest('.sg-unseal-bloom')).not.toBeNull()
     const nav = screen.getByRole('navigation', { name: '移动端主导航' })
     expect(nav.closest('.sg-unseal-bloom')).toBeNull()
     expect(screen.getByTestId('pixel-couple-pet').closest('.sg-unseal-bloom')).toBeNull()

@@ -1,59 +1,66 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PartnerRole, QnaEntry } from '../../vault/types'
-import { pickQuestionForDate } from '../lib/dailyQuestions'
+import { pickQuestionForDate, type DailyQuestion } from '../lib/dailyQuestions'
+import { previousRounds, questionKey, roundId } from '../lib/qnaHistory'
 import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
 import { usePet } from '../pet/PetContext'
 
-const ROLE_STORAGE_KEY = 'shiguang.partnerRole'
-
-function readSavedRole(): PartnerRole {
-  try {
-    return localStorage.getItem(ROLE_STORAGE_KEY) === 'boy' ? 'boy' : 'girl'
-  } catch {
-    return 'girl'
-  }
-}
-
 export function QnaView() {
   const { qna, saveQnaAnswer, canEdit } = useDarkroomVault()
-  const { celebrate } = usePet()
+  const { celebrate, role, setRole, pendingQuestionId, clearPendingQuestion } = usePet()
 
   const today = todayLocalIso()
-  const [role, setRole] = useState<PartnerRole>(readSavedRole)
   const [offset, setOffset] = useState(0)
-  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null)
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(pendingQuestionId)
+  const [topic, setTopic] = useState<DailyQuestion | null>(null)
+  const [custom, setCustom] = useState<string | null>(null)
+  const [year, setYear] = useState('')
+  const [limit, setLimit] = useState(12)
   const [draft, setDraft] = useState('')
   const [editingSelf, setEditingSelf] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const changeRole = (next: PartnerRole) => {
-    setRole(next)
+  const resetDraft = () => {
     setEditingSelf(false)
     setDraft('')
     setError(null)
-    try {
-      localStorage.setItem(ROLE_STORAGE_KEY, next)
-    } catch {
-      /* ignore */
-    }
   }
 
-  const fallbackDaily = pickQuestionForDate(today, offset)
+  useEffect(resetDraft, [role])
+  useEffect(() => {
+    if (!pendingQuestionId) return
+    setSelectedQuestionId(pendingQuestionId)
+    clearPendingQuestion()
+    resetDraft()
+  }, [pendingQuestionId, clearPendingQuestion])
+
+  function choose(id: string | null, next: DailyQuestion | null = null) {
+    resetDraft()
+    setCustom(null)
+    setSelectedQuestionId(id)
+    setTopic(next)
+  }
+
+  const daily = topic ?? pickQuestionForDate(today, offset)
   const selectedFromHistory = selectedQuestionId
     ? qna.find((item) => item.id === selectedQuestionId)
     : undefined
 
   const activeQuestion = selectedFromHistory
     ? { id: selectedFromHistory.id, prompt: selectedFromHistory.question, category: '问答年鉴' }
-    : fallbackDaily
+    : { ...daily, id: roundId(qna, daily.id, today) }
 
   const activeEntry: QnaEntry | undefined = qna.find((item) => item.id === activeQuestion.id)
   const selfAnswer = activeEntry?.[role]?.text?.trim() || ''
   const otherRole: PartnerRole = role === 'girl' ? 'boy' : 'girl'
   const otherAnswer = activeEntry?.[otherRole]?.text?.trim() || ''
   const bothAnswered = Boolean(selfAnswer && otherAnswer)
+  const earlier = previousRounds(qna, activeQuestion.id, activeEntry?.date ?? today)
+  const todaysId = activeEntry && activeEntry.date < today ? roundId(qna, activeEntry.id, today) : null
+  const years = [...new Set(qna.map(entry => entry.date.slice(0, 4)))].sort().reverse()
+  const archive = year ? qna.filter(entry => entry.date.startsWith(year)) : qna
   const pendingFromPartner = qna.find((item) =>
     Boolean(item[otherRole]?.text?.trim() && !item[role]?.text?.trim()),
   )
@@ -79,6 +86,7 @@ export function QnaView() {
       setError(res.reason === 'locked' ? '正在同步或尚未校验，请稍等再试' : '保存失败，请稍后重试')
       return
     }
+    setSelectedQuestionId(activeQuestion.id)
     setEditingSelf(false)
     setDraft('')
     if (otherAnswer) {
@@ -94,7 +102,7 @@ export function QnaView() {
   const revealedCount = qna.filter((e) => Boolean(e.girl?.text?.trim() && e.boy?.text?.trim())).length
 
   return (
-    <section data-testid="qna-view" className="sg-animate-in mx-auto max-w-4xl px-4 pb-28 pt-6 sm:px-6 md:pb-16">
+    <section data-testid="qna-view" className="sg-animate-in mx-auto max-w-4xl px-4 pb-32 pt-6 [overflow-wrap:anywhere] sm:px-6 md:pb-16">
       {/* Header */}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--sg-line)] pb-6">
         <div>
@@ -120,7 +128,7 @@ export function QnaView() {
           <button
             type="button"
             aria-pressed={role === 'girl'}
-            onClick={() => changeRole('girl')}
+            onClick={() => setRole('girl')}
             className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs tracking-wider transition-colors ${
               role === 'girl'
                 ? 'bg-[var(--sg-rose)] text-[#fffaf5] shadow-xs'
@@ -132,7 +140,7 @@ export function QnaView() {
           <button
             type="button"
             aria-pressed={role === 'boy'}
-            onClick={() => changeRole('boy')}
+            onClick={() => setRole('boy')}
             className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs tracking-wider transition-colors ${
               role === 'boy'
                 ? 'bg-[var(--sg-gold)] text-[#fffaf5] shadow-xs'
@@ -153,11 +161,7 @@ export function QnaView() {
           <span>✦ {otherLabel}已写下一道问答等你揭晓</span>
           <button
             type="button"
-            onClick={() => {
-              setSelectedQuestionId(pendingFromPartner.id)
-              setEditingSelf(false)
-              setDraft('')
-            }}
+            onClick={() => choose(pendingFromPartner.id)}
             className="cursor-pointer rounded-full border border-[var(--sg-gold)]/45 bg-[var(--sg-surface-solid)] px-3 py-1 text-[11px] font-medium text-[var(--sg-gold)] transition-colors hover:bg-[var(--sg-gold)] hover:text-[#fffaf5]"
           >
             前往回应 →
@@ -184,26 +188,31 @@ export function QnaView() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {selectedQuestionId && (
+          <div className="flex flex-wrap items-center gap-2">
+            {(selectedQuestionId || offset || topic) ? (
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedQuestionId(null)
-                  setEditingSelf(false)
-                  setDraft('')
+                  choose(null)
+                  setOffset(0)
                 }}
                 className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] text-[var(--sg-ink-soft)] hover:text-[var(--sg-rose)]"
               >
                 回到今日题目
               </button>
-            )}
+            ) : null}
+            <button
+              type="button"
+              className="cursor-pointer rounded-full px-2 py-1 text-xs text-[var(--sg-rose)]"
+              aria-expanded={custom !== null}
+              onClick={() => setCustom(custom === null ? '' : null)}
+            >
+              自己出题
+            </button>
             <button
               type="button"
               onClick={() => {
-                setSelectedQuestionId(null)
-                setEditingSelf(false)
-                setDraft('')
+                choose(null)
                 setOffset((n) => n + 1)
               }}
               className="sg-btn-ghost cursor-pointer rounded-full px-3.5 py-1 text-xs tracking-wider"
@@ -213,9 +222,40 @@ export function QnaView() {
           </div>
         </div>
 
-        <h2 className="relative mt-4 text-lg leading-relaxed tracking-wide text-[var(--sg-ink)] sm:text-xl">
+        {custom !== null && (
+          <form
+              className="relative mt-4 flex flex-wrap gap-2"
+            onSubmit={e => {
+              e.preventDefault()
+              if (custom.trim()) choose(null, { id: 'custom-' + crypto.randomUUID(), prompt: custom.trim(), category: '自选题' })
+            }}
+          >
+            <input
+              aria-label="我的问题"
+                className="sg-input min-w-0 flex-1 rounded-xl px-3 py-2 text-base sm:text-sm"
+              placeholder="想问对方什么？"
+              value={custom}
+              maxLength={120}
+              onChange={e => setCustom(e.target.value)}
+            />
+            <button disabled={!custom.trim()} type="submit" className="sg-btn-primary rounded-full px-4 py-2 text-xs">用这道题</button>
+          </form>
+        )}
+        <h2 className="relative mt-4 text-lg leading-relaxed tracking-wide text-[var(--sg-ink)] [overflow-wrap:anywhere] sm:text-xl">
           {activeQuestion.prompt}
         </h2>
+        {activeEntry && activeEntry.date < today && (
+          <button
+            type="button"
+            className="sg-btn-ghost mt-3 cursor-pointer rounded-full px-3 py-1.5 text-xs"
+            onClick={() => choose(null, { id: questionKey(activeEntry.id), prompt: activeEntry.question, category: '同题再答' })}
+          >
+            {qna.some(e => e.id === todaysId) ? '查看今天的回答' : '今天再答一次'}
+          </button>
+        )}
+        {earlier.length > 0 && !bothAnswered && (
+          <p className="mt-2 text-xs text-[var(--sg-ink-soft)]">这道题曾一起答过。两人写完，就能对照从前的答案。</p>
+        )}
 
         {/* Mutual reveal state or answer form */}
         {bothAnswered && !editingSelf ? (
@@ -235,6 +275,18 @@ export function QnaView() {
               </div>
             </div>
 
+            {earlier.length > 0 && (
+              <details data-testid="qna-comparison" className="rounded-2xl bg-[var(--sg-bg-soft)] p-4 text-sm text-[var(--sg-ink-soft)]">
+                <summary className="cursor-pointer text-[var(--sg-rose)]">同题回望 · 看看从前的我们（{earlier.length}）</summary>
+                {earlier.map(entry => (
+                  <div key={entry.id} className="mt-4 space-y-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <p className="text-xs text-[var(--sg-gold)]">{formatDisplayDate(entry.date)}</p>
+                    <p>女生 · {entry.girl?.text}</p>
+                    <p>男生 · {entry.boy?.text}</p>
+                  </div>
+                ))}
+              </details>
+            )}
             {canEdit && (
               <div className="flex justify-end">
                 <button
@@ -283,7 +335,7 @@ export function QnaView() {
                 </div>
               </div>
             ) : (
-              <form onSubmit={(e) => void handleSave(e)} className="space-y-3">
+              <form onSubmit={(e) => void handleSave(e)} className="scroll-mt-24 scroll-mb-28 space-y-3">
                 {otherAnswer && !selfAnswer && (
                   <p className="rounded-xl bg-[var(--sg-gold-soft)]/60 px-3.5 py-2 text-xs text-[var(--sg-gold)]">
                     ✦ {otherLabel}已经写好回答啦，写下你的回答就能立刻共同揭晓！
@@ -301,7 +353,8 @@ export function QnaView() {
                   }}
                   aria-label="我的问答回答"
                   placeholder={`以「${role === 'girl' ? '女生' : '男生'}」身份悄悄写下回答…`}
-                  className="sg-input block w-full resize-none rounded-2xl px-4 py-3 text-sm leading-relaxed"
+                  onFocus={e => e.currentTarget.closest('form')?.scrollIntoView?.({ block: 'nearest' })}
+                  className="sg-input block w-full resize-none rounded-2xl px-4 py-3 text-base leading-relaxed sm:text-sm"
                 />
 
                 {error && <p role="alert" className="text-xs text-[var(--sg-rose)]">{error}</p>}
@@ -322,7 +375,7 @@ export function QnaView() {
                   <button
                     type="submit"
                     disabled={!canEdit || saving}
-                    className="sg-btn-primary cursor-pointer rounded-full px-5 py-2 text-xs tracking-[0.14em]"
+                    className="sg-btn-primary scroll-mb-28 cursor-pointer rounded-full px-5 py-2 text-xs tracking-[0.14em]"
                   >
                     {saving ? '正在封存…' : '封存我的回答'}
                   </button>
@@ -342,17 +395,24 @@ export function QnaView() {
             </span>
             <span className="h-px flex-1 bg-[var(--sg-line)]" />
             <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-ink-faint)]">
-              {qna.length} 题
+              {archive.length} 篇
             </span>
+            {years.length > 1 && (
+              <select className="sg-input rounded-xl px-2 py-1 text-xs" aria-label="问答年份" value={year}
+                onChange={e => { setYear(e.target.value); setLimit(12) }}>
+                <option value="">全部年份</option>
+                {years.map(y => <option key={y} value={y}>{y} 年</option>)}
+              </select>
+            )}
           </div>
 
           <div className="space-y-4">
-            {qna.map((item) => {
+            {archive.slice(0, limit).map((item) => {
               const girlText = item.girl?.text?.trim() || ''
               const boyText = item.boy?.text?.trim() || ''
               const unlocked = Boolean(girlText && boyText)
               return (
-                <div key={item.id} className="sg-card rounded-2xl p-5">
+                <div key={item.id} className="sg-card rounded-2xl p-5 [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-gold)]">
                       {formatDisplayDate(item.date)}
@@ -360,16 +420,14 @@ export function QnaView() {
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedQuestionId(item.id)
-                        setEditingSelf(false)
-                        setDraft('')
+                        choose(item.id)
                         if (typeof window.scrollTo === 'function') {
                           window.scrollTo({ top: 0, behavior: 'smooth' })
                         }
                       }}
                       className="cursor-pointer text-[11px] text-[var(--sg-ink-soft)] hover:text-[var(--sg-rose)]"
                     >
-                      {unlocked ? '重温 / 修改' : '去写回答 →'}
+                      {unlocked ? '重温 / 修改' : item[role]?.text ? '查看我的回答' : '去写回答 →'}
                     </button>
                   </div>
                   <p className="mt-1.5 text-sm font-medium tracking-wide text-[var(--sg-ink)]">
@@ -399,6 +457,11 @@ export function QnaView() {
                 </div>
               )
             })}
+            {archive.length > limit && (
+              <button className="sg-btn-ghost mx-auto block rounded-full px-4 py-2 text-xs" onClick={() => setLimit(n => n + 12)}>
+                翻看更早的问答
+              </button>
+            )}
           </div>
         </div>
       )}

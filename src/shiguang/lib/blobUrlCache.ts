@@ -54,7 +54,8 @@ export function getOrCreateBlobUrl(
 
   const job = loader()
     .then((bytes) => {
-      if (typeof URL.createObjectURL !== 'function') return null
+      // Locking clears inflight. A late read must not repopulate the next session.
+      if (inflight.get(key) !== job || typeof URL.createObjectURL !== 'function') return null
       const mime = mimeOverride || sniffImageMime(bytes)
       const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
       const entry: CachedBlobEntry = { url, mime }
@@ -62,7 +63,7 @@ export function getOrCreateBlobUrl(
       return entry
     })
     .finally(() => {
-      inflight.delete(key)
+      if (inflight.get(key) === job) inflight.delete(key)
     })
 
   inflight.set(key, job)
@@ -79,4 +80,10 @@ export function clearBlobUrlCache(): void {
     }
   })
   cache.clear()
+}
+
+export function discardBrokenBlobUrl(key: string, url: string) {
+  if (cache.get(key)?.url !== url) return
+  cache.delete(key)
+  URL.revokeObjectURL?.(url)
 }
