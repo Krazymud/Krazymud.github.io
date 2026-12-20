@@ -69,6 +69,10 @@ try {
     return (await (await caches.open(shell)).keys()).map(req => req.url)
   })
   assert.ok(urls.some(u => u.includes('/assets/GalleryView-')))
+  const tabIcon = await page.locator('link[rel="icon"]').getAttribute('href')
+  assert.equal(tabIcon, '/icons/icon-192.png')
+  assert.ok(urls.includes(origin + tabIcon))
+  assert.ok(!urls.includes(origin + '/favicon.svg'))
   assert.ok(!urls.some(u => /vault|ticket/.test(u)))
   console.log('Installed static shell with lazy chunks; no vault or credentials in it')
   const worker = ctx.serviceWorkers()[0]
