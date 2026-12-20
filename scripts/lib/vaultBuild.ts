@@ -92,6 +92,8 @@ export async function buildVault(
   if (prev.moods) manifest.moods = prev.moods
   if (prev.qna) manifest.qna = prev.qna
   if (prev.sharedHome) manifest.sharedHome = prev.sharedHome
+  if (prev.frameLog?.length) manifest.frameLog = prev.frameLog
+  if (prev.whaleLog?.length) manifest.whaleLog = prev.whaleLog
   if (prev.connection) manifest.connection = prev.connection
   Object.assign(manifest, mergePhotoActivity(manifest.photos, prev))
   return { manifest, writes }

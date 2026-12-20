@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Postcard } from './Postcard'
+import { scenes } from './scenes'
+import { FREEZE, LIMIT, PENALTY, firstHit, locate, phaseTime, targets, type Plan, type Role, type Run, type Tap } from './rules'
+
+export type Mark = { id: number; color?: string; number?: number }
+export type Pulse = { tap:Tap; color:string; age:number }
+type Point = {x:number;y:number}
+type BoardProps = {
+  plan:Plan; role:Role; marks:Mark[]; time:number; zoom:boolean; side?:Role
+  click?:(x:number,y:number,slop:number)=>void
+  miss?:Tap
+  pulses?:Pulse[]
+}
+const clamp=(x:number,max:number)=>Math.min(max,Math.max(0,x))
+export function PairBoard({plan,role,marks,time,zoom,side,click,miss,pulses}:BoardProps) {
+  const [pan,setPan]=useState({x:0,y:0})
+  const [cursor,setCursor]=useState<Point|null>(null)
+  const drag=useRef<{at:Point;start:Point;source:number;shift:boolean}|null>(null)
+  const scene=scenes[plan.scene]
+  const changes=targets(plan,side??role).join(',')
+  const translate=(p:Point)=>setPan({x:clamp(p.x+50,100)-50,y:clamp(p.y+50,100)-50})
+  useEffect(()=>{if(!zoom)setPan({x:0,y:0})},[zoom])
+  const style={'--df-time':-time+'ms','--df-x':pan.x+'%','--df-y':pan.y+'%'} as CSSProperties
+  return <div className={'df-pair'+(zoom?' zoom':'')} style={style} data-testid="frame-pair">
+    {[0,1].map(n=><div className="df-card" key={n} data-side={n?'B':'A'}
+      role="group" aria-label={n?'右图 B':'原图 A'} tabIndex={click?0:undefined}
+      onPointerDown={e=>{
+        if(!e.isPrimary||e.button!==0)return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current={at:{x:e.clientX,y:e.clientY},start:pan,source:e.pointerId,shift:false}
+        setCursor(null)
+      }}
+      onPointerMove={e=>{
+        const d=drag.current
+        if(!d||d.source!==e.pointerId)return
+        const dx=e.clientX-d.at.x,dy=e.clientY-d.at.y
+        if(Math.hypot(dx,dy)>9)d.shift=true
+        if(d.shift&&zoom){
+          const r=e.currentTarget.getBoundingClientRect()
+          translate({x:d.start.x+100*dx/r.width,y:d.start.y+100*dy/r.height})
+        }
+      }}
+      onPointerCancel={()=>{drag.current=null}}
+      onPointerUp={e=>{
+        const d=drag.current
+        if(!d||d.source!==e.pointerId)return
+        drag.current=null
+        if(!click||d.shift||Math.hypot(e.clientX-d.at.x,e.clientY-d.at.y)>10)return
+        const rect=e.currentTarget.firstElementChild!.getBoundingClientRect()
+        click(Math.round(clamp((e.clientX-rect.left)*720/rect.width,720)),Math.round(clamp((e.clientY-rect.top)*480/rect.height,480)),14*720/rect.width)
+      }}
+      onKeyDown={e=>{
+        if(!click || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter',' '].includes(e.key))return
+        e.preventDefault()
+        const pt=cursor??{x:360,y:240}
+        const step=e.shiftKey?5:23
+        if(e.key==='Enter'||e.key===' '){click(pt.x,pt.y,26);return}
+        const x=clamp(pt.x+step*(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft')),720)
+        const y=clamp(pt.y+step*(Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')),480)
+        setCursor({x,y})
+        if(zoom)translate({x:100-x/3.6,y:100-y/2.4})
+      }}>
+      <div className="df-plane">
+        <Postcard index={plan.scene} changes={n?changes:''} motion={plan.motion.join(',')}/>
+        <svg className="df-ink" aria-hidden="true" viewBox="0 0 720 480">
+          {marks.map(({id,color,number})=>{
+            const spot=scene.spots[id]
+            const r=spot.radius+7
+            return <g key={id} transform={`translate(${spot.x} ${spot.y})`}>
+              <circle r={r+1} stroke="white" strokeWidth="8" fill="none"/>
+              <circle r={r} stroke={color??'#0f6c58'} strokeWidth="5" fill="none"/>
+              {number!==undefined&&<><circle cx={r*.68} cy={-r*.69} r="14" fill={color??'#0f6c58'}/>
+                <text x={r*.68} y={-r*.69+7} textAnchor="middle" fontSize="21" fontWeight="bold" fill="white">{number}</text></>}
+            </g>
+          })}
+          {miss&&<path transform={`translate(${miss[2]} ${miss[3]})`} d="m-11-11 22 22m0-22-22 22" stroke="#db2747" strokeLinecap="round" strokeWidth="8"/>}
+          {pulses?.map(({tap,color,age},i)=><g key={i} transform={`translate(${tap[2]} ${tap[3]})`} opacity={1-age}>
+            <circle r={10+age*27} fill="none" stroke={color} strokeWidth="5"/>
+            <circle r="12" fill={color} stroke="#fff" strokeWidth="3"/>
+            {tap[1]<0&&<path stroke="white" strokeWidth="3" d="M-5-5 5 5M-5 5 5-5"/>}
+          </g>)}
+          {cursor&&<circle cx={cursor.x} cy={cursor.y} r="12" stroke="#fff" strokeWidth="4" fill="#14284788"/>}
+        </svg>
+      </div>
+    </div>)}
+  </div>
+}
+
+export function PlayRound({plan,role,finish,interrupt,asyncMode,subtitle,beep}:{
+  plan:Plan; role:Role; finish:(run:Run)=>void; interrupt:()=>void; asyncMode:boolean
+  subtitle:string; beep:(freq:number)=>void
+}) {
+  const [elapsed,setElapsed]=useState(0)
+  const [zoom,setZoom]=useState(false)
+  const [ask,setAsk]=useState(false)
+  const [taps,setTaps]=useState<Tap[]>([])
+  const [freeze,setFreeze]=useState<number>()
+  const data=useRef<Run>({taps:[],end:0})
+  const start=useRef<number|null>(null)
+  const finished=useRef(false)
+  const latest=useRef({finish,interrupt,asyncMode})
+  latest.current={finish,interrupt,asyncMode}
+  const found=taps.filter(t=>t[1]>=0)
+  const last=taps.at(-1)
+  const locked=last?.[1]===-1 ? Math.max(0,last[0]+PENALTY-elapsed) : 0
+  const still=freeze!==undefined && elapsed<freeze+FREEZE
+  function now(){
+    return start.current===null?0:Math.round(clamp(performance.now()-start.current,LIMIT))
+  }
+  function submit(){
+    if(finished.current)return
+    finished.current=true
+    latest.current.finish({...data.current,end:now()})
+  }
+  useEffect(()=>{
+    let animation=0
+    let frame=0
+    start.current=performance.now()
+    function tick(){
+      if(finished.current)return
+      const t=now()
+      if(t>=LIMIT){submit();return}
+      if(t>=frame){setElapsed(t);frame=t+(plan.motion.length?32:75)}
+      animation=requestAnimationFrame(tick)
+    }
+    function onAway(){
+      if(finished.current)return
+      if(latest.current.asyncMode)submit()
+      else{finished.current=true;latest.current.interrupt()}
+    }
+    function hide(){if(document.hidden)onAway()}
+    document.addEventListener('visibilitychange',hide)
+    window.addEventListener('pagehide',onAway)
+    window.addEventListener('blur',onAway)
+    tick()
+    return ()=>{
+      cancelAnimationFrame(animation)
+      document.removeEventListener('visibilitychange',hide)
+      window.removeEventListener('pagehide',onAway)
+      window.removeEventListener('blur',onAway)
+    }
+  },[plan.motion.length])
+
+  function hit(x:number,y:number,slop:number){
+    if(finished.current||ask)return
+    const at=now()
+    if(at>=LIMIT){submit();return}
+    const current=data.current
+    const recent=current.taps.at(-1)
+    if(recent?.[1]===-1&&at<recent[0]+PENALTY)return
+    const id=locate(plan,role,x,y,slop)
+    if(id>=0&&firstHit(current,id)!==undefined)return
+    const updated:Tap[]=[...current.taps,[at,id,x,y]]
+    data.current={...current,taps:updated}
+    setTaps(updated);setElapsed(at)
+    beep(id<0?140:580+found.length*77)
+    if(updated.filter(t=>t[1]>=0).length===targets(plan,role).length)submit()
+  }
+  return <section className="df-play" data-testid="frame-round">
+    <div className="df-playtop">
+      <div><small>{subtitle}</small><h2>{scenes[plan.scene].name}</h2></div>
+      <b className={elapsed>=35000?'df-late':''} data-testid="frame-seconds">{Math.ceil((LIMIT-elapsed)/1000)}<small> 秒</small></b>
+      <button type="button" className="df-small" onClick={()=>setAsk(true)}>交卷</button>
+    </div>
+    <div className="df-meter"><span style={{width:(1-elapsed/LIMIT)*100+'%'}}/></div>
+    <PairBoard plan={plan} role={role} click={hit} miss={locked?last:undefined} zoom={zoom}
+      marks={found.map(t=>({id:t[1]}))} time={phaseTime(elapsed,freeze)}/>
+    <div className="df-tools">
+      <b data-testid="frame-found">{found.length} / {targets(plan,role).length}</b>
+      <span role="status" className={locked?'df-late':''}>{locked?'误点 · '+(locked/1000).toFixed(1)+' 秒':
+        still?'已定格 · 计时继续':zoom?'拖动双图':'点任一张图'}</span>
+      {!!plan.motion.length&&<button disabled={freeze!==undefined} className="df-small" onClick={()=>{
+        const t=now();data.current.freeze=t;setFreeze(t)
+      }}>{freeze===undefined?'定格 2 秒':'已用'}</button>}
+      <button className="df-small" aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?'还原':'放大'}</button>
+    </div>
+    {ask&&<div className="df-scrim"><div className="df-slip" role="dialog" aria-label="提前交卷">
+      <h2>提前交卷？</h2><p>已找到 {found.length} 处。比赛仍在计时，交卷后不能补点。</p>
+      <div className="df-actions"><button className="df-small" onClick={()=>setAsk(false)}>继续找</button>
+        <button className="df-primary" onClick={submit}>确认交卷</button></div>
+    </div></div>}
+  </section>
+}

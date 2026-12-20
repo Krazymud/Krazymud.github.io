@@ -507,6 +507,8 @@ export function PixelRoomModal({ open, stats, outfit: localOutfit = 'default', o
         </div>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <button type="button" onClick={() => { setActiveTab('inn'); onClose() }} className="sg-btn-ghost rounded-full px-3 py-2">云鲸旅店</button>
+          <button type="button" onClick={() => { setActiveTab('frame'); onClose() }} className="sg-btn-ghost rounded-full px-3 py-2">差一帧</button>
           <button type="button" onClick={() => interact('tea-table')} className="sg-btn-ghost rounded-full px-3 py-2">播放回忆动画</button>
           {localPieces.length > 0 && <button type="button" disabled={saving} className="sg-btn-ghost rounded-full px-3 py-2"
             onClick={() => {

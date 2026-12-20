@@ -18,6 +18,8 @@ import { GitHubWriteError, SYNC_PENDING } from './github'
 import type { FetchBytes } from './repo'
 import { editedActivity } from './photoActivity'
 import { editedHome } from './sharedHome'
+import type { FrameMove } from './frameLog'
+import type { WhaleMove } from './whaleLog'
 import { fetchStsTicket, ticketValid, type StsCreds } from './stsTicket'
 import type { CoupleMoods, HomeChange, ListItem, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
 import { GATE_DENIED } from './vaultErrors'
@@ -35,6 +37,8 @@ import {
   mergeWorking,
   openWorking,
   rebasePlans,
+  postFrame,
+  playWhale,
   saveList as saveWorkingList,
   saveNote as saveWorkingNote,
   saveQnaAnswer as saveWorkingQnaAnswer,
@@ -107,6 +111,8 @@ function onlyEdits(working: WorkingVault): WorkingVault {
       ...editedActivity(working.manifest, working.updatedAt),
       connection: working.updatedAt.connection !== undefined ? working.manifest.connection : undefined,
       sharedHome: editedHome(working.manifest.sharedHome, working.updatedAt),
+      frameLog: working.manifest.frameLog?.filter(e => working.updatedAt[`frame/${e.id}`] !== undefined),
+      whaleLog: working.manifest.whaleLog?.filter(e => working.updatedAt[`whale/${e.id}`] !== undefined),
     },
   }
 }
@@ -539,6 +545,9 @@ export function useVaultMutate(options: {
         // Restore it as read-only context, never as an upload. A later authoritative
         // read can still remove the photo and its links if the partner deleted it.
         if (loadedAt === null) {
+          // Keep the replay history offline. Only marked events will be sent on rebase.
+          edits.manifest.frameLog = pending.manifest.frameLog
+          edits.manifest.whaleLog = pending.manifest.whaleLog
           const links = new Set(edits.manifest.photoReplies?.map(r => r.photoSource))
           for (const pair of edits.manifest.dailyPairs ?? []) {
             if (pair.girl) links.add(pair.girl.photoSource)
@@ -757,6 +766,11 @@ export function useVaultMutate(options: {
       if (unsyncedRef.current) return exclusive(syncPending)
       return exclusive(() => pullFromCos({ silent: false, force: true }))
     },
+    pollFrames: () => pullFromCos({ silent: true, force: true }),
+    postFrame: (role: PartnerRole, move: FrameMove) =>
+      mutate(async w => postFrame(w, role, move, clockRef.current)),
+    playWhale: (role: PartnerRole, move: WhaleMove) =>
+      mutate(async w => playWhale(w, role, move, clockRef.current)),
     changeConnection: (role: PartnerRole, change: ConnectionChange) =>
       mutate(async w => changeConnection(w, role, change, clockRef.current)),
     saveNote: (input: {
