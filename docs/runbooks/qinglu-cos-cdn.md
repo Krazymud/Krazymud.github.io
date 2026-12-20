@@ -180,7 +180,7 @@ Upload `scf/sts-issuer.zip` to a **Node.js** SCF function (handler `index.main_h
 | 500 | `{ "error": "sts" }` | STS credential mint failed |
 | 503 | `{ "error": "configuration" }` | Required issuer configuration is missing |
 
-The Pages workflow does not deploy this function. Deploy SCF separately and confirm the gateway provides client IP metadata. If the metadata is absent, callers share the per-instance fallback limit. Verify the authorized browser flow without copying request bodies or credentials to logs.
+The Pages workflow does not deploy this function. Deploy SCF separately and confirm the gateway supplies client IP metadata or the [SCF function URL](https://cloud.tencent.com/document/product/583/96099) sets `x-scf-remote-addr` when metadata is absent. Missing, invalid or conflicting addresses share a fallback limit of 30 requests per minute per instance. Verify the authorized browser flow without copying request bodies or credentials to logs.
 
 ## Release sequencing (COS vault cutover)
 

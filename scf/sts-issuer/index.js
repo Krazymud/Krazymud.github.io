@@ -1,3 +1,5 @@
+const { isIP } = require('node:net')
+const { URL } = require('node:url')
 const STS = require('qcloud-cos-sts')
 
 /** @type {Map<string, { count: number; windowStart: number }>} */
@@ -7,9 +9,30 @@ const RATE_WINDOW_MS = 60_000
 const RATE_MAX_PER_WINDOW = 30
 let nextSweep = 0
 
+function normalizeIp(value) {
+  if (typeof value !== 'string') return 'unknown'
+  const ip = value.trim()
+  if (ip.includes('%')) return 'unknown' // Reject IPv6 zone identifiers.
+  switch (isIP(ip)) {
+    case 4: return ip
+    case 6: return new URL(`http://[${ip}]/`).hostname.slice(1, -1)
+    default: return 'unknown'
+  }
+}
+
 function clientIp(event) {
   const ctx = event.requestContext || {}
-  return ctx.sourceIp || ctx.identity?.sourceIp || ctx.http?.sourceIp || event.clientIp || 'unknown'
+  const source = ctx.sourceIp || ctx.identity?.sourceIp || ctx.http?.sourceIp || event.clientIp
+  if (source) return normalizeIp(source)
+
+  let address
+  for (const [key, value] of Object.entries(event.headers || {})) {
+    if (key.toLowerCase() !== 'x-scf-remote-addr') continue
+    const ip = normalizeIp(value)
+    if (address && address !== ip) return 'unknown'
+    address = ip
+  }
+  return address || 'unknown'
 }
 
 function rateLimited(ip) {
