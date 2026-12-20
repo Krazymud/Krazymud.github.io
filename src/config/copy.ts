@@ -18,7 +18,6 @@ export const copy = {
     preparing: '还在整理回忆，稍等一下再试',
     needGate: '请点右上角上锁后重新输入口令，再保存',
     openSync: '查看同步状态',
-    gateDenied: '云端同步校验失败，请确认服务端 STS_GATE 与口令一致',
     busy: '正在同步，稍等片刻再修改',
     blobFailed: '读不到之前的内容，请检查网络或重新解锁后再试',
     badTitle: '请先写个标题',

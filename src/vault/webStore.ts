@@ -1,10 +1,11 @@
 import { GARAGE_DB, GARAGE_DB_VERSION, upgradeGarageDb } from './db'
+import { decryptJson, encryptJson, type VaultKey } from './crypto'
 import type { WebDoc } from './web'
 
 export interface WebStore {
-  /** IndexedDB key `token`; value is the COS sync gate secret (not a GitHub PAT). */
-  loadToken(): Promise<string | null>
-  saveToken(token: string): Promise<void>
+  /** The sync gate stays sealed on disk, including on devices with automatic unlock. */
+  loadToken(dek: VaultKey): Promise<string | null>
+  saveToken(token: string, dek: VaultKey): Promise<void>
   forgetToken(): Promise<void>
   loadPending(): Promise<string | null>
   savePending(text: string): Promise<void>
@@ -62,9 +63,33 @@ export function createWebStore(factory: IDBFactory | null): WebStore | null {
     return typeof value === 'string' ? value : null
   }
 
+  async function sealGate(gate: string, dek: VaultKey) {
+    return { sealedGate: await encryptJson(dek, { gate }) }
+  }
+
   return {
-    loadToken: () => get(TOKEN),
-    saveToken: (token) => run('readwrite', (store) => store.put(token, TOKEN)).then(() => undefined),
+    async loadToken(dek) {
+      const value = await run<unknown>('readonly', store => store.get(TOKEN))
+      if (typeof value === 'string' && value) {
+        // Upgrade legacy records only if another tab hasn't locked or replaced the gate.
+        const sealed = await sealGate(value, dek)
+        const current = await run('readwrite', store => {
+          const check = store.get(TOKEN)
+          check.onsuccess = () => {
+            if (check.result === value) store.put(sealed, TOKEN)
+          }
+          return check
+        })
+        if (current === value) return value
+        // A simultaneous unlock may already have upgraded this record.
+        return readGate(current, dek)
+      }
+      return readGate(value, dek)
+    },
+    async saveToken(token, dek) {
+      const sealed = await sealGate(token, dek)
+      await run('readwrite', store => store.put(sealed, TOKEN))
+    },
     forgetToken: () => run('readwrite', (store) => store.delete(TOKEN)).then(() => undefined),
     loadPending: () => get(PENDING),
     savePending: (text) => run('readwrite', (store) => store.put(text, PENDING)).then(() => undefined),
@@ -76,6 +101,12 @@ export function createWebStore(factory: IDBFactory | null): WebStore | null {
     saveVaultPending: (text) => run('readwrite', (store) => store.put(text, VAULT_PENDING)).then(() => undefined),
     clearVaultPending: () => run('readwrite', (store) => store.delete(VAULT_PENDING)).then(() => undefined),
   }
+}
+
+async function readGate(value: unknown, dek: VaultKey): Promise<string | null> {
+  if (!value || typeof value !== 'object' || !('sealedGate' in value) || typeof value.sealedGate !== 'string') return null
+  const data = await decryptJson<{ gate: string }>(dek, value.sealedGate).catch(() => null)
+  return typeof data?.gate === 'string' ? data.gate : null
 }
 
 export function defaultWebStore(): WebStore | null {

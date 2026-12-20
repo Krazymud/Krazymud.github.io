@@ -453,7 +453,7 @@ export function useVaultMutate(options: {
       let savedGate: string | null = explicitGate
       if (!savedGate && current) {
         try {
-          savedGate = await current.loadToken()
+          savedGate = await current.loadToken(dek)
         } catch {
           savedGate = null
         }
@@ -686,7 +686,7 @@ export function useVaultMutate(options: {
       const current = storeRef.current
       const next = value.trim()
       if (next === '' || phaseRef.current === 'loading') return
-      if (current) await current.saveToken(next)
+      if (current) await current.saveToken(next, dek)
       gateRef.current = next
       ticketRef.current = null
       setToken(next)

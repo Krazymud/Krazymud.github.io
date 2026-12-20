@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it, vi } from 'vitest'
-import { decryptBytes, encryptBytes } from './crypto'
+import { decryptBytes, encryptBytes, generateDek } from './crypto'
 import { createKeyStore } from './keyStore'
 import { emptyWebDoc } from './web'
 import { createWebStore, loadPendingDoc, loadSyncedDoc } from './webStore'
@@ -38,20 +38,47 @@ describe('createWebStore', () => {
     const webs = createWebStore(factory)!
     const saved = await keys.load()
     const sealed = await encryptBytes(saved!, new Uint8Array([7]))
-    await webs.saveToken('github-token')
+    await webs.saveToken('github-token', saved!)
     await webs.savePending('{"version":1,"sealed":"abc"}')
     await webs.saveSynced('{"version":1,"sealed":"synced"}')
     await keys.clear()
 
     expect(await keys.load()).toBeNull()
-    expect(await webs.loadToken()).toBe('github-token')
+    expect(await webs.loadToken(saved!)).toBe('github-token')
     expect(await webs.loadPending()).toBe('{"version":1,"sealed":"abc"}')
     expect(await webs.loadSynced()).toBe('{"version":1,"sealed":"synced"}')
     expect(await decryptBytes(saved!, sealed)).toEqual(new Uint8Array([7]))
     await webs.forgetToken()
-    expect(await webs.loadToken()).toBeNull()
+    expect(await webs.loadToken(saved!)).toBeNull()
     expect(await webs.loadPending()).toBe('{"version":1,"sealed":"abc"}')
     expect(await webs.loadSynced()).toBe('{"version":1,"sealed":"synced"}')
+  })
+
+  it('seals legacy and new gates without affecting pending edits or accepting a different key', async () => {
+    const factory = new IDBFactory()
+    const web = createWebStore(factory)!
+    const dek = await generateDek()
+    await web.saveVaultPending('encrypted-edits')
+    const db = await new Promise<IDBDatabase>(resolve => {
+      const request = factory.open('midnight-garage')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const raw = () => new Promise<unknown>(resolve => {
+      const request = db.transaction('vault-web').objectStore('vault-web').get('token')
+      request.onsuccess = () => resolve(request.result)
+    })
+    db.transaction('vault-web', 'readwrite').objectStore('vault-web').put('legacy passphrase', 'token')
+    expect(await Promise.all([web.loadToken(dek), web.loadToken(dek)])).toEqual(['legacy passphrase', 'legacy passphrase'])
+    expect(await raw()).toEqual({ sealedGate: expect.any(String) })
+    expect(JSON.stringify(await raw())).not.toContain('legacy passphrase')
+    await web.saveToken('replacement secret', dek)
+    expect(JSON.stringify(await raw())).not.toContain('replacement secret')
+    expect(await web.loadToken(await generateDek())).toBeNull()
+    expect(await web.loadToken(dek)).toBe('replacement secret')
+    await web.forgetToken()
+    expect(await raw()).toBeUndefined()
+    expect(await web.loadVaultPending()).toBe('encrypted-edits')
+    db.close()
   })
 
   it('drops a pending document it cannot open and does not upload it', async () => {

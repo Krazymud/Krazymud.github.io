@@ -105,7 +105,7 @@ export function usePianoPlayer(): PianoPlayer {
 
   useEffect(() => {
     const el = audioRef.current
-    if (!el) return
+    if (!el || !playing) return
     const onEnded = () => {
       const nextIdx = (trackIndex + 1) % PLAYLIST.length
       setTrackIndex(nextIdx)
@@ -113,7 +113,7 @@ export function usePianoPlayer(): PianoPlayer {
     }
     el.addEventListener('ended', onEnded)
     return () => el.removeEventListener('ended', onEnded)
-  }, [trackIndex, playIndex])
+  }, [trackIndex, playIndex, playing])
 
   useEffect(() => {
     return () => {

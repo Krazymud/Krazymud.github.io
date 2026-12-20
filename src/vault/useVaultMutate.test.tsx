@@ -133,7 +133,7 @@ beforeEach(async () => {
   vault = await makeTestVault()
   manifest = await decryptJson<VaultManifest>(vault.dek, vault.file.manifest)
   store = createWebStore(new IDBFactory())!
-  await store.saveToken('tok')
+  await store.saveToken('tok', vault.dek)
   putVaultUpdate.mockReset()
   readVaultFile.mockReset()
   readBlobFile.mockReset()
@@ -268,7 +268,7 @@ describe('useVaultMutate', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存令牌' }))
 
     await waitFor(() => expect(saveButton()).toBeEnabled())
-    expect(await store.loadToken()).toBe('late-token')
+    expect(await store.loadToken(vault.dek)).toBe('late-token')
     expect(readVaultFile).toHaveBeenCalled()
     expect(fetchStsTicket).toHaveBeenCalledWith(expect.objectContaining({ gate: 'late-token' }))
     expect(putVaultUpdate).not.toHaveBeenCalled()
@@ -278,7 +278,7 @@ describe('useVaultMutate', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '忘记令牌' }))
     await waitFor(() => expect(saveButton()).toBeDisabled())
-    expect(await store.loadToken()).toBeNull()
+    expect(await store.loadToken(vault.dek)).toBeNull()
   })
 
   it('starts from the vault in the repository when a token is saved', async () => {

@@ -5,25 +5,23 @@ const rateByIp = new Map()
 
 const RATE_WINDOW_MS = 60_000
 const RATE_MAX_PER_WINDOW = 30
+let nextSweep = 0
 
 function clientIp(event) {
-  const headers = event.headers || event.headerParameters || {}
-  const forwarded =
-    headers['x-forwarded-for'] ||
-    headers['X-Forwarded-For'] ||
-    headers['x-real-ip'] ||
-    headers['X-Real-Ip']
-  if (forwarded) {
-    return String(forwarded).split(',')[0].trim()
-  }
   const ctx = event.requestContext || {}
-  return ctx.sourceIp || ctx.identity?.sourceIp || 'unknown'
+  return ctx.sourceIp || ctx.identity?.sourceIp || ctx.http?.sourceIp || event.clientIp || 'unknown'
 }
 
 function rateLimited(ip) {
   const now = Date.now()
+  if (now >= nextSweep) {
+    for (const [key, value] of rateByIp) {
+      if (now - value.windowStart >= RATE_WINDOW_MS) rateByIp.delete(key)
+    }
+    nextSweep = now + RATE_WINDOW_MS
+  }
   let entry = rateByIp.get(ip)
-  if (!entry || now - entry.windowStart > RATE_WINDOW_MS) {
+  if (!entry || now - entry.windowStart >= RATE_WINDOW_MS) {
     entry = { count: 0, windowStart: now }
     rateByIp.set(ip, entry)
   }
@@ -37,6 +35,7 @@ function jsonResponse(statusCode, body, extraHeaders = {}) {
     statusCode,
     headers: {
       'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
       'Access-Control-Allow-Origin': cors,
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
@@ -62,6 +61,12 @@ exports.main_handler = async (event) => {
     }
   }
 
+  if (method !== 'POST') return jsonResponse(405, { error: 'method' }, { Allow: 'POST, OPTIONS' })
+  if (!['STS_GATE', 'COS_SECRET_ID', 'COS_SECRET_KEY', 'STS_RESOURCE'].every(key => process.env[key]?.trim())) {
+    return jsonResponse(503, { error: 'configuration' })
+  }
+  if (rateLimited(clientIp(event))) return jsonResponse(429, { error: 'rate' })
+
   let body
   try {
     body =
@@ -70,13 +75,8 @@ exports.main_handler = async (event) => {
     return jsonResponse(400, { error: 'body' })
   }
 
-  if (body.gate !== process.env.STS_GATE) {
+  if (typeof body?.gate !== 'string' || body.gate !== process.env.STS_GATE) {
     return jsonResponse(401, { error: 'gate' })
-  }
-
-  const ip = clientIp(event)
-  if (rateLimited(ip)) {
-    return jsonResponse(429, { error: 'rate' })
   }
 
   let credential
@@ -105,10 +105,11 @@ exports.main_handler = async (event) => {
         (err, data) => (err ? reject(err) : resolve(data)),
       )
     })
-  } catch (err) {
-    const detail = err && typeof err.message === 'string' ? err.message : String(err || 'unknown')
-    console.error('STS.getCredential failed:', detail)
-    return jsonResponse(500, { error: 'sts', detail })
+    if (!credential?.credentials?.tmpSecretId || !credential.credentials.tmpSecretKey ||
+        !credential.credentials.sessionToken || !credential.expiredTime) throw new Error('Incomplete STS response')
+  } catch {
+    console.error('STS.getCredential failed')
+    return jsonResponse(500, { error: 'sts' })
   }
 
   return jsonResponse(200, {

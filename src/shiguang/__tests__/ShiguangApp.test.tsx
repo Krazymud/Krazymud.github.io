@@ -6,8 +6,9 @@ import { clearBlobUrlCache } from '../lib/blobUrlCache'
 import { makeTestVault, TEST_PASSPHRASE } from '../../vault/testVault'
 
 vi.mock('../../audio/sound', () => ({ play: vi.fn(async () => undefined) }))
+vi.mock('../../vault/cosConfig', () => ({ COS_VAULT_CONFIG: {}, STS_ISSUER_URL: 'https://issuer.test/ticket' }))
 
-async function renderUnlockedVault(strict = false, webFetch?: typeof fetch) {
+async function renderUnlockedVault(strict = false, webFetch: typeof fetch = async () => new Response(null, { status: 503 })) {
   const vault = await makeTestVault()
   const ui = <DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={null} webFetch={webFetch} />
   render(strict ? <StrictMode>{ui}</StrictMode> : ui)

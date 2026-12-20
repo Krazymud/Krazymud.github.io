@@ -19,6 +19,7 @@ type DarkroomState =
   | { status: 'loading' }
   | { status: 'empty' }
   | { status: 'error' }
+  | { status: 'locking'; file: VaultFile }
   | { status: 'locked'; file: VaultFile; notice?: string }
   | { status: 'ready'; file: VaultFile; session: VaultSession; gate?: string; autoUnlocked?: boolean }
 
@@ -59,7 +60,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
       const saved = store ? await store.load().catch(() => null) : null
       if (saved) {
         const savedGate = resolvedWebStore
-          ? await resolvedWebStore.loadToken().catch(() => null)
+          ? await resolvedWebStore.loadToken(saved).catch(() => null)
           : null
         if (resolvedWebStore === null || Boolean(savedGate)) {
           try {
@@ -98,7 +99,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
       if (store) await store.save(session.dek).catch(() => undefined)
       const trimmed = passphrase.trim()
       if (resolvedWebStore && trimmed !== '') {
-        await resolvedWebStore.saveToken(trimmed).catch(() => undefined)
+        await resolvedWebStore.saveToken(trimmed, session.dek).catch(() => undefined)
       }
       void play('unseal')
       setState({
@@ -114,30 +115,33 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
   )
 
   const resetCredentials = useCallback(
-    (notice?: string) => {
+    async (notice?: string) => {
       clearBlobUrlCache()
-      void store?.clear().catch(() => undefined)
-      void resolvedWebStore?.forgetToken().catch(() => undefined)
-      setState((prev) =>
-        prev.status === 'ready'
-          ? { status: 'locked', file: prev.file, ...(notice ? { notice } : {}) }
-          : prev,
-      )
+      // Remove private content immediately, then wait for both IndexedDB commits.
+      // A reload from the unlock screen must not interrupt credential removal.
+      setState(prev => prev.status === 'ready' ? { status: 'locking', file: prev.file } : prev)
+      const results = await Promise.allSettled([store?.clear(), resolvedWebStore?.forgetToken()])
+      const warning = results.some(result => result.status === 'rejected')
+        ? '未能清除本机保存的解锁信息，请在离开前检查浏览器存储。'
+        : notice
+      setState(prev => prev.status === 'locking' ? { status: 'locked', file: prev.file, notice: warning } : prev)
     },
     [store, resolvedWebStore],
   )
 
   const lock = useCallback(() => {
-    resetCredentials()
+    void resetCredentials()
   }, [resetCredentials])
 
   const handleAutoGateDenied = useCallback(() => {
-    resetCredentials('本地记住的口令已失效，请重新输入口令')
+    void resetCredentials('本地记住的口令已失效，请重新输入口令')
   }, [resetCredentials])
 
   useImmersive(true)
 
   switch (state.status) {
+    case 'locking':
+      return <div className="min-h-dvh" aria-busy="true"><AmbientBackdrop /></div>
     case 'loading':
       return (
         <div className="relative flex min-h-dvh flex-col items-center justify-center gap-3.5 px-4">
@@ -193,7 +197,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
           webFetch={webFetch}
           initialGate={state.gate}
         >
-          <div data-testid="darkroom-ready" className="relative min-h-dvh">
+          <div data-testid="darkroom-ready" className="sg-unlocked relative min-h-dvh">
             <PetProvider>
               <ShiguangApp justUnsealed={state.autoUnlocked === false} />
             </PetProvider>

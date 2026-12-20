@@ -31,10 +31,11 @@ jobs:
           VITE_COS_REGION: ${{ vars.VITE_COS_REGION }}
           VITE_STS_ISSUER_URL: ${{ vars.VITE_STS_ISSUER_URL }}
         run: npm run build
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
       - name: Sync dist to COS
+        id: cos
         if: vars.COS_SYNC_ENABLED == 'true'
         continue-on-error: true
         env:
@@ -46,6 +47,11 @@ jobs:
           CDN_DOMAIN: ${{ vars.CDN_DOMAIN }}
           CDN_PURGE_URLS: ${{ secrets.CDN_PURGE_URLS }}
         run: npx tsx scripts/sync-cos-site.ts dist
+      - name: Report incomplete COS deployment
+        if: steps.cos.outcome == 'failure'
+        run: |
+          echo '::warning::COS sync failed. Verify the CDN separately from GitHub Pages.'
+          echo 'COS sync failed. Check the sync step before announcing the release.' >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: build
@@ -55,4 +61,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

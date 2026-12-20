@@ -22,7 +22,7 @@ describe('fetchStsTicket', () => {
     expect(creds.sessionToken).toBe('c')
     expect(fetchImpl).toHaveBeenCalledWith(
       'https://example.com/sts',
-      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({ method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit' }),
     )
   })
 
@@ -37,7 +37,18 @@ describe('fetchStsTicket', () => {
     ).rejects.toEqual(new GitHubWriteError(GATE_DENIED))
   })
 
-  it('surfaces detail on 500 sts errors', async () => {
+  it.each(['', 'http://example.com/sts', '/undefined'])('does not send a gate to an unsafe or missing URL %s', async issuerUrl => {
+    const api = vi.fn()
+    await expect(fetchStsTicket({ fetch: api, issuerUrl, gate: 'test' })).rejects.toThrow()
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  it('rejects incomplete credentials', async () => {
+    await expect(fetchStsTicket({ fetch: async () => Response.json({}), issuerUrl: 'https://example.com', gate: 'test' }))
+      .rejects.toThrow('Invalid STS response')
+  })
+
+  it('does not surface internal details on 500 sts errors', async () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({ error: 'sts', detail: 'AuthFailure.SecretIdNotFound' }, { status: 500 }),
     )
@@ -47,7 +58,7 @@ describe('fetchStsTicket', () => {
         issuerUrl: 'https://example.com/sts',
         gate: 'secret',
       }),
-    ).rejects.toThrow('STS issuer 500: sts (AuthFailure.SecretIdNotFound)')
+    ).rejects.toThrow(/^STS issuer 500$/)
   })
 })
 

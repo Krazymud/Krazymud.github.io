@@ -127,15 +127,14 @@ function isRetryablePut(status: number, body: string): boolean {
   return false
 }
 
-/** Upload order: hashed assets + radio music first, HTML, then other, vault last. */
+/** Required assets must be available before any entry page refers to them. */
 export function uploadOrder(relPaths: string[]): string[] {
   const rank = (rel: string): number => {
-    const base = path.posix.basename(rel)
+    if (isHtmlEntry(rel)) return 1
     if (rel.includes('/assets/') || rel.startsWith('assets/')) return 0
     if (rel.includes('/darkroom/music/') || rel.startsWith('darkroom/music/')) return 0
-    if (base === 'index.html' || base === '404.html') return 1
     if (rel.startsWith('vault/') || rel.includes('/vault/')) return 3
-    return 2
+    return isOptionalUpload(rel) ? 2 : 0
   }
   return [...relPaths].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
@@ -169,7 +168,8 @@ export async function putWithRetries(
       const response = await put()
       if (response.ok) return
       const text = await response.text().catch(() => '')
-      lastError = `PUT ${key} failed: ${response.status} ${response.statusText}${text ? ` — ${text}` : ''}`
+      const code = text.match(/<Code>([\w.-]{1,80})<\/Code>/)?.[1]
+      lastError = `PUT ${key} failed: ${response.status} ${response.statusText}${code ? ' ' + code : ''}`
       retryable = isRetryablePut(response.status, text)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
@@ -225,12 +225,19 @@ export function isHtmlEntry(rel: string): boolean {
   return path.posix.extname(rel).toLowerCase() === '.html'
 }
 
+export function sitePrefix(value?: string): string {
+  const prefix = (value?.trim() || 'site').replace(/\/+$/, '')
+  if (prefix.split('/').some(part => !part || part === '.' || part === '..' || part.includes('\\')) ||
+      /^vault(?:\/|$)/i.test(prefix)) throw new Error('Unsafe COS_SITE_PREFIX')
+  return prefix
+}
+
 export async function syncCosSite(distDir: string): Promise<void> {
   const bucket = mustEnv('COS_BUCKET')
   const region = mustEnv('COS_REGION')
   const secretId = mustEnv('COS_SECRET_ID')
   const secretKey = mustEnv('COS_SECRET_KEY')
-  const prefix = (process.env.COS_SITE_PREFIX ?? 'site').replace(/\/$/, '')
+  const prefix = sitePrefix(process.env.COS_SITE_PREFIX)
   const cdnDomain = process.env.CDN_DOMAIN
 
   const creds: CosCreds = { secretId, secretKey }
@@ -242,8 +249,6 @@ export async function syncCosSite(distDir: string): Promise<void> {
   }
 
   const rels = uploadOrder(files.map((filePath) => posixRel(absDist, filePath)))
-
-  const failures: string[] = []
 
   for (const rel of rels) {
     const filePath = path.join(absDist, ...rel.split('/'))
@@ -279,24 +284,12 @@ export async function syncCosSite(distDir: string): Promise<void> {
       console.log(`uploaded ${key}`)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
-      // HTML must publish; fonts/vault already optional; soft-fail other assets so
-      // a flaky early PUT cannot block index.html (CDN otherwise stays on old build).
-      if (mustPut) throw error
-      if (isOptionalUpload(rel)) {
-        console.warn(`skip optional ${key}: ${detail.slice(0, 160)}`)
-      } else {
-        console.warn(`skip asset ${key}: ${detail.slice(0, 160)}`)
-        failures.push(key)
-      }
+      if (mustPut || !isOptionalUpload(rel)) throw error
+      console.warn(`skip optional ${key}: ${detail.slice(0, 160)}`)
     }
   }
 
   await maybePurgeCdn(cdnDomain)
-  if (failures.length) {
-    throw new Error(
-      `COS sync uploaded HTML but failed ${failures.length} required asset(s): ${failures.slice(0, 5).join(', ')}`,
-    )
-  }
 }
 
 async function main(): Promise<void> {

@@ -1,6 +1,19 @@
 @import 'tailwindcss';
 
 @font-face {
+  font-family: 'Shiguang Cover';
+  src: url('/fonts/shiguang-cover.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* WebKit can request the root face even before the first line of text renders. */
+:root:not(:has(.sg-unlocked)) {
+  --font-paper: 'Shiguang Cover', 'Songti SC', 'STSong', ui-serif, serif;
+  --font-latin: 'Fraunces', 'Source Serif 4', ui-serif, serif;
+}
+
+@font-face {
   font-family: 'LXGW WenKai';
   src: url('/fonts/lxgw-wenkai-regular.woff2') format('woff2');
   font-weight: 400;

@@ -10,22 +10,26 @@ export async function fetchStsTicket(options: {
   gate: string
 }): Promise<StsCreds> {
   const { fetch: fetchImpl, issuerUrl, gate } = options
+  if (!issuerUrl || new URL(issuerUrl).protocol !== 'https:') throw new Error('Invalid STS issuer URL')
   const res = await fetchImpl(issuerUrl, {
     method: 'POST',
+    redirect: 'error',
+    cache: 'no-store',
+    credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ gate }),
   })
-  const data = (await res.json()) as Record<string, unknown>
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) throw new GitHubWriteError(GATE_DENIED)
-    const err = typeof data.error === 'string' ? data.error : 'sts'
-    const detail = typeof data.detail === 'string' && data.detail ? ` (${data.detail})` : ''
-    throw new Error(`STS issuer ${res.status}: ${err}${detail}`)
+    throw new Error(`STS issuer ${res.status}`)
   }
+  const data = (await res.json()) as Record<string, unknown>
+  if (!data || ![data.secretId, data.secretKey, data.sessionToken].every(s => typeof s === 'string' && s) ||
+      !Number.isFinite(Number(data.expiredTime)) || Number(data.expiredTime) <= 0) throw new Error('Invalid STS response')
   return {
     secretId: String(data.secretId),
     secretKey: String(data.secretKey),
-    sessionToken: data.sessionToken != null ? String(data.sessionToken) : undefined,
+    sessionToken: String(data.sessionToken),
     expiredTime: Number(data.expiredTime),
   }
 }

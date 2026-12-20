@@ -34,7 +34,13 @@ export function createKeyStore(factory: IDBFactory | null): KeyStore | null {
 
   async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await open()
-    return settle(action(db.transaction(STORE, mode).objectStore(STORE)))
+    const tx = db.transaction(STORE, mode)
+    const request = action(tx.objectStore(STORE))
+    if (mode === 'readonly') return settle(request)
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(request.result)
+      tx.onabort = () => reject(tx.error ?? new Error('Key storage transaction aborted'))
+    })
   }
 
   return {

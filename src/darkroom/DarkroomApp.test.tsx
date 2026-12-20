@@ -12,6 +12,7 @@ async function enter(passphrase: string) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
   vi.stubGlobal(
     'matchMedia',
     vi.fn().mockImplementation((query: string) => ({
@@ -27,6 +28,11 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.unstubAllGlobals())
+
+vi.mock('../vault/cosConfig', async importOriginal => ({
+  ...(await importOriginal<typeof import('../vault/cosConfig')>()),
+  STS_ISSUER_URL: 'https://issuer.test/ticket',
+}))
 
 describe('DarkroomApp', () => {
   afterEach(() => localStorage.clear())
@@ -105,7 +111,7 @@ describe('DarkroomApp', () => {
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={webStore} />)
     await enter(TEST_PASSPHRASE)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
-    expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE)
+    expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE, vault.dek)
   })
 
   it('overwrites any existing stale sync token with the unlock passphrase', async () => {
@@ -127,7 +133,7 @@ describe('DarkroomApp', () => {
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={webStore} />)
     await enter(TEST_PASSPHRASE)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
-    expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE)
+    expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE, vault.dek)
   })
 
   it('re-prompts for passphrase when keyStore has DEK but webStore has no saved gate', async () => {
@@ -278,6 +284,28 @@ describe('DarkroomApp', () => {
 
 describe('DarkroomApp navigation & locking', () => {
   afterEach(() => localStorage.clear())
+
+  it('hides private content immediately but waits for storage before showing the unlock form', async () => {
+    const vault = await makeTestVault()
+    let complete!: () => void
+    const clear = new Promise<void>(resolve => { complete = resolve })
+    const keyStore = { load: async () => vault.dek, save: vi.fn(), clear: () => clear }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={keyStore} webStore={null} />)
+    fireEvent.click(await screen.findByRole('button', { name: '锁上' }))
+    expect(screen.queryByTestId('shiguang-app')).toBeNull()
+    expect(screen.queryByTestId('unlock-panel')).toBeNull()
+    complete()
+    expect(await screen.findByTestId('unlock-panel')).toBeInTheDocument()
+  })
+
+  it('warns if clearing the saved credentials fails', async () => {
+    const vault = await makeTestVault()
+    const keyStore = { load: async () => vault.dek, save: vi.fn(), clear: vi.fn().mockRejectedValue(new Error('storage failed')) }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={keyStore} webStore={null} />)
+    fireEvent.click(await screen.findByRole('button', { name: '锁上' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('未能清除本机保存的解锁信息')
+    expect(screen.queryByTestId('shiguang-app')).toBeNull()
+  })
 
   it('allows locking back to the unlock seal screen', async () => {
     const vault = await makeTestVault()

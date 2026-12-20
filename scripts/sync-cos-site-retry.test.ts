@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   cacheControl,
@@ -7,8 +10,42 @@ import {
   purgeUrlList,
   putWithRetries,
   remoteMatchesLocal,
+  sitePrefix,
+  syncCosSite,
   uploadOrder,
 } from './sync-cos-site.ts'
+
+describe('safe publication', () => {
+  it('keeps the static site out of the authoritative vault even with empty workflow variables', () => {
+    expect(sitePrefix('')).toBe('site')
+    expect(sitePrefix('static/site/')).toBe('static/site')
+    for (const prefix of ['vault', 'vault/site', '/', 'site/../vault']) {
+      expect(() => sitePrefix(prefix)).toThrow('Unsafe COS_SITE_PREFIX')
+    }
+  })
+
+  it('leaves existing entry pages in place if an asset cannot be uploaded', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'test-cos-site-'))
+    const writes: string[] = []
+    try {
+      for (const name of ['COS_BUCKET', 'COS_REGION', 'COS_SECRET_ID', 'COS_SECRET_KEY']) vi.stubEnv(name, 'test')
+      vi.stubEnv('COS_SITE_PREFIX', '')
+      vi.stubGlobal('fetch', async (input: string, options: RequestInit) => {
+        if (options.method === 'HEAD') return new Response(null, { status: 404 })
+        writes.push(new URL(input).pathname)
+        return new Response('<Code>AccessDenied</Code>', { status: 403 })
+      })
+      await mkdir(path.join(dir, 'assets'))
+      for (const name of ['index.html', '404.html', 'assets/app.js']) await writeFile(path.join(dir, name), 'test')
+      await expect(syncCosSite(dir)).rejects.toThrow('AccessDenied')
+      expect(writes).toEqual(['/site/assets/app.js'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('putWithRetries', () => {
   it('retries UserNetworkTooSlow then succeeds', async () => {

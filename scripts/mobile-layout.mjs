@@ -1,11 +1,12 @@
-// node --import tsx scripts/mobile-layout.mjs
-// jsdom 没有实际布局，使用 Chromium 检查触摸目标是否越界或被遮挡。
+// node --import tsx scripts/mobile-layout.mjs [--webkit]
+// jsdom 没有实际布局，使用触控浏览器检查目标是否越界或被遮挡。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import sharp from 'sharp'
 import { build } from 'vite'
 import { encryptBytes } from '../src/vault/crypto.ts'
+import { GARAGE_DB } from '../src/vault/db.ts'
 import { makeTestVault, TEST_PASSPHRASE } from '../src/vault/testVault.ts'
 
 const origin = 'https://layout.test'
@@ -61,14 +62,44 @@ async function assertReachable(button, label) {
     label + ' cropped or obscured: ' + JSON.stringify(info))
 }
 
-const browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' })
+// Only inspect the shape of the record. Never include the stored value in test output.
+async function gateState(page) {
+  return page.evaluate(name => new Promise((resolve, reject) => {
+    const open = indexedDB.open(name)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const request = db.transaction('vault-web').objectStore('vault-web').get('token')
+      request.onsuccess = () => resolve(request.result == null ? 'absent'
+        : typeof request.result?.sealedGate === 'string' ? 'sealed' : 'unexpected')
+      request.onerror = () => reject(request.error)
+      db.close()
+    }
+  }), GARAGE_DB)
+}
+
+const useWebkit = process.argv.includes('--webkit')
+const browser = useWebkit ? await webkit.launch()
+  : await chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' })
 try {
   for (const width of [320, 360, 390, 430, 768]) {
-    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true })
-    page.setDefaultTimeout(5000)
-    await page.route('**/*', serve)
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+    const errors = []
+    const fonts = new Set()
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('request', r => {
+      if (r.resourceType() === 'font') fonts.add(new URL(r.url()).pathname)
+    })
+    page.setDefaultTimeout(10000)
+    // WebKit also routes blob: URLs through a wildcard handler. They belong
+    // to the local document and must be decoded by the browser itself.
+    await page.route(/^https?:\/\//, serve)
     const button = name => page.getByRole('button', { name, exact: true })
     await page.goto(origin)
+    await page.getByTestId('unlock-panel').waitFor()
+    await page.evaluate(async () => { await document.fonts.ready })
+    assert.ok(fonts.has('/fonts/shiguang-cover.woff2'), 'lock screen font missing')
+    assert.ok(!fonts.has('/fonts/lxgw-wenkai-regular.woff2'), 'lock screen fetched the full font')
     await page.getByLabel('口令', { exact: true }).fill(TEST_PASSPHRASE)
     await page.locator('form button[type="submit"]').tap()
     for (const phase of ['unlock', 'reload']) {
@@ -81,6 +112,8 @@ try {
         await Promise.all([document.fonts.ready, ...animations.map(a => a.finished)])
       })
       await assertReachable(button('锁上'), label + ' lock')
+      assert.equal(await gateState(page), 'sealed', label + ' gate storage')
+      assert.ok(fonts.has('/fonts/lxgw-wenkai-regular.woff2'), label + ' reading font missing')
       await page.getByTestId('home-view').waitFor()
       const nav = page.getByRole('navigation', { name: width >= 768 ? '主导航' : '移动端主导航', exact: true })
       for (const name of ['今天', '相册', '留言', '清单', '问答']) {
@@ -154,8 +187,12 @@ try {
     await assertReachable(button('锁上'), width + 'px long track')
     await button('锁上').tap()
     await page.getByLabel('口令', { exact: true }).waitFor()
+    await page.reload()
+    await page.getByTestId('unlock-panel').waitFor()
+    assert.equal(await gateState(page), 'absent', width + 'px remembered gate after lock')
+    assert.deepEqual(errors, [])
     await page.close()
-    console.log(width + 'px room, book, cinema, gallery, reload and lock passed')
+    console.log(browser.browserType().name(), width + 'px room, book, cinema, gallery, reload and lock passed')
   }
 } finally {
   await browser.close()

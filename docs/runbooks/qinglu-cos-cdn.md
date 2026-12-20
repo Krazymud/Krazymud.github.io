@@ -55,6 +55,8 @@ COS sync is **off by default**. When enabled, the workflow uploads the Pages art
 | **Variable** | `COS_SITE_PREFIX` | Optional; object prefix under bucket (default `site`) |
 | **Variable** | `CDN_DOMAIN` | Optional hostname; used to derive purge URL hints when `CDN_PURGE_URLS` is unset |
 
+The site prefix defaults to `site` even when the workflow supplies an empty string. Uploads stop before publishing the entry pages if a required bundle fails. A failed COS step adds a warning and a job summary while Pages can still deploy. Check the COS step and both public entry pages before announcing a release.
+
 **CDN purge:** The sync script only **logs** recommended purge URLs (from `CDN_PURGE_URLS` or derived from `CDN_DOMAIN`). Operators refresh CDN cache manually in the console until automated Tencent CDN API purge is implemented.
 
 **Stale objects:** Sync uploads and overwrites keys present in `dist/`; it does **not** delete COS objects removed from the site. Prune/lifecycle for deleted paths is deferred.
@@ -96,7 +98,7 @@ Optional: `COS_VAULT_PREFIX` (default `vault`).
 
 ## Hourly GitHub backup (COS → `public/vault/`)
 
-COS is the live vault authority; GitHub keeps an encrypted mirror for history and Pages fallback. Workflow **Vault backup from COS** runs hourly (`0 * * * *`) and on `workflow_dispatch`.
+COS is the live vault authority. GitHub keeps an encrypted mirror for history and Pages fallback. **Vault backup from COS** requests one run per hour at minute 17 (`17 * * * *`) and supports `workflow_dispatch`. [GitHub scheduling](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) may delay or drop runs. After rollout, compare the scheduled run timestamps in Actions over 24–48 hours. A successful run with no changes produces no commit.
 
 | Type | Name | Purpose |
 |------|------|---------|
@@ -107,9 +109,11 @@ COS is the live vault authority; GitHub keeps an encrypted mirror for history an
 
 CAM for backup (separate from site-sync user): allow `cos:GetObject` and `cos:ListBucket` on `vault/*` (and list prefix `vault/`). Do not grant write to `site/*` on the same keys if you split users.
 
-The workflow uses `concurrency: vault-backup` (no cancel-in-progress) so overlapping hourly runs do not fight over commits. The job runs `npm run vault:backup-cos`, then commits `public/vault/` when `git status --porcelain public/vault` is non-empty (includes new untracked blobs). Failed COS access fails the workflow (Actions email on failure).
+The workflow serializes runs with `concurrency: vault-backup`. It runs `npm run vault:backup-cos -- --require-vault`, then commits only changes in `public/vault/`. A missing manifest, inconsistent listing, changed manifest or incomplete transfer fails the job. Retry after concurrent writes finish. The job has no passphrase and cannot verify references inside the encrypted manifest.
 
-**Before migration:** If COS has no `vault/vault.json` yet (site sync only wrote `site/vault/…`), the backup script **skips and exits 0** with a log line. Run `npm run vault:migrate-cos` after SCF cutover to create the authority prefix; hourly backup then starts mirroring for real.
+Run `npm test -- scripts/backup-vault-restore.test.ts` for an isolated recovery drill. It simulates paginated COS responses, restores to an empty temporary directory and checks the decrypted note, thumbnail and original image. It also tests failures while preserving the previous directory. If a local process stops during the directory swap, inspect the ignored `.vault-stage-*/previous` and `next` directories before rerunning the job. Keep those directories out of the site and Git.
+
+**Before migration** a manual backup without `--require-vault` skips a missing authority manifest. Scheduled jobs always require it.
 
 Local pull (same env vars as migration):
 
@@ -135,7 +139,7 @@ The encrypted vault transport reads **public** build-time variables (no secrets 
 
 ## 10. SCF STS issuer (`scf/sts-issuer`)
 
-Browser clients POST `{ "gate": "<sync gate>" }` to `VITE_STS_ISSUER_URL` and receive short-lived COS credentials scoped to `vault/*` only.
+Browser clients POST `{ "gate": "<sync gate>" }` to a direct HTTPS endpoint in `VITE_STS_ISSUER_URL`. Redirects are rejected. The browser seals the remembered gate with the vault data key and upgrades a legacy record on read. Automatic unlock retains the non-extractable key on that device. Use the lock button before leaving a shared device. Locking removes the remembered key and gate while preserving encrypted pending edits.
 
 ### CAM for STS parent keys
 
@@ -171,14 +175,12 @@ Upload `scf/sts-issuer.zip` to a **Node.js** SCF function (handler `index.main_h
 | 200 | `{ secretId, secretKey, sessionToken, startTime, expiredTime }` | Temp creds (30 min default) |
 | 400 | `{ "error": "body" }` | Invalid JSON body |
 | 401 | `{ "error": "gate" }` | Wrong or missing gate |
-| 429 | `{ "error": "rate" }` | Per-IP in-memory rate limit (after gate passes; resets per instance) |
-| 500 | `{ "error": "sts", "detail": "..." }` | STS credential mint failed (logs & surfaces `err.message`; redeploy SCF after updating `index.js`) |
+| 405 | `{ "error": "method" }` | Unsupported method |
+| 429 | `{ "error": "rate" }` | Per-instance limit of 30 attempts per minute, including rejected attempts |
+| 500 | `{ "error": "sts" }` | STS credential mint failed |
+| 503 | `{ "error": "configuration" }` | Required issuer configuration is missing |
 
-After deploy, verify with curl (replace URL and gate):
-
-```bash
-curl -sS -X POST "$STS_ISSUER_URL" -H 'Content-Type: application/json' -d '{"gate":"YOUR_GATE"}'
-```
+The Pages workflow does not deploy this function. Deploy SCF separately and confirm the gateway provides client IP metadata. If the metadata is absent, callers share the per-instance fallback limit. Verify the authorized browser flow without copying request bodies or credentials to logs.
 
 ## Release sequencing (COS vault cutover)
 
@@ -203,7 +205,7 @@ Run from mainland China (or document a proxy-less check). Leave boxes unchecked 
 ### Phase B — vault on COS
 
 - [x] **Step 2.1:** Live `vault/` exists on COS (109 encrypted blobs synced).
-- [ ] **Step 2.2:** Device A: unlock with passphrase (auto-saved as initial sync gate; or set separately via aperture `settings → 同步`) and edit a note/list. Device B: unlock and verify the edit appears.
+- [ ] **Step 2.2:** With an approved test vault, unlock on device A and edit a note or list. Unlock on device B and verify the edit appears.
 - [ ] **Step 2.3:** Concurrent edit on two devices → one side shows「还没同步」or merge succeeds after retry; **no silent data loss**.
 - [x] **Step 2.4:** Hourly `.github/workflows/vault-backup.yml` backs up COS `vault/` → `public/vault/`.
 - [x] **Step 2.5:** Browser vault writes use COS + STS issuer only (`useVaultMutate.ts` has no `api.github.com` calls).
