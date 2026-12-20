@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import { Thumbnail } from '../components/Thumbnail'
 import { DailyPairCard } from '../components/DailyPairCard'
+import { TodayTools, Together } from '../components/Companion'
 import { useWishContents } from '../lib/useWishContents'
 import { plannedDates } from '../lib/timeline'
 import { todayLocalIso } from '../lib/imagePrep'
@@ -112,6 +113,7 @@ export function HomeView() {
           <h1 className="my-5 flex items-center gap-3 text-[clamp(1.75rem,8.6vw,2.75rem)] tracking-wider md:text-[clamp(2rem,4.6vw,2.75rem)]">
             {greeting}，亲爱的<PixelHeart className="w-6 sm:w-8" />
           </h1>
+          <TodayTools />
           {question && (
             <button type="button" onClick={() => requestOpenQuestion(question.id)}
               className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border border-[var(--sg-gold)]/30 bg-[var(--sg-gold-soft)]/70 px-3 py-2.5 text-xs text-[var(--sg-ink-soft)]">
@@ -156,23 +158,34 @@ export function HomeView() {
             ))}
           </div>
           {error && <p role="alert" className="mt-2 text-xs text-[var(--sg-rose)]">心情更新失败，请再试一次</p>}
-          <div className="mt-6 grid grid-cols-3 gap-2 border-t border-dashed border-[var(--sg-line-strong)] pt-4" role="group" aria-label="我们的小家">
-            {[
-              { title: '像素小屋', detail: '去看' + (sharedHome?.petName?.value || '奶糖'), open: () => setRoomOpen(true),
-                icon: 'M3 12 12 4l9 8m-15-2v10h12V10m-8 10v-6h4v6M17 5v2' },
-              { title: '回忆册', detail: '月刊与年刊', open: () => setActiveTab('book'),
-                icon: 'M12 7C9 4 5 4 2 5v14c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2Zm0 0v14' },
-              { title: '放映室', detail: '私人影片', open: () => setActiveTab('cinema'),
-                icon: 'M3 5h18v14H3Zm7 4 5 3-5 3Zm-4-4v14m12-14v14' },
-            ].map(item => <button key={item.title} type="button" aria-label={item.title} onClick={item.open}
-              className="group min-w-0 cursor-pointer rounded-xl py-2 hover:bg-[var(--sg-surface)]">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round" strokeLinecap="round"
-                className="mx-auto size-6 text-[var(--sg-rose)] transition-transform motion-safe:group-hover:-translate-y-0.5">
-                <path d={item.icon} />
+          <Together key={role} />
+          <div className="mt-3 grid grid-cols-2 gap-2.5" role="group" aria-label="我们的小家">
+            <button type="button" aria-label="像素小屋" className="sg-shortcut" onClick={() => setRoomOpen(true)}>
+              <svg viewBox="0 0 104 92" aria-hidden>
+                <circle cx="67" cy="39" r="26" fill="#ffdea0"/>
+                <path fill="#ab6557" d="M65 19h10v20H65z"/>
+                <path fill="#fbcd8b" d="M20 49 51 26 83 49v32H20z"/>
+                <path fill="#974d48" d="M11 50 51 17l41 33h-9L51 26 20 50z"/>
+                <path fill="#754b4a" d="M46 60h12v21H46zM27 53h12v14H27zM65 53h12v14H65z"/>
+                <path fill="#ffedbe" d="M29 55h8v10h-8zM67 55h8v10h-8z"/>
+                <path fill="#597870" d="M0 92V79l8-15 6 8 6-22 12 32 13-4 17 4 18-5 11-32 13 37v10z"/>
               </svg>
-              <span className="mt-1.5 block text-sm tracking-wider">{item.title}</span>
-              <span className="mt-1 block truncate px-1 text-[11px] text-[var(--sg-ink-soft)]">{item.detail}</span>
-            </button>)}
+              <strong>像素小屋</strong><small>去看{sharedHome?.petName?.value || '奶糖'}</small>
+            </button>
+            <button type="button" aria-label="回忆动画" className="sg-shortcut sg-express" onClick={() => setActiveTab('story')}>
+              <svg viewBox="0 0 104 92" aria-hidden>
+                <circle cx="69" cy="24" r="14" fill="#ffedbc"/>
+                <path d="m20 15 2 4 4 1-4 1-2 5-1-5-4-1 4-1zM43 31h3v3h-3zM92 10h2v2h-2z" fill="#ffeab5"/>
+                <path d="M0 76 40 41 55 52 88 34 104 46V92H0Z" fill="#706080"/>
+                <path d="M0 92 63 48 104 65v27Z" fill="#3b436a"/>
+                <path fill="#ffe1a7" d="M0 57h72q14 0 14 16v5H0z"/>
+                <path stroke="#774139" strokeDasharray="8 4" strokeWidth="7" d="M0 65h79"/>
+                <path stroke="#427373" strokeWidth="6" d="M0 75h86"/>
+                <path fill="#ffdf92" d="M84 70 104 63V79L84 73Z" />
+                <path fill="#1e2c46" d="M0 79h104v13H0Z"/>
+              </svg>
+              <strong>回忆动画</strong><small>夜行列车 ›</small>
+            </button>
           </div>
         </section>
         <button className="sg-polaroid-paper relative mx-auto block w-[94%] min-w-0 max-w-sm rotate-2 cursor-pointer rounded-sm p-3 text-left text-[#49382c] transition-transform hover:rotate-0"

@@ -1,3 +1,4 @@
+import { Favorite } from '../connection/Favorite'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { copy } from '../../config/copy'
@@ -48,6 +49,7 @@ export function ListsView() {
 
   const armTimerRef = useRef<number | null>(null)
   const targetRef = useRef<HTMLLIElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => () => {
     if (armTimerRef.current !== null) window.clearTimeout(armTimerRef.current)
   }, [])
@@ -56,7 +58,7 @@ export function ListsView() {
     if (!pendingWish) return
     const list = lists.find(l => l.source === pendingWish.source)
     if (list && !contents[list.hash] && !failedHashes[list.hash]) return
-    const target = targetRef.current
+    const target = pendingWish.index === -1 ? listRef.current : targetRef.current
     if (target) {
       target.scrollIntoView?.({ block: 'center' })
       target.focus({ preventScroll: true })
@@ -417,12 +419,16 @@ export function ListsView() {
             const draft = draftItems[list.source] ?? ''
 
             return (
-              <div key={list.source} className="sg-card flex flex-col justify-between rounded-[26px] p-5 sm:p-6">
+              <div key={list.source} tabIndex={-1} ref={pendingWish?.source === list.source ? listRef : null}
+                className="sg-card flex flex-col justify-between rounded-[26px] p-5 sm:p-6">
                 <div>
                   {/* Card title + progress */}
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h2 className="text-lg tracking-wide text-[var(--sg-ink)]">{list.title}</h2>
+                      <div className="flex items-center gap-1">
+                        <h2 className="text-lg tracking-wide text-[var(--sg-ink)] [overflow-wrap:anywhere]">{list.title}</h2>
+                        <Favorite id={'list/' + list.source} label="清单" />
+                      </div>
                       {content ? (
                         <p className="mt-1 font-[var(--font-mono)] text-[11px] tracking-wider text-[var(--sg-ink-faint)]">
                           {doneCount} / {items.length} 已完成

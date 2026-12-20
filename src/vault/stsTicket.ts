@@ -2,7 +2,7 @@ import type { CosCreds } from './cosAuth'
 import { GitHubWriteError } from './github'
 import { GATE_DENIED } from './vaultErrors'
 
-export type StsCreds = CosCreds & { expiredTime: number }
+export type StsCreds = CosCreds & { expiredTime: number; pushPublicKey?: string }
 
 export async function fetchStsTicket(options: {
   fetch: typeof fetch
@@ -27,6 +27,7 @@ export async function fetchStsTicket(options: {
   if (!data || ![data.secretId, data.secretKey, data.sessionToken].every(s => typeof s === 'string' && s) ||
       !Number.isFinite(Number(data.expiredTime)) || Number(data.expiredTime) <= 0) throw new Error('Invalid STS response')
   return {
+    ...(typeof data.pushPublicKey === 'string' && data.pushPublicKey ? { pushPublicKey: data.pushPublicKey } : {}),
     secretId: String(data.secretId),
     secretKey: String(data.secretKey),
     sessionToken: String(data.sessionToken),

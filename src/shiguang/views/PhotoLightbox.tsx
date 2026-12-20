@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PhotoReplies } from '../components/PhotoReplies'
+import { Favorite } from '../connection/Favorite'
+import { useCompanion } from '../components/Companion'
 import { copy } from '../../config/copy'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PhotoEntry } from '../../vault/types'
@@ -17,11 +19,26 @@ interface PhotoLightboxProps {
   onClose: () => void
 }
 
-export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxProps) {
+export function PhotoLightbox({ photos, index, onStep: changePhoto, onClose }: PhotoLightboxProps) {
   const { readBlob, updatePhoto, deletePhoto, canEdit, loading } = useDarkroomVault()
   const { setLightboxOpen, celebrate } = usePet()
   const { theme } = useTheme()
   const photo = photos[index]
+  const live = useCompanion()
+  const sharing = !!live?.photo
+  const setShared = live?.setPhoto
+  const setFollowing = live?.setFollowing
+  function onStep(next: number) {
+    setFollowing?.(false)
+    changePhoto(next)
+  }
+  useEffect(() => {
+    if (sharing && photo?.source) setShared?.(photo.source)
+  }, [sharing, photo?.source, setShared])
+  useEffect(() => () => {
+    setShared?.(undefined)
+    setFollowing?.(false)
+  }, [setShared, setFollowing])
 
   const [fullEntries, setFullEntries] = useState<Record<string, { url: string; mime: string }>>(() => {
     const initial: Record<string, { url: string; mime: string }> = {}
@@ -544,7 +561,7 @@ export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxP
                       {canEdit && (
                         <button
                           type="button"
-                          onClick={() => setEditingBack(true)}
+                          onClick={() => { setFollowing?.(false); setEditingBack(true) }}
                           className="sg-btn-ghost ml-auto cursor-pointer rounded-full px-4 py-1.5 text-xs tracking-wider"
                         >
                           编辑详情 / 写背面笔记
@@ -573,13 +590,14 @@ export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxP
       {/* Bottom caption + metadata + delete */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="mt-4 flex w-full max-w-2xl flex-col items-center gap-2 text-center text-[#F4ECE4]"
+        className="mt-4 flex max-h-[30dvh] w-full max-w-2xl shrink-0 flex-col items-center gap-2 overflow-y-auto text-center text-[#F4ECE4] [overflow-wrap:anywhere]"
       >
         <p className="text-base leading-relaxed tracking-wide text-[#F4ECE4]/95">
           {photo.caption || '安静定格的一刻'}
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#F4ECE4]/60">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-[#F4ECE4]/80">
+          <Favorite label="照片" id={'photo/' + photo.source} />
           {photo.location && (
             <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[11px] tracking-wider text-[#E2B278]">
               <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.35" className="h-3 w-3 shrink-0" aria-hidden="true">
@@ -591,7 +609,12 @@ export function PhotoLightbox({ photos, index, onStep, onClose }: PhotoLightboxP
           )}
           <span className="font-[var(--font-mono)] tracking-wider">{formatDisplayDate(photo.date)}</span>
           <PhotoReplies key={photo.source} source={photo.source} disabled={editingBack || deleting}
-            onOpen={() => setArmedDelete(false)} />
+            onOpen={() => { setFollowing?.(false); setArmedDelete(false) }} />
+          {live?.enabled && <button type="button"
+            className="rounded-full border border-white/25 px-3 py-1.5 text-xs"
+            onClick={() => live.following ? setFollowing?.(false) : setShared?.(sharing ? undefined : photo.source)}>
+            {live.following ? '退出同看' : sharing ? '结束邀请' : '邀请一起看'}
+          </button>}
           {canEdit && (
             <button
               type="button"

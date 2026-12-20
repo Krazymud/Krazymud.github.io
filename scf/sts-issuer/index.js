@@ -9,6 +9,36 @@ const RATE_WINDOW_MS = 60_000
 const RATE_MAX_PER_WINDOW = 30
 let nextSweep = 0
 
+function pushSettings() {
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = process.env
+  return publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null
+}
+
+// Accept only subscription URLs belonging to supported browser push services.
+// A wake-up has no payload. Clients cannot supply a title, content or custom headers.
+async function wakeBrowser(endpoint, vapidDetails) {
+  if (!vapidDetails) return jsonResponse(503, { error: 'disabled' })
+  let url
+  try {
+    if (typeof endpoint !== 'string' || endpoint.length > 4096) throw new Error()
+    url = new URL(endpoint)
+    const allowed = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com']
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash ||
+        !(allowed.includes(url.hostname) || /^[a-z0-9-]+\.notify\.windows\.com$/.test(url.hostname)) ||
+        url.pathname === '/') throw new Error()
+  } catch {
+    return jsonResponse(400, { error: 'subscription' })
+  }
+  try {
+    await require('web-push').sendNotification({ endpoint: url.href }, null, {
+      vapidDetails, TTL: 300, timeout: 5000, topic: 'shiguang',
+    })
+    return jsonResponse(200, { delivered: true })
+  } catch (err) {
+    return jsonResponse(err?.statusCode === 410 ? 410 : 502, { error: 'delivery' })
+  }
+}
+
 function normalizeIp(value) {
   if (typeof value !== 'string') return 'unknown'
   const ip = value.trim()
@@ -102,6 +132,9 @@ exports.main_handler = async (event) => {
     return jsonResponse(401, { error: 'gate' })
   }
 
+  const push = pushSettings()
+  if (body.action === 'notify') return wakeBrowser(body.endpoint, push)
+
   let credential
   try {
     credential = await new Promise((resolve, reject) => {
@@ -136,6 +169,7 @@ exports.main_handler = async (event) => {
   }
 
   return jsonResponse(200, {
+    ...(push ? { pushPublicKey: push.publicKey } : {}),
     secretId: credential.credentials.tmpSecretId,
     secretKey: credential.credentials.tmpSecretKey,
     sessionToken: credential.credentials.sessionToken,

@@ -3,7 +3,7 @@ import type { PartnerRole } from '../../vault/types'
 
 const roleKey = 'shiguang.partnerRole'
 
-export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna' | 'timeline' | 'book' | 'cinema'
+export type ShiguangTab = 'home' | 'gallery' | 'notes' | 'lists' | 'qna' | 'timeline' | 'story'
 
 export interface WishTarget { source: string; index: number; text: string }
 

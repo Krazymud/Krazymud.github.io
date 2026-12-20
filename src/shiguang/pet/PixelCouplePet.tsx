@@ -3,6 +3,7 @@ import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PartnerRole } from '../../vault/types'
 import { todayLocalIso } from '../lib/imagePrep'
 import { useTheme } from '../theme'
+import { useCompanion } from '../components/Companion'
 import { detectFestival } from './festival'
 import { usePet } from './PetContext'
 import {
@@ -152,6 +153,7 @@ export function MiniPixelCouple({ className = '' }: { className?: string }) {
 
 /** Interactive, dressable & draggable pixel couple companion. */
 export function PixelCouplePet() {
+  const peer = useCompanion()?.peer
   const { activeTab, musicPlaying, lightboxOpen, whisper, celebrating, celebrate, requestOpenPhoto,
     roomOpen, setRoomOpen, role: moodRole, setRole: setMoodRole } = usePet()
   const { theme } = useTheme()
@@ -444,13 +446,13 @@ export function PixelCouplePet() {
         ? 'celebrate'
         : musicPlaying
           ? 'music'
-          : cycleMood
+          : peer && cycleMood === 'idle' ? 'cuddle' : cycleMood
 
-  const hidden = lightboxOpen || activeTab === 'book' || activeTab === 'cinema' ||
+  const hidden = lightboxOpen || activeTab === 'story' ||
     ((activeTab === 'qna' || activeTab === 'timeline') && viewportW < 1024)
   // On short phones the default fixed position covers the studio shortcuts.
   // Use the space reserved below Today; a manually dragged position stays fixed.
-  const anchor = activeTab === 'home' && !pos ? 'fixed [@media(max-height:810px)_and_(max-width:1023px)]:absolute' : 'fixed'
+  const anchor = activeTab === 'home' && !pos ? 'fixed [@media(max-height:940px)_and_(max-width:1023px)]:absolute' : 'fixed'
 
   if (collapsed && !roomOpen) {
     return (
@@ -1071,7 +1073,7 @@ export function PixelCouplePet() {
           />
 
           <div
-            className={`relative flex items-end transition-all duration-300 ${
+            className={`relative flex items-end transition-all duration-300 ${peer ? 'sg-pair-online' : ''} ${
               mood === 'hug' || mood === 'cuddle' ? '-space-x-2' : 'gap-0.5'
             }`}
           >

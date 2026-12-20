@@ -58,14 +58,14 @@ it('keeps shared positions above local preferences and only submits edited piece
   expect(hooks.toggle).toHaveBeenCalledOnce()
 })
 
-it('opens the newest unsealed audio letter and links the sofa and memory book', () => {
+it('opens the newest unsealed audio letter and links the sofa and animated story', () => {
   render(<Room/>)
   fireEvent.click(screen.getByTestId('room-placed-item-gramophone'))
   expect(hooks.open).toHaveBeenCalledWith('latest')
   fireEvent.click(screen.getByTestId('room-placed-item-sofa'))
   expect(hooks.tab).toHaveBeenCalledWith('qna')
-  fireEvent.click(screen.getByText('翻开回忆册'))
-  expect(hooks.tab).toHaveBeenCalledWith('book')
+  fireEvent.click(screen.getByText('播放回忆动画'))
+  expect(hooks.tab).toHaveBeenCalledWith('story')
 })
 
 it('shares a name and daily care while allowing both partners their own turns', async () => {

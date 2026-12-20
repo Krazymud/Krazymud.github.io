@@ -64,7 +64,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
   const { activeTab, setActiveTab, setMusicPlaying, roomOpen } = usePet()
   const { tokenError, unsynced, syncing, retrySync, lock } = useDarkroomVault()
   const player = usePianoPlayer()
-  const inStudio = activeTab === 'book' || activeTab === 'cinema'
+  const inStudio = activeTab === 'story'
   useInteractionNotice()
 
   useLayoutEffect(() => {
@@ -122,7 +122,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
         <Suspense fallback={<div role="status" className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">正在翻开这一页…</div>}>
           {activeTab === 'home' && <HomeView />}
           {activeTab === 'timeline' && <TimelineView />}
-          {inStudio && <MemoriesView cinema={activeTab === 'cinema'} />}
+          {inStudio && <MemoriesView />}
           {activeTab === 'gallery' && <GalleryView />}
           {activeTab === 'notes' && <NotesView />}
           {activeTab === 'lists' && <ListsView />}

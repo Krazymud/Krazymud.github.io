@@ -1,0 +1,82 @@
+.sg-tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin: 0 0 1rem;
+  padding: .3rem 0;
+  border: 1px solid var(--sg-line);
+  border-radius: 1.15rem;
+  background: var(--sg-surface);
+}
+.sg-tools button {
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  border-radius: .95rem;
+  cursor: pointer;
+  font-size: 13px;
+}
+.sg-tools button:hover { background: var(--sg-rose-soft) }
+.sg-shortcut {
+  isolation: isolate; cursor: pointer; position: relative; overflow: hidden;
+  text-align: left; padding: 1.25rem .85rem; border-radius: 18px;
+  background: linear-gradient(145deg,#fae5ce,#e6aa85); color:#663c34;
+}
+.sg-shortcut strong { font-weight: 500; letter-spacing: .08em; font-size: 16px }
+.sg-shortcut small { display: block; max-width: 54%; margin-top: 4px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.sg-shortcut svg { position: absolute; bottom: 0; right: -3px; width: min(48%,112px); transition: transform .6s; z-index: -1 }
+.sg-express { color:#fff3d9; background:linear-gradient(145deg,#23375a,#5a537b 70%,#aa7280) }
+@media (max-width:380px) { .sg-shortcut { padding: .85rem .55rem } .sg-shortcut strong {font-size:14px} }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) { .sg-shortcut:hover svg { transform: scale(1.1) } }
+.sg-tools svg { width: 1.18rem; color: var(--sg-rose) }
+.sg-tools sup {
+  position: absolute; top: 0; right: 1px;
+  background: #af4b3a; border-radius: 999px; color: white;
+  font: 10px/16px system-ui; min-width: 16px; padding: 0 3px;
+}
+.sg-together {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px;
+  margin: .85rem 0; padding-top: .65rem; color: var(--sg-rose);
+  border-top: 1px dashed var(--sg-line-strong);
+}
+.sg-together button { min-height: 36px; cursor: pointer }
+.sg-together > button { color: var(--sg-ink-soft) }
+.sg-projection.is-portrait { max-width: min(100%, 38dvh) }
+.sg-projection:fullscreen { max-width: none; border-radius: 0 }
+.sg-projection:fullscreen canvas { height: 100% }
+@media(max-width:380px) {
+  .sg-tools button { flex-direction: column; font-size: 12px; gap: 2px }
+  .sg-together > div { width: 100%; justify-content: space-between }
+}
+.sg-preferences {
+  margin: auto; color: var(--sg-ink); background-color: var(--sg-surface-solid);
+  border: 1px solid var(--sg-line); border-radius: 24px;
+  width: min(92%, 26rem); max-height: 88dvh; overscroll-behavior: contain;
+}
+.sg-preferences button { cursor: pointer }
+.sg-preferences::backdrop { background: #2015186e; backdrop-filter: blur(6px) }
+.sg-toggle { padding: 3px; width: 42px; height: 24px; background: var(--sg-ink-faint); border-radius: 16px }
+.sg-toggle::after { content: ""; display: block; width:18px; height:18px; border-radius: 50%; background: #fff9ee; transition: transform .22s }
+.sg-toggle.is-on { background: var(--sg-sage) }
+.sg-toggle.is-on::after { transform: translateX(18px) }
+.sg-reaction {
+  position: fixed; z-index: 85; left: 50%; top: 14dvh; translate: -50% 0;
+  text-align: center; pointer-events: none; white-space: nowrap; color: var(--sg-rose);
+  padding: 12px 28px; border-radius: 26px; background: var(--sg-surface-solid);
+  box-shadow: var(--sg-shadow-lg); border: 1px solid var(--sg-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-reaction { animation: sg-received 3.5s ease-in-out both }
+  .sg-reaction[data-motion=heart] svg:nth-child(2) { animation: sg-lift 1.35s ease-out infinite }
+  .sg-reaction[data-motion=poke] svg:first-child { animation: sg-lean .65s ease-in-out 3 }
+  .sg-reaction[data-motion=hug] svg:first-child, .sg-pair-online > svg:first-child { animation: sg-lean 1s ease forwards }
+  .sg-reaction[data-motion=hug] svg:last-child, .sg-pair-online > svg:last-child { animation: sg-lean 1s ease forwards; --shift: -14px }
+  .sg-door { animation: sg-door 1.8s ease-in-out }
+}
+@keyframes sg-received { 0%,100% { opacity:0; transform:translateY(-8px) } 12%,87% { opacity:1; transform:translateY(0) } }
+@keyframes sg-lift { 0% { opacity:.5; scale:.6 } 50% { opacity:1; scale:1.2 } 100% { opacity:0; translate:0 -22px } }
+@keyframes sg-lean { to { translate:var(--shift,14px) 0 } }
+@keyframes sg-door { 0%,100% {transform:perspective(110px) rotateY(0)} 35%,65% {transform:perspective(110px) rotateY(-75deg)} }

@@ -5,6 +5,9 @@ import { copy } from '../config/copy'
 import { AmbientBackdrop } from '../shiguang/components/AmbientBackdrop'
 import { clearBlobUrlCache } from '../shiguang/lib/blobUrlCache'
 import { PetProvider } from '../shiguang/pet/PetContext'
+import { ConnectionProvider } from '../shiguang/connection/Connection'
+import { CompanionProvider } from '../shiguang/components/Companion'
+import { stopSubscription } from '../shiguang/lib/desktop'
 import { ShiguangApp } from '../shiguang/ShiguangApp'
 import { ThemeProvider } from '../shiguang/theme'
 import { DecryptError } from '../vault/crypto'
@@ -120,6 +123,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
       // Remove private content immediately, then wait for both IndexedDB commits.
       // A reload from the unlock screen must not interrupt credential removal.
       setState(prev => prev.status === 'ready' ? { status: 'locking', file: prev.file } : prev)
+      void stopSubscription().catch(() => {})
       const results = await Promise.allSettled([store?.clear(), resolvedWebStore?.forgetToken()])
       const warning = results.some(result => result.status === 'rejected')
         ? '未能清除本机保存的解锁信息，请在离开前检查浏览器存储。'
@@ -199,7 +203,11 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
         >
           <div data-testid="darkroom-ready" className="sg-unlocked relative min-h-dvh">
             <PetProvider>
-              <ShiguangApp justUnsealed={state.autoUnlocked === false} />
+              <ConnectionProvider>
+                <CompanionProvider dek={state.session.dek} gate={state.gate} api={webFetch ?? globalThis.fetch}>
+                  <ShiguangApp justUnsealed={state.autoUnlocked === false} />
+                </CompanionProvider>
+              </ConnectionProvider>
             </PetProvider>
           </div>
         </VaultBridge>

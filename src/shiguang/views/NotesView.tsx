@@ -1,3 +1,4 @@
+import { Favorite } from '../connection/Favorite'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { copy } from '../../config/copy'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
@@ -48,7 +49,7 @@ function pickRecorderMime(): string {
 
 export function NotesView() {
   const { notes, readBlob, saveNote, deleteNote, canEdit } = useDarkroomVault()
-  const { celebrate, pendingNoteSource, clearPendingNote } = usePet()
+  const { role, celebrate, pendingNoteSource, clearPendingNote } = usePet()
 
   const sortedNotes = useMemo(() => {
     return notes
@@ -189,6 +190,7 @@ export function NotesView() {
   // Lazily decrypt notes text (StrictMode-safe)
   useEffect(() => {
     sortedNotes.forEach((n) => {
+      if (n.unlockAt && n.unlockAt > today && !openedEarly[n.source]) return
       if (bodiesRef.current[n.hash] !== undefined || pendingBlobsRef.current.has(n.hash)) return
       pendingBlobsRef.current.add(n.hash)
       readBlob(n.blob)
@@ -210,7 +212,7 @@ export function NotesView() {
           setFailedHashes((prev) => ({ ...prev, [n.hash]: true }))
         })
     })
-  }, [sortedNotes, readBlob, retryTick])
+  }, [sortedNotes, readBlob, retryTick, today, openedEarly])
 
   const selectedNote: NoteEntry | undefined = sortedNotes.find((n) => n.source === selectedSource) ?? sortedNotes[0]
 
@@ -426,6 +428,7 @@ export function NotesView() {
       pendingNewSourcesRef.current = new Set(notes.map((n) => n.source))
     }
     const res = await saveNote({
+      author: role,
       source: editing.source,
       title: editing.title,
       date: editing.date,
@@ -878,8 +881,9 @@ export function NotesView() {
                             </p>
                           )}
                         </div>
-                        <span className="font-[var(--font-mono)] text-xs tracking-widest text-[var(--sg-gold)]">
+                        <span className="flex items-center gap-1 font-[var(--font-mono)] text-xs tracking-widest text-[var(--sg-gold)]">
                           {formatDisplayDate(selectedNote.date)}
+                          <Favorite label="信件" id={'note/' + selectedNote.source} />
                         </span>
                       </div>
 

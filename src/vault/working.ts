@@ -1,3 +1,4 @@
+import { mergeConnection } from './connection.ts'
 import {
   decryptBytes,
   decryptJson,
@@ -286,6 +287,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
       ...(mergedMoods ? { moods: mergedMoods } : {}),
       ...(mergedQna ? { qna: mergedQna } : {}),
       ...(sharedHome ? { sharedHome } : {}),
+      ...mergeConnection(base.manifest.connection, incoming.manifest.connection),
       ...mergePhotoActivity(photos.records, base.manifest, incoming.manifest),
     },
     updatedAt,
@@ -324,6 +326,7 @@ export async function saveNote(
     source?: string
     title: string
     date: string
+    author?: PartnerRole
     body: string
     unlockAt?: string
     audio?: NoteAudioInput | null
@@ -364,6 +367,8 @@ export async function saveNote(
   }
 
   const entry: NoteEntry = {
+    ...(existing?.author ? { author: existing.author, createdAt: existing.createdAt } : {}),
+    ...(!existing && input.author ? { author: input.author, createdAt: clock.now() } : {}),
     title,
     date: input.date,
     ...(unlockAt ? { unlockAt } : {}),
@@ -523,12 +528,13 @@ export function deleteList(working: WorkingVault, source: string, now: number): 
 export function setPartnerMood(
   working: WorkingVault,
   role: PartnerRole,
-  input: { text: string; emoji?: string },
+  input: { text: string; emoji?: string; notify?: boolean },
   now: number,
 ): WorkingVault {
   const text = input.text.trim().slice(0, 40)
   const emoji = input.emoji?.trim() || ''
   const nextMood: PartnerMood = {
+    ...(input.notify ? { notify: true } : {}),
     text,
     ...(text && emoji ? { emoji } : {}),
     updatedAt: now,
@@ -553,7 +559,7 @@ export function setPartnerMood(
 
 export function saveQnaAnswer(
   working: WorkingVault,
-  input: { id: string; question: string; date: string; role: PartnerRole; text: string },
+  input: { id: string; question: string; date: string; role: PartnerRole; text: string; notify?: boolean },
   now: number,
 ): WorkingVault {
   const id = input.id.trim()
@@ -563,7 +569,7 @@ export function saveQnaAnswer(
 
   const text = input.text.trim().slice(0, 600)
   const existing = (working.manifest.qna ?? []).find((item) => item.id === id)
-  const answer: QnaAnswer = { text, updatedAt: now }
+  const answer: QnaAnswer = { text, updatedAt: now, ...(input.notify ? { notify: true } : {}) }
   const nextEntry: QnaEntry = {
     id,
     question,
@@ -593,6 +599,7 @@ export function saveQnaAnswer(
 }
 
 export interface AddPhotoInput {
+  author?: PartnerRole
   caption: string
   date: string
   location?: string
@@ -629,6 +636,7 @@ export async function addPhotos(
     ])
     const location = input.location?.trim() || ''
     entries.push({
+      ...(input.author ? { author: input.author, createdAt: clock.now() } : {}),
       caption: input.caption.trim(),
       date: input.date,
       ...(location ? { location } : {}),
@@ -699,7 +707,7 @@ export async function savePairHalf(
   const pair: DailyPair = {
     ...existing, date, theme: existing?.theme ?? input.theme.trim().slice(0, 120),
     [role]: {
-      photoSource, updatedAt,
+      photoSource, updatedAt, notify: true,
       ...(input.caption?.trim() ? { caption: input.caption.trim().slice(0, 160) } : {}),
       ...(input.location?.trim() ? { location: input.location.trim().slice(0, 80) } : {}),
     },
@@ -720,7 +728,7 @@ export function sendPhotoReply(
   if (!working.manifest.photos.some(p => p.source === photoSource)) throw new WorkingBlobError()
   const now = clock.now()
   const reply: PhotoReply = {
-    id: clock.uuid(), photoSource, role, text: text.trim().slice(0, 600), createdAt: now, updatedAt: now,
+    notify: true, id: clock.uuid(), photoSource, role, text: text.trim().slice(0, 600), createdAt: now, updatedAt: now,
   }
   return {
     ...working,
@@ -757,10 +765,11 @@ export function updatePhoto(working: WorkingVault, input: UpdatePhotoInput, now:
   const location = input.location?.trim() || ''
   const backNote = input.backNote?.trim() || ''
   const nextEntry: PhotoEntry = {
-    caption: input.caption.trim(),
-    date: input.date,
+    ...(existing.author ? { author: existing.author, createdAt: existing.createdAt } : {}),
     ...(location ? { location } : {}),
     ...(backNote ? { backNote } : {}),
+    caption: input.caption.trim(),
+    date: input.date,
     width: existing.width,
     height: existing.height,
     thumb: existing.thumb,

@@ -1,5 +1,6 @@
 import { decryptBytes, decryptJson, deriveKek, unwrapDek, type VaultKey } from './crypto'
 import type { VaultFile, VaultManifest } from './types'
+import { offlineBytes } from './offline'
 
 export type FetchBytes = (path: string) => Promise<Uint8Array | null>
 
@@ -11,7 +12,22 @@ export interface VaultSession {
 const BASE = `${import.meta.env.BASE_URL}vault/`
 
 export const fetchVaultBytes: FetchBytes = async (path) => {
-  const response = await fetch(`${BASE}${path}`, { cache: path === 'vault.json' ? 'no-cache' : 'default' })
+  const manifest = path === 'vault.json'
+  const blob = /^blobs\/([\w-]+)\.bin$/.exec(path)?.[1]
+  const fallback = () => manifest || blob ? offlineBytes(blob) : null
+  if (globalThis.navigator?.onLine === false) {
+    const cached = await fallback()
+    if (cached) return cached
+  }
+  let response: Response
+  try {
+    response = await fetch(`${BASE}${path}`, { cache: manifest ? 'no-cache' : 'default' })
+    if (response.status >= 500) throw new Error(`HTTP ${response.status} for ${path}`)
+  } catch (error) {
+    const cached = await fallback()
+    if (cached) return cached
+    throw error
+  }
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${path}`)
   // The dev server answers unknown paths with index.html.

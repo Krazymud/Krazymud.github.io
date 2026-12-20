@@ -1,3 +1,8 @@
+import { changeConnection, type ConnectionChange } from './connection'
+import { cacheBlob, cacheVault, offlineBytes } from './offline'
+import { notificationsEnabled } from '../shiguang/lib/desktop'
+import { wakeRecipients } from './push'
+import { localCalendarToday } from './web'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CosCreds } from './cosAuth'
 import { COS_VAULT_CONFIG, STS_ISSUER_URL } from './cosConfig'
@@ -100,6 +105,7 @@ function onlyEdits(working: WorkingVault): WorkingVault {
       ...(moods ? { moods } : {}),
       ...(qnaEdited.length > 0 ? { qna: qnaEdited } : {}),
       ...editedActivity(working.manifest, working.updatedAt),
+      connection: working.updatedAt.connection !== undefined ? working.manifest.connection : undefined,
       sharedHome: editedHome(working.manifest.sharedHome, working.updatedAt),
     },
   }
@@ -138,6 +144,7 @@ export function useVaultMutate(options: {
   const [tokenError, setTokenError] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
   const [syncUnavailable, setSyncUnavailable] = useState(false)
+  const [pushPublicKey, setPushPublicKey] = useState<string>()
 
   const workingRef = useRef(working)
   // Let the writer reopen its photos immediately, without re-sealing and re-uploading
@@ -229,6 +236,7 @@ export function useVaultMutate(options: {
     const cached = ticketRef.current
     if (cached?.gate === gate && ticketValid(cached.creds, nowSec)) return cached.creds
     const creds = await fetchStsTicket({ fetch: fetchRef.current, issuerUrl: STS_ISSUER_URL, gate })
+    if (alive.current) setPushPublicKey(creds.pushPublicKey)
     ticketRef.current = { gate, creds }
     return creds
   }
@@ -283,7 +291,13 @@ export function useVaultMutate(options: {
           etag: baseEtagRef.current,
           blobs: referencedBlobs(local),
         })
+        if (creds.pushPublicKey && local.manifest.connection?.push) {
+          void wakeRecipients(fetchRef.current, STS_ISSUER_URL, gate, dekRef.current,
+            fileRef.current.manifest, local.manifest, localCalendarToday(new Date())).catch(() => {})
+        }
         fileRef.current = vaultFile
+        cacheVault(vaultFile)
+        for (const [name, bytes] of Object.entries(local.dirtyBlobs)) cacheBlob(name, bytes)
         baseEtagRef.current = etag
         markSynced()
         if (webMigratedRef.current) {
@@ -341,6 +355,7 @@ export function useVaultMutate(options: {
       fileRef.current = remote.file
       baseEtagRef.current = remote.etag
       uploaded.current = referencedBlobs(merged, uploaded.current)
+      cacheVault(remote.file)
       adopt(merged)
       markSynced()
     } catch (error) {
@@ -483,6 +498,21 @@ export function useVaultMutate(options: {
       }
       if (generation.current !== id) return
 
+      if (loadedAt !== null) cacheVault(latestFile)
+      else {
+        // The shell's encrypted snapshot can predate the last successful sync.
+        const bytes = await offlineBytes()
+        if (bytes) {
+          try {
+            const previous = JSON.parse(new TextDecoder().decode(bytes)) as VaultFile
+            if (previous.wrappedKey === file.wrappedKey) {
+              latestManifest = await decryptJson<VaultManifest>(dek, previous.manifest)
+              latestFile = previous
+            }
+          } catch { /* fall back to the already unlocked static manifest */ }
+        } else cacheVault(file)
+        if (generation.current !== id) return
+      }
       let pending: WorkingVault | null = null
       let sealed: string | null = null
       if (current) {
@@ -596,10 +626,14 @@ export function useVaultMutate(options: {
     let timer: number | undefined
     const schedule = () => {
       window.clearTimeout(timer)
-      if (document.visibilityState === 'hidden' || !navigator.onLine) return
-      const delay = Date.now() - activeAt < 90_000 ? 8_000 : 30_000
+      const hidden = document.visibilityState === 'hidden'
+      if ((hidden && !notificationsEnabled()) || !navigator.onLine) return
+      const delay = hidden ? 60_000 : Date.now() - activeAt < 90_000 ? 8_000 : 30_000
       timer = window.setTimeout(() => {
-        if (document.visibilityState !== 'hidden' && navigator.onLine) syncOnResume()
+        if (navigator.onLine) {
+          if (document.visibilityState !== 'hidden') syncOnResume()
+          else if (notificationsEnabled()) void pullFromCos({ silent: true })
+        }
         schedule()
       }, delay)
     }
@@ -666,8 +700,11 @@ export function useVaultMutate(options: {
         failure = error
       }
     }
+    if (bytes === null) bytes = await offlineBytes(name)
     if (bytes === null) throw failure ?? new Error(`missing blob ${name}`)
-    return decryptBytes(dekRef.current, bytes)
+    const result = await decryptBytes(dekRef.current, bytes)
+    cacheBlob(name, bytes)
+    return result
   }, [])
 
   return {
@@ -680,6 +717,7 @@ export function useVaultMutate(options: {
     syncUnavailable,
     tokenError,
     tokenSaved: token !== null,
+    pushPublicKey,
     canEdit,
     readBlob,
     saveToken: async (value: string) => {
@@ -719,7 +757,10 @@ export function useVaultMutate(options: {
       if (unsyncedRef.current) return exclusive(syncPending)
       return exclusive(() => pullFromCos({ silent: false, force: true }))
     },
+    changeConnection: (role: PartnerRole, change: ConnectionChange) =>
+      mutate(async w => changeConnection(w, role, change, clockRef.current)),
     saveNote: (input: {
+      author?: PartnerRole
       source?: string
       title: string
       date: string
@@ -729,12 +770,12 @@ export function useVaultMutate(options: {
       keepAudio?: boolean
     }) => mutate((w) => saveWorkingNote(w, input, clockRef.current, dekRef.current)),
     saveQnaAnswer: (input: { id: string; question: string; date: string; role: PartnerRole; text: string }) =>
-      mutate(async (w) => saveWorkingQnaAnswer(w, input, clockRef.current.now())),
+      mutate(async (w) => saveWorkingQnaAnswer(w, { ...input, notify: true }, clockRef.current.now())),
     deleteNote: (source: string) => mutate(async (w) => deleteWorkingNote(w, source, clockRef.current.now())),
     saveList: (input: { source?: string; title: string; items: ListItem[]; planIndex?: number }) =>
       mutate((w) => saveWorkingList(w, input, clockRef.current, dekRef.current)),
     setPartnerMood: (role: PartnerRole, input: { text: string; emoji?: string }) =>
-      mutate(async (w) => setWorkingPartnerMood(w, role, input, clockRef.current.now())),
+      mutate(async (w) => setWorkingPartnerMood(w, role, { ...input, notify: true }, clockRef.current.now())),
     deleteList: (source: string) => mutate(async (w) => deleteWorkingList(w, source, clockRef.current.now())),
     toggleListItem: (source: string, index: number, done: boolean, completedOn?: string) =>
       mutate(async (w) =>

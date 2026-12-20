@@ -152,7 +152,7 @@ Create a CAM user (or use a sub-account) whose API keys are stored **only** in S
 
 ```bash
 cd scf/sts-issuer
-npm install --omit=dev
+npm ci --omit=dev --ignore-scripts
 zip -r ../sts-issuer.zip index.js node_modules package.json
 ```
 
@@ -181,6 +181,26 @@ Upload `scf/sts-issuer.zip` to a **Node.js** SCF function (handler `index.main_h
 | 503 | `{ "error": "configuration" }` | Required issuer configuration is missing |
 
 The Pages workflow does not deploy this function. Deploy SCF separately and confirm the gateway supplies client IP metadata or the [SCF function URL](https://cloud.tencent.com/document/product/583/96099) sets `x-scf-remote-addr` when metadata is absent. Missing, invalid or conflicting addresses share a fallback limit of 30 requests per minute per instance. Verify the authorized browser flow without copying request bodies or credentials to logs.
+
+### Optional Web Push
+
+The site works with the existing issuer. System reminders while the site is open use a device permission. Delivery after closing the site also requires the updated function and the following server-only variables.
+
+| Variable | Purpose |
+|---|---|
+| `VAPID_PUBLIC_KEY` | The application server public key returned with an authenticated ticket |
+| `VAPID_PRIVATE_KEY` | Matching private key kept only in SCF |
+| `VAPID_SUBJECT` | Contact URI for the site operator, using HTTPS or mailto |
+
+Generate a single stable VAPID key pair with the installed [web-push library](https://github.com/web-push-libs/web-push) in a private environment. Keep both the private key and real subscription URLs out of source control and logs. Leave all three variables unset to keep delivery disabled. Updating the existing SCF function preserves the client address. Check which version the function URL actually targets.
+
+The client offers the second reminder switch under 「今天 → 陪伴设置」 after browser permission and an authenticated ticket advertising push support. The last device enrolled for each role receives wake-ups. Its subscription URL is stored in the encrypted manifest. The issuer accepts authenticated requests only for supported browser push services and sends no message content. Push delivery failures do not roll back a successful vault write. Use a synthetic pair for testing and verify opt-out and locking before enabling for personal use.
+
+### Mobile and offline verification
+
+Run `node --import tsx scripts/mobile-layout.mjs`, repeat with `--webkit`, then run `node --import tsx scripts/offline-app.mjs`. The offline test creates an isolated loopback origin, exercises the actual service worker and removes its synthetic build on exit. The static shell caches only public app resources. A separate cache contains encrypted snapshots and up to 80 recently read objects of at most 1 MB each. Confirm outstanding edits are synced before clearing browser storage.
+
+Online presence is opt-in. Two encrypted records under `vault/live/` are overwritten in place. The other client discards records after 42 seconds. The scheduled backup includes only the vault manifest and blobs. Sites serving the app need HTTPS, an uncached root `sw.js`, and the full set of hashed JS and CSS chunks for each release.
 
 ## Release sequencing (COS vault cutover)
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import { todayLocalIso } from '../lib/imagePrep'
 import { usePet } from './PetContext'
+import { useCompanion } from '../components/Companion'
 import { CatCare, Kitten } from './CatCare'
 import { useTheme } from '../theme'
 import {
@@ -84,6 +85,7 @@ function saveRoomLayout(next: RoomLayoutMap) {
 
 export function PixelRoomModal({ open, stats, outfit: localOutfit = 'default', onClose, onChangeOutfit, draft, setDraft }: PixelRoomModalProps) {
   const { setActiveTab, requestOpenNote, requestFootprint } = usePet()
+  const together = useCompanion()?.peer?.room
   const { sharedHome, updateHome, notes, canEdit, unsynced, syncUnavailable } = useDarkroomVault()
   const [draftOutfit, setDraftOutfit] = useState<PetOutfit | null>(null)
   const outfit = draftOutfit ?? PET_OUTFITS.find(o => o.id === sharedHome?.outfit?.value)?.id ?? localOutfit
@@ -162,7 +164,7 @@ export function PixelRoomModal({ open, stats, outfit: localOutfit = 'default', o
   }
   function interact(id: string) {
     const tabs = { 'gallery-wall':'gallery', bookshelf:'notes', sofa:'qna', 'qna-jar':'qna',
-      clock:'timeline', projector:'cinema', 'tea-table':'book', telescope:'book' } as const
+      clock:'timeline', projector:'story', 'tea-table':'story', telescope:'story' } as const
     if (id in tabs) {
       setActiveTab(tabs[id as keyof typeof tabs])
       onClose()
@@ -298,7 +300,7 @@ export function PixelRoomModal({ open, stats, outfit: localOutfit = 'default', o
 
   const activities: Record<string, string> = {
     'gallery-wall': '看相册', bookshelf: '读信', sofa: '一起问答', 'qna-jar': '打开问答',
-    clock: '时间轴', projector: '放映室', 'tea-table': '回忆册', telescope: '回忆册',
+    clock: '时间轴', projector: '回忆动画', 'tea-table': '回忆动画', telescope: '回忆动画',
     globe: '看足迹', gramophone: '听语音信', 'vinyl-tape': '听语音信', window: '切换昼夜',
     cat: '照顾小猫', plant: '浇水', rug: '拍毯子', fireplace: '拨火', lamp: '调灯光', 'fairy-lights': '调灯光',
   }
@@ -332,6 +334,10 @@ export function PixelRoomModal({ open, stats, outfit: localOutfit = 'default', o
               Our Little Room · {seasonal ? season : ''}{{morning:'清晨', noon:'午后', dusk:'黄昏', evening:'夜晚'}[sky]}
             </p>
             <h2 className="mt-0.5 text-lg tracking-[0.14em] text-[var(--sg-ink)]">两人的像素小窝</h2>
+            {together && <div role="status" className="mt-1 flex items-center gap-2 text-xs text-[var(--sg-sage)]">
+              <span aria-hidden className="inline-block h-5 w-3.5 bg-[#f2c37b]"><span className="sg-door block h-full origin-left border-2 border-[#573429] bg-[#b96f4c]" /></span>
+              两个人都到家了
+            </div>}
             <p className="mt-1 text-xs leading-relaxed text-[var(--sg-ink-soft)]">
               已用回忆解锁 <span className="font-[var(--font-mono)] text-[var(--sg-rose)]">{unlockedCount}</span> /{' '}
               {resolved.length} 件摆件 · 轻点探索，拖动摆放，点小人换装
@@ -501,7 +507,7 @@ export function PixelRoomModal({ open, stats, outfit: localOutfit = 'default', o
         </div>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <button type="button" onClick={() => interact('tea-table')} className="sg-btn-ghost rounded-full px-3 py-2">翻开回忆册</button>
+          <button type="button" onClick={() => interact('tea-table')} className="sg-btn-ghost rounded-full px-3 py-2">播放回忆动画</button>
           {localPieces.length > 0 && <button type="button" disabled={saving} className="sg-btn-ghost rounded-full px-3 py-2"
             onClick={() => {
               const legacy = Object.fromEntries(localPieces.map(id => [id, piece(id)]))

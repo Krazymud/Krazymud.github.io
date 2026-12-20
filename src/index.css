@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './shiguang/companion.css';
 
 @font-face {
   font-family: 'Shiguang Cover';

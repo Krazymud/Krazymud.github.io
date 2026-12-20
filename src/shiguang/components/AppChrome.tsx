@@ -1,8 +1,10 @@
+import { useRef } from 'react'
 import { useDarkroomVault } from '../../darkroom/VaultBridge'
 import type { PianoPlayer } from '../music'
 import { usePet, type ShiguangTab } from '../pet/PetContext'
 import { useTheme } from '../theme'
 import { MusicPill } from './MusicPill'
+import { useCompanion } from './Companion'
 
 interface AppChromeProps {
   activeTab: ShiguangTab
@@ -22,6 +24,9 @@ const TABS: { id: ShiguangTab; label: string }[] = [
 export function AppChrome({ activeTab, onTabChange, player, unsealing = false }: AppChromeProps) {
   const { theme, toggleTheme } = useTheme()
   const { role } = usePet()
+  const hasMail = (useCompanion()?.unread ?? 0) > 0
+  const swipe = useRef<{ x: number; y: number } | null>(null)
+  const suppressTap = useRef(false)
   const { qna, loading, syncing, syncUnavailable, unsynced, tokenError, retrySync, lock } = useDarkroomVault()
 
   const other = role === 'girl' ? 'boy' : 'girl'
@@ -79,7 +84,7 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
                       : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
                   }`}
                 >
-                  {tab.label}{tab.id === 'qna' && badge}
+                  {tab.label}{tab.id === 'qna' && badge}{tab.id === 'home' && hasMail && <i className="absolute top-1 right-1 size-1.5 rounded-full bg-[var(--sg-rose)]" />}
                 </button>
               )
             })}
@@ -140,7 +145,23 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
       {/* Mobile bottom floating navigation dock */}
       <nav
         aria-label="移动端主导航"
-        className="sg-glass fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-20 grid w-[min(23rem,calc(100%-1rem))] -translate-x-1/2 grid-cols-5 items-center gap-0.5 rounded-full p-1.5 md:hidden"
+        onPointerDown={event => {
+          suppressTap.current = false
+          swipe.current = event.isPrimary && event.pointerType === 'touch' ? { x: event.clientX, y: event.clientY } : null
+        }}
+        onPointerCancel={() => { swipe.current = null }}
+        onPointerUp={event => {
+          const start = swipe.current
+          swipe.current = null
+          if (!start) return
+          const dx = event.clientX - start.x
+          if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(event.clientY - start.y) * 1.5) return
+          suppressTap.current = true
+          const next = TABS[TABS.findIndex(t => t.id === activeTab) + (dx > 0 ? -1 : 1)]
+          if (next) onTabChange(next.id)
+        }}
+        onClickCapture={event => { if (suppressTap.current && event.detail) event.stopPropagation() }}
+        className="sg-glass fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-20 grid w-[min(23rem,calc(100%-1rem))] -translate-x-1/2 touch-pan-y grid-cols-5 items-center gap-0.5 rounded-full p-1.5 md:hidden"
       >
         {TABS.map((tab) => {
           const active = activeTab === tab.id
@@ -156,7 +177,7 @@ export function AppChrome({ activeTab, onTabChange, player, unsealing = false }:
                   : 'text-[var(--sg-ink-soft)] hover:text-[var(--sg-ink)]'
               }`}
             >
-              {tab.label}{tab.id === 'qna' && badge}
+              {tab.label}{tab.id === 'qna' && badge}{tab.id === 'home' && hasMail && <i className="absolute top-1 right-1 size-1.5 rounded-full bg-[var(--sg-rose)]" />}
             </button>
           )
         })}

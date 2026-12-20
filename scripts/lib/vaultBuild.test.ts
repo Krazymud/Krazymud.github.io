@@ -38,6 +38,7 @@ describe('buildVault', () => {
     const { manifest } = await buildVault([item, note, list], null, dek)
     manifest.lists[0].hasPlans = true
     manifest.notes[0].audioBlob = 'voice'
+    manifest.connection = { signals: [{ id: 'hello', at: 42, role: 'girl', kind: 'heart' }], read: { 'boy/hello': 43 } }
     manifest.photoReplies = [{ id: 'r', photoSource: item.source, role: 'girl', text: '云', createdAt: 1, updatedAt: 1 }]
     manifest.dailyPairs = [{ date: item.date, theme: '天空', girl: { photoSource: item.source, updatedAt: 1 } }]
     const same = await buildVault([item, note, list], manifest, dek)

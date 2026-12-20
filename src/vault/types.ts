@@ -8,6 +8,8 @@ export interface VaultFile {
 }
 
 export interface PhotoEntry {
+  author?: PartnerRole
+  createdAt?: number
   caption: string
   date: string
   location?: string
@@ -21,6 +23,8 @@ export interface PhotoEntry {
 }
 
 export interface NoteEntry {
+  author?: PartnerRole
+  createdAt?: number
   title: string
   date: string
   unlockAt?: string
@@ -43,6 +47,7 @@ export interface ListEntry {
 export type PartnerRole = 'girl' | 'boy'
 
 export interface PartnerMood {
+  notify?: boolean
   text: string
   emoji?: string
   updatedAt: number
@@ -54,6 +59,7 @@ export interface CoupleMoods {
 }
 
 export interface QnaAnswer {
+  notify?: boolean
   text: string
   updatedAt: number
 }
@@ -67,6 +73,7 @@ export interface QnaEntry {
 }
 
 export interface PairHalf {
+  notify?: boolean
   photoSource: string
   caption?: string
   location?: string
@@ -81,6 +88,7 @@ export interface DailyPair {
 }
 
 export interface PhotoReply {
+  notify?: boolean
   id: string
   photoSource: string
   role: PartnerRole
@@ -119,6 +127,7 @@ export type HomeChange =
   | { type: 'care'; date: string; role: PartnerRole; action: CareAction }
 
 export interface VaultManifest {
+  connection?: import('./connection.ts').ConnectionData
   photos: PhotoEntry[]
   notes: NoteEntry[]
   lists: ListEntry[]

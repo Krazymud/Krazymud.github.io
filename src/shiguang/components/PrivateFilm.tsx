@@ -1,28 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { StoryPage } from '../lib/memories'
-import { paintFilm, type StoryMedia } from '../lib/storyRenderer'
+import type { StoryMedia } from '../lib/storyRenderer'
+import { paintFilm } from '../lib/filmScene'
 import { createScore, downloadStory, videoType } from '../lib/storyExport'
 
+export type FilmOptions = { portrait: boolean; music: boolean; seconds: number }
 interface Props {
   pages: StoryPage[]
   media: StoryMedia
   onRecording: (active: boolean) => void
+  preferences: RefObject<FilmOptions | null>
 }
 
 function timer(seconds: number) {
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 }
 
-export function PrivateFilm({ pages, media, onRecording }: Props) {
+export function PrivateFilm({ pages, media, onRecording, preferences }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const [seconds, setSeconds] = useState(4)
+  const [seconds, setSeconds] = useState(() => preferences.current?.seconds ?? 4)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [portrait, setPortrait] = useState(() => preferences.current?.portrait ?? (window.innerWidth < 640))
   const [recording, setRecording] = useState(false)
-  const [music, setMusic] = useState(false)
+  const [music, setMusic] = useState(() => preferences.current?.music ?? false)
+  const [firstPreview] = useState(() => !preferences.current)
+  useEffect(() => { preferences.current = { portrait, music, seconds } }, [preferences, portrait, music, seconds])
   const [error, setError] = useState('')
   const stop = useRef<(() => void) | null>(null)
+  const latestPages = useRef(pages)
+  latestPages.current = pages
   const total = seconds * pages.length
   const mode = videoType(music)
   const frame = Math.min(pages.length - 1, Math.floor(position / seconds))
@@ -32,8 +40,13 @@ export function PrivateFilm({ pages, media, onRecording }: Props) {
   useEffect(() => {
     if (playing) return
     const ctx = canvas.current?.getContext('2d')
-    if (ctx) paintFilm(ctx, pages[frame], media, .5, true)
-  }, [pages, media, frame, playing])
+    if (ctx) paintFilm(ctx, pages[frame], media, position, .5, position/total, true)
+  }, [pages, media, frame, playing, portrait, position, total])
+
+  useEffect(() => {
+    // Let users who prefer reduced motion start the animation themselves.
+    if (firstPreview && !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) start(false)
+  }, [])
 
   useEffect(() => {
     const pauseWhenHidden = () => {
@@ -63,6 +76,7 @@ export function PrivateFilm({ pages, media, onRecording }: Props) {
       cancelAnimationFrame(raf)
       stream?.getTracks().forEach(track => track.stop())
       score?.close()
+      parts.length = 0
       setPlaying(false)
       setRecording(false)
       onRecording(false)
@@ -88,11 +102,11 @@ export function PrivateFilm({ pages, media, onRecording }: Props) {
           if (disposed) return
           if (parts.length) {
             const ext = mode.includes('mp4') ? 'mp4' : 'webm'
-            downloadStory(new Blob(parts, { type: mode }), '拾光-' + pages[0].date + '-私人影片.' + ext)
+            downloadStory(new Blob(parts, { type: mode }), '拾光-' + pages[0].date + '-夜行列车.' + ext)
           } else setError('未能录制画面，请换用其他浏览器。')
           release()
         }
-        paintFilm(ctx, pages[0], media, .25, true)
+        paintFilm(ctx, pages[0], media, 0, 0, 0, !!reduced)
         recorder.start()
         setRecording(true)
         onRecording(true)
@@ -108,7 +122,7 @@ export function PrivateFilm({ pages, media, onRecording }: Props) {
         const time = Math.min(total, from + Math.max(0, now - started) / 1000)
         if (now - lastPaint >= 1000 / 30 || time === total) {
           const index = Math.min(pages.length - 1, Math.floor(time / seconds))
-          paintFilm(ctx, pages[index], media, time / seconds - index, reduced)
+          paintFilm(ctx, latestPages.current[index], media, time, time / seconds - index, time / total, !!reduced)
           lastPaint = now
         }
         if (now - lastProgress >= 100 || time === total) {
@@ -128,8 +142,9 @@ export function PrivateFilm({ pages, media, onRecording }: Props) {
 
   return (
     <div data-testid="private-film" className="min-w-0">
-      <div ref={panel} className="relative overflow-hidden rounded-2xl bg-[#1a1418] shadow-lg">
-        <canvas ref={canvas} width="1280" height="720" className="block h-full w-full object-contain"
+      <div ref={panel} className={'sg-projection relative mx-auto overflow-hidden rounded-2xl bg-[#101c3c] shadow-lg ' + (portrait ? 'is-portrait' : '')}>
+        <canvas ref={canvas} width={portrait ? 720 : 1280} height={portrait ? 1080 : 720}
+          className="block h-auto w-full object-contain"
           aria-label={'影片画面 · ' + pages[frame].title} />
         <button type="button" className="absolute inset-0 cursor-pointer" disabled={recording}
           aria-label={playing ? '暂停画面' : '播放画面'} onClick={() => playing ? stop.current?.() : start(false)} />
@@ -152,13 +167,15 @@ export function PrivateFilm({ pages, media, onRecording }: Props) {
           {recording ? '取消录制' : playing ? '暂停' : position >= total ? '重新放映' : position > 0 ? '继续放映' : '开始放映'}
         </button>
         <label className="flex items-center gap-1.5 text-xs">
-          <input type="checkbox" checked={music} disabled={playing} onChange={e => setMusic(e.target.checked)} />铃音配乐
+          <input type="checkbox" checked={music} disabled={recording} onChange={e => { stop.current?.(); setMusic(e.target.checked) }} />铃音配乐
         </label>
-        <select aria-label="每幕时长" disabled={playing} value={seconds} className="sg-input rounded-full px-2 py-1.5 text-xs"
-          onChange={e => { setSeconds(Number(e.target.value)); setPosition(0) }}>
+        <button type="button" className={ghost} disabled={recording}
+          onClick={() => { stop.current?.(); setPortrait(!portrait) }}>{portrait ? '切为横屏' : '切为竖屏'}</button>
+        <select aria-label="每幕时长" disabled={recording} value={seconds} className="sg-input rounded-full px-2 py-1.5 text-xs"
+          onChange={e => { stop.current?.(); setSeconds(Number(e.target.value)); setPosition(0) }}>
           {[2, 4, 6].map(n => <option key={n} value={n}>每幕 {n} 秒</option>)}
         </select>
-        {mode && <button type="button" className={ghost} disabled={playing || media.missing.size > 0}
+        {mode && <button type="button" className={ghost} disabled={recording || media.missing.size > 0}
           onClick={() => start(true)}>导出影片</button>}
       </div>
       <p role="status" className="mt-4 text-xs leading-relaxed text-[var(--sg-ink-soft)]">

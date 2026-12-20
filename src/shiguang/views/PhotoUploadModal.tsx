@@ -59,7 +59,7 @@ function revokeUrlSafe(url: string) {
 
 export function PhotoUploadModal({ open, onClose }: PhotoUploadModalProps) {
   const { addPhotos } = useDarkroomVault()
-  const { celebrate } = usePet()
+  const { role, celebrate } = usePet()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const urlsRef = useRef<Set<string>>(new Set())
   const sessionRef = useRef(0)
@@ -227,6 +227,7 @@ export function PhotoUploadModal({ open, onClose }: PhotoUploadModalProps) {
         )
         const prepared = await preparePhotoUpload(draft.file)
         preparedList.push({
+          author: role,
           caption: draft.caption.trim(),
           date: draft.date,
           location: draft.location.trim(),

@@ -42,10 +42,9 @@ function mustEnv(name: string): string {
 }
 
 export function cacheControl(rel: string): string {
-  const base = path.basename(rel)
   const ext = path.extname(rel).toLowerCase()
   // SPA + reel-shell HTML must not stick on CDN for a day (stale opening.html broke CTA).
-  if (ext === '.html' || ext === '.webmanifest' || base === 'index.html' || base === '404.html') return 'no-cache'
+  if (ext === '.html' || ext === '.webmanifest' || rel === 'sw.js') return 'no-cache'
   if (rel.includes('/reel-shell/') || rel.startsWith('reel-shell/')) {
     if (ext === '.js' || ext === '.css') return 'no-cache'
   }

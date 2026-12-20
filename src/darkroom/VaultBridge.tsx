@@ -13,6 +13,9 @@ const NO_QNA: QnaEntry[] = []
 const NO_PAIRS: DailyPair[] = []
 
 export type DarkroomVault = {
+  pushPublicKey?: string
+  connection?: import('../vault/connection').ConnectionData
+  changeConnection: Mutate['changeConnection']
   rolls: FilmRoll[]
   photos: PhotoEntry[]
   notes: NoteEntry[]
@@ -104,6 +107,9 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
   const photoReplies = useMemo(() => (manifest.photoReplies ?? []).filter(reply => !reply.deleted), [manifest.photoReplies])
 
   const value: DarkroomVault = {
+    connection: manifest.connection,
+    pushPublicKey: vault.pushPublicKey,
+    changeConnection: vault.changeConnection,
     rolls,
     photos: manifest.photos,
     notes: manifest.notes,

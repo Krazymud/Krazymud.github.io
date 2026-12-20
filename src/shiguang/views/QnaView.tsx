@@ -5,6 +5,7 @@ import { pickQuestionForDate, type DailyQuestion } from '../lib/dailyQuestions'
 import { previousRounds, questionKey, roundId } from '../lib/qnaHistory'
 import { formatDisplayDate, todayLocalIso } from '../lib/imagePrep'
 import { usePet } from '../pet/PetContext'
+import { Favorite } from '../connection/Favorite'
 
 export function QnaView() {
   const { qna, saveQnaAnswer, canEdit } = useDarkroomVault()
@@ -417,6 +418,7 @@ export function QnaView() {
                     <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-gold)]">
                       {formatDisplayDate(item.date)}
                     </span>
+                      {unlocked && <Favorite id={'qna/' + item.id} label="问答" />}
                     <button
                       type="button"
                       onClick={() => {
