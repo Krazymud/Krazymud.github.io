@@ -7,7 +7,7 @@ export type Mark = { id: number; color?: string; number?: number }
 export type Pulse = { tap:Tap; color:string; age:number }
 type Point = {x:number;y:number}
 type BoardProps = {
-  plan:Plan; role:Role; marks:Mark[]; time:number; zoom:boolean; side?:Role
+  plan:Plan; role:Role; marks:Mark[]; time?:number; zoom:boolean; side?:Role
   click?:(x:number,y:number,slop:number)=>void
   miss?:Tap
   pulses?:Pulse[]
@@ -21,7 +21,7 @@ export function PairBoard({plan,role,marks,time,zoom,side,click,miss,pulses}:Boa
   const changes=targets(plan,side??role).join(',')
   const translate=(p:Point)=>setPan({x:clamp(p.x+50,100)-50,y:clamp(p.y+50,100)-50})
   useEffect(()=>{if(!zoom)setPan({x:0,y:0})},[zoom])
-  const style={'--df-time':-time+'ms','--df-x':pan.x+'%','--df-y':pan.y+'%'} as CSSProperties
+  const style={'--df-time':time===undefined?undefined:-time+'ms','--df-x':pan.x+'%','--df-y':pan.y+'%'} as CSSProperties
   return <div className={'df-pair'+(zoom?' zoom':'')} style={style} data-testid="frame-pair">
     {[0,1].map(n=><div className="df-card" key={n} data-side={n?'B':'A'}
       role="group" aria-label={n?'右图 B':'原图 A'} tabIndex={click?0:undefined}
@@ -87,10 +87,11 @@ export function PairBoard({plan,role,marks,time,zoom,side,click,miss,pulses}:Boa
   </div>
 }
 
-export function PlayRound({plan,role,finish,interrupt,asyncMode,subtitle,beep}:{
-  plan:Plan; role:Role; finish:(run:Run)=>void; interrupt:()=>void; asyncMode:boolean
+export function PlayRound({plan,role,finish,subtitle,beep}:{
+  plan:Plan; role:Role; finish:(run:Run)=>void
   subtitle:string; beep:(freq:number)=>void
 }) {
+  const container=useRef<HTMLElement>(null)
   const [elapsed,setElapsed]=useState(0)
   const [zoom,setZoom]=useState(false)
   const [ask,setAsk]=useState(false)
@@ -99,46 +100,53 @@ export function PlayRound({plan,role,finish,interrupt,asyncMode,subtitle,beep}:{
   const data=useRef<Run>({taps:[],end:0})
   const start=useRef<number|null>(null)
   const finished=useRef(false)
-  const latest=useRef({finish,interrupt,asyncMode})
-  latest.current={finish,interrupt,asyncMode}
+  const latest=useRef({finish})
+  latest.current={finish}
   const found=taps.filter(t=>t[1]>=0)
   const last=taps.at(-1)
   const locked=last?.[1]===-1 ? Math.max(0,last[0]+PENALTY-elapsed) : 0
   const still=freeze!==undefined && elapsed<freeze+FREEZE
   function now(){
-    return start.current===null?0:Math.round(clamp(performance.now()-start.current,LIMIT))
+    return start.current===null?0:Math.round(clamp(Date.now()-start.current,LIMIT))
   }
-  function submit(){
+  function submit(end=now()){
     if(finished.current)return
     finished.current=true
-    latest.current.finish({...data.current,end:now()})
+    latest.current.finish({...data.current,end})
   }
   useEffect(()=>{
     let animation=0
-    let frame=0
-    start.current=performance.now()
+    let second=-1,penaltyStep=-1,wasFrozen=false
+    start.current??=Date.now()
     function tick(){
       if(finished.current)return
       const t=now()
       if(t>=LIMIT){submit();return}
-      if(t>=frame){setElapsed(t);frame=t+(plan.motion.length?32:75)}
+      const {freeze,taps}=data.current
+      const recent=taps.at(-1)
+      const penalty=recent?.[1]===-1?Math.max(0,recent[0]+PENALTY-t):0
+      const frozen=freeze!==undefined&&t<freeze+FREEZE
+      if(plan.motion.length&&(!frozen||!wasFrozen))container.current?.style.setProperty('--df-time',-phaseTime(t,freeze)+'ms')
+      const nextSecond=Math.floor(t/1000),nextPenalty=Math.ceil(penalty/100)
+      if(second!==nextSecond||penaltyStep!==nextPenalty||wasFrozen!==frozen){
+        second=nextSecond
+        penaltyStep=nextPenalty
+        wasFrozen=frozen
+        setElapsed(t)
+      }
       animation=requestAnimationFrame(tick)
     }
-    function onAway(){
-      if(finished.current)return
-      if(latest.current.asyncMode)submit()
-      else{finished.current=true;latest.current.interrupt()}
+    function resume(){
+      cancelAnimationFrame(animation)
+      tick()
     }
-    function hide(){if(document.hidden)onAway()}
-    document.addEventListener('visibilitychange',hide)
-    window.addEventListener('pagehide',onAway)
-    window.addEventListener('blur',onAway)
+    document.addEventListener('visibilitychange',resume)
+    window.addEventListener('pageshow',resume)
     tick()
     return ()=>{
       cancelAnimationFrame(animation)
-      document.removeEventListener('visibilitychange',hide)
-      window.removeEventListener('pagehide',onAway)
-      window.removeEventListener('blur',onAway)
+      document.removeEventListener('visibilitychange',resume)
+      window.removeEventListener('pageshow',resume)
     }
   },[plan.motion.length])
 
@@ -155,17 +163,17 @@ export function PlayRound({plan,role,finish,interrupt,asyncMode,subtitle,beep}:{
     data.current={...current,taps:updated}
     setTaps(updated);setElapsed(at)
     beep(id<0?140:580+found.length*77)
-    if(updated.filter(t=>t[1]>=0).length===targets(plan,role).length)submit()
+    if(updated.filter(t=>t[1]>=0).length===targets(plan,role).length)submit(at)
   }
-  return <section className="df-play" data-testid="frame-round">
+  return <section ref={container} className="df-play" data-testid="frame-round">
     <div className="df-playtop">
       <div><small>{subtitle}</small><h2>{scenes[plan.scene].name}</h2></div>
-      <b className={elapsed>=35000?'df-late':''} data-testid="frame-seconds">{Math.ceil((LIMIT-elapsed)/1000)}<small> 秒</small></b>
+      <b className={elapsed>=LIMIT-10000?'df-late':''} data-testid="frame-seconds">{Math.ceil((LIMIT-elapsed)/1000)}<small> 秒</small></b>
       <button type="button" className="df-small" onClick={()=>setAsk(true)}>交卷</button>
     </div>
     <div className="df-meter"><span style={{width:(1-elapsed/LIMIT)*100+'%'}}/></div>
     <PairBoard plan={plan} role={role} click={hit} miss={locked?last:undefined} zoom={zoom}
-      marks={found.map(t=>({id:t[1]}))} time={phaseTime(elapsed,freeze)}/>
+      marks={found.map(t=>({id:t[1]}))}/>
     <div className="df-tools">
       <b data-testid="frame-found">{found.length} / {targets(plan,role).length}</b>
       <span role="status" className={locked?'df-late':''}>{locked?'误点 · '+(locked/1000).toFixed(1)+' 秒':
@@ -178,7 +186,7 @@ export function PlayRound({plan,role,finish,interrupt,asyncMode,subtitle,beep}:{
     {ask&&<div className="df-scrim"><div className="df-slip" role="dialog" aria-label="提前交卷">
       <h2>提前交卷？</h2><p>已找到 {found.length} 处。比赛仍在计时，交卷后不能补点。</p>
       <div className="df-actions"><button className="df-small" onClick={()=>setAsk(false)}>继续找</button>
-        <button className="df-primary" onClick={submit}>确认交卷</button></div>
+        <button className="df-primary" onClick={()=>submit()}>确认交卷</button></div>
     </div></div>}
   </section>
 }

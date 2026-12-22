@@ -213,3 +213,11 @@
   .df-tools {margin:7px 0 0}
   .df-center {min-height:230px}
 }
+
+.df-filters {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.df-filters .df-small {font-size:12px;padding:7px 10px;border-radius:99px;white-space:normal}
+.df-filters .df-small[aria-pressed=true] {background:#213c51;color:white}
+
+.df-blink {animation:df-blink 6s ease-in-out infinite paused;animation-delay:var(--df-time,0ms)}
+.df-blink.df-reverse {animation-direction:reverse}
+@keyframes df-blink {0%,50%,100% {opacity:.5} 15%,35% {opacity:0} 65%,85% {opacity:1}}

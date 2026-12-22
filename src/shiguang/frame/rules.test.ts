@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { mergeFrameLog, type FrameEvent } from '../../vault/frameLog'
 import { animated, scenes } from './scenes'
-import { action, award, LIMIT, listGames, locate, nextRound, parseRun, phaseOf, phaseTime, planFor, progress,
+import { action, LIMIT, listGames, locate, nextRound, parseRun, phaseOf, phaseTime, planFor, progress,
   score, targets, type Match, type Mode, type Plan, type Role, type Run } from './rules'
 
 const uuid='3aae2970-4021-4b22-80ce-e4fa21e45364'
@@ -21,10 +21,12 @@ function lobby(mode:Mode) {
   return {m,events,post}
 }
 
-it('provides 144 well separated targets within the picture on touch screens',()=>{
-  expect(scenes.length).toBe(8)
+it('provides 638 well separated targets within the picture on touch screens',()=>{
+  expect(scenes.length).toBe(38)
+  expect(new Set(scenes.map(s=>s.style.id)).size).toBe(17)
   for(const scene of scenes){
-    expect(scene.spots).toHaveLength(18)
+    expect(scene.spots.filter(s=>animated.has(s.type)).length,scene.name).toBeGreaterThanOrEqual(4)
+    expect(scene.spots).toHaveLength(scene.style.id>=9&&scene.style.id<=12?scene.style.id===10?12:10:18)
     scene.spots.forEach((a,i)=>{
       expect(Math.min(a.x,a.y,720-a.x,480-a.y)).toBeGreaterThan(a.radius)
       for(const b of scene.spots.slice(i+1)){
@@ -48,6 +50,35 @@ it('uses the same three different scenes across devices and the same 2/3/2 split
   }
 })
 
+it('draws one scene per medium group for marker 9 and reaches the full deck',()=>{
+  const deck=new Set<number>()
+  for(let i=0;i<512;i++){
+    const id=uuid.replace('-4b22','-9b22').slice(0,-4)+i.toString(16).padStart(4,'0')
+    const stages=[0,1,2].map(r=>planFor(id,'blind',r).scene)
+    expect(new Set(stages.map(n=>n<26?0:n<32?1:2)).size).toBe(3)
+    stages.forEach(n=>deck.add(n))
+  }
+  expect(deck.size).toBe(38)
+})
+
+it('allocates legal targets and independent hiding choices on every deck',()=>{
+  for(const [index,{spots}] of scenes.entries()){
+    for(const mode of ['blind','motion','hide','ghost'] as const){
+      for(let i=0;i<16;i++){
+        const p=planFor(uuid+i,mode,0,0,index)
+        expect(new Set(p.common).size).toBe(mode==='hide'?6:7)
+        expect(p.common.every(n=>!!spots[n])).toBe(true)
+        if(mode==='hide'){
+          const {girl,boy}=p.candidates
+          expect(girl).toHaveLength((spots.length-6)/2)
+          expect(boy).toHaveLength(girl.length)
+          expect([...p.common,...girl,...boy].sort((a,b)=>a-b)).toEqual(spots.map((_,n)=>n))
+        }
+      }
+    }
+  }
+})
+
 it('chooses exactly two moving changes without also swapping those objects',()=>{
   for(const [index,scene] of scenes.entries()){
     const p=planFor(uuid,'motion',0,0,index)
@@ -61,9 +92,14 @@ it('chooses exactly two moving changes without also swapping those objects',()=>
 
 it('ties within 200ms, never awards an unfound target, rejects duplicate hits and impossible replays',()=>{
   const p=planFor(uuid,'blind',0), id=p.common[0]
-  expect(award(p,{girl:run(p,id,0),boy:run(p,id,200)},id)).toEqual({girl:.5,boy:.5})
-  expect(award(p,{girl:run(p,id,301),boy:run(p,id,100)},id)).toEqual({girl:0,boy:1})
-  expect(award(p,{girl:empty,boy:empty},id)).toEqual({girl:0,boy:0})
+  const phase=phaseOf(lobby('blind').m(),0)
+  const compare=(girl:Run,boy:Run)=>score({...phase,runs:{girl,boy}})
+  const full=(t:number)=>({end:t,taps:p.common.map((i,n)=>run(p,i,n===6?t:n).taps[0])})
+  expect(compare(full(900),full(1100))).toEqual({girl:0,boy:0})
+  expect(compare(full(1101),full(900))).toEqual({girl:0,boy:1})
+  expect(compare(full(59000),run(p,id,1))).toEqual({girl:1,boy:0})
+  expect(compare(run(p,id,301),run(p,id,100))).toEqual({girl:0,boy:1})
+  expect(compare(empty,empty)).toEqual({girl:0,boy:0})
   const tap=run(p,id,1500).taps[0]
   expect(parseRun({taps:[[0,-1,0,0],tap],end:1500},p,'girl')).toBeTruthy()
   for(const r of [{taps:[tap,tap],end:3000},{taps:[[1,-1,1,1],tap],end:1600},
@@ -72,7 +108,7 @@ it('ties within 200ms, never awards an unfound target, rejects duplicate hits an
   }
 })
 
-it('assigns six disjoint hiding choices each, scores stolen and defended bonus targets separately',()=>{
+it('assigns six disjoint hiding choices each, counts a hidden target like any other',()=>{
   const {m,post}=lobby('hide')
   const p=phaseOf(m(),0).plan
   expect(new Set([...p.common,...p.candidates.boy,...p.candidates.girl]).size).toBe(18)
@@ -82,7 +118,7 @@ it('assigns six disjoint hiding choices each, scores stolen and defended bonus t
   expect(q.plan.bonus.boy).toBe(p.candidates.girl[0])
   post('boy','finish',0,run(q.plan,q.plan.bonus.boy!))
   post('girl','finish',0,empty)
-  expect(score(phaseOf(m(),0))).toEqual({boy:4,girl:0})
+  expect(score(phaseOf(m(),0))).toEqual({boy:1,girl:0})
 })
 
 it('seals the score until both finish and lets the ghost challenger play independently',()=>{
@@ -100,12 +136,12 @@ it('prevents late results from resurrecting an interrupted round, including conc
   const {m,events,post}=lobby('blind')
   post('boy','ready',0);post('girl','ready',0)
   const old=phaseOf(m(),0)
-  expect(old.at).toBe(7200)
+  expect(old.ready).toEqual({boy:1100,girl:1200})
   post('girl','abort',0)
   const abort=events.at(-1)!
   events.push({...abort,id:'duplicate',role:'boy'})
   events.push({...abort,id:'late',...action(m(),old,'finish',empty)})
-  expect(phaseOf(m(),0)).toMatchObject({attempt:1,runs:{},ready:{},at:0})
+  expect(phaseOf(m(),0)).toMatchObject({attempt:1,runs:{},ready:{}})
   expect(phaseOf(m(),0).plan.common).not.toEqual(old.plan.common)
 })
 it('ties go to a sudden-death round with one target and a bounded number of retries',()=>{
@@ -116,4 +152,25 @@ it('ties go to a sudden-death round with one target and a bounded number of retr
   }
   expect(progress(m()).done).toBe(true)
   expect(progress(m()).rounds).toHaveLength(6)
+})
+
+it('preserves the original deck for legacy invitations and reaches all 26 scenes with the new version',()=>{
+  const modern=uuid.replace('-4b22','-8b22')
+  const deck=new Set<number>()
+  for(let i=0;i<200;i++){
+    const suffix=i.toString(16).padStart(4,'0')
+    const id=modern.slice(0,-4)+suffix
+    for(let round=0;round<3;round++){
+      expect(planFor(uuid.slice(0,-4)+suffix,'blind',round).scene).toBeLessThan(8)
+      deck.add(planFor(id,'blind',round).scene)
+    }
+  }
+  expect(deck.size).toBe(26)
+})
+
+it('accepts old timeouts and a full minute of penalty-spaced taps',()=>{
+  const p=planFor(uuid,'blind',0)
+  expect(parseRun({end:45000,taps:[]},p,'girl')).toBeTruthy()
+  const taps=Array.from({length:40},(_,i)=>[1500*i,-1,0,0])
+  expect(parseRun({end:60000,taps:[...taps,...run(p,p.common[0],60000).taps]},p,'girl')).toBeTruthy()
 })

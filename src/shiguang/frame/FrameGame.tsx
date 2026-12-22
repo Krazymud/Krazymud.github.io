@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useEffect, useMemo, useRef, useState } from 'react'
 import type { FrameEvent, FrameMove } from '../../vault/frameLog'
 import { PlayRound } from './Board'
 import { MatchRoom } from './MatchRoom'
 import { action, listGames, modes, names, nextRound, other, planFor, progress, type Mode, type Phase, type Role, type Run } from './rules'
-import { scenes } from './scenes'
+import { styles, scenes } from './scenes'
 import { Postcard } from './Postcard'
 import { Replay } from './Replay'
 import './frame.css'
@@ -45,16 +45,28 @@ function useNotes() {
   return {sound,beep,toggle:()=>{if(!sound)beep(660,true);enable(!sound)}}
 }
 const dial=['◎','◷','✦','◌']
-const teasers=[0,6,1,2]
+const teasers=[32,37,35,36]
 function practicePlan(mode:Mode,scene:number):Phase {
-  return {round:0,attempt:0,at:0,ready:{},started:{},runs:{},plan:planFor(freshId(),mode==='motion'?'motion':'blind',0,0,scene)}
+  return {round:0,attempt:0,ready:{},started:{},runs:{},plan:planFor(freshId(),mode==='motion'?'motion':'blind',0,0,scene)}
 }
 
-export function FrameGame({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,home,lock}:Props) {
+class GameBoundary extends Component<Props> {
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){
+    return this.state.failed?<div className="df-center" role="alert"><p>画面加载异常，未提交的点击可能丢失。</p>
+      <button className="df-primary" onClick={()=>this.setState({failed:false})}>返回对局大厅</button>
+      <button onClick={this.props.home}>返回拾光</button></div>:<Game {...this.props}/>
+  }
+}
+export { GameBoundary as FrameGame }
+
+function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,home,lock}:Props) {
   const [mode,setMode]=useState<Mode>('blind')
   const [selected,select]=useState('')
   const [solo,practice]=useState<Phase|null>(null)
-  const [stage,setStage]=useState(0)
+  const [filter,setFilter]=useState(0)
+  const [stage,setStage]=useState(32)
   const [help,guide]=useState(false)
   const [chooseRole,choose]=useState(false)
   const [sending,save]=useState(false)
@@ -100,7 +112,9 @@ export function FrameGame({log,role,setRole,commit,canWrite,synced,couch=false,p
     }finally{sendingNow.current=false;save(false)}
   }
   async function create(next:Mode){
-    const id=freshId()
+    // Version marker 9 selects the expanded deck without changing the encrypted log schema.
+    const raw=freshId()
+    const id=raw.slice(0,14)+'9'+raw.slice(15)
     if(await send({game:id,type:'invite',round:0,data:next}))select(id)
   }
   function back(){practice(null);select('');leave(false);report('')}
@@ -108,8 +122,14 @@ export function FrameGame({log,role,setRole,commit,canWrite,synced,couch=false,p
     if(match&&room){
       const p=nextRound(match,role)
       if(!p.runs[role]){
+        const peer=other(role)
         const live=!couch&&match.mode!=='ghost'
-        if(live && p.ready[role]!=null && !await send(action(match,p,'abort')))return
+        if(live && p.ready[role]!=null){
+          const move=p.ready[peer]==null&&!p.runs[peer]
+            ? action(match,p,'abort')
+            : action(match,p,'finish',{taps:[],end:0})
+          if(!await send(move))return
+        }
         if(!live && p.started[role]!=null && !await send(action(match,p,'finish',{taps:[],end:0})))return
       }
     }
@@ -129,7 +149,7 @@ export function FrameGame({log,role,setRole,commit,canWrite,synced,couch=false,p
       <small className="df-wordmark">FRAME / 02</small>
       <div className="df-spacer"/>
       {couch?<small>本机试玩</small>:<button type="button" className="df-link" disabled={sending} onClick={retry}>
-        {sending?'记分中':synced?'已同步':'重试同步'}</button>}
+        {sending?'记录中':synced?'已同步':'重试同步'}</button>}
       {!active&&<button className="df-topbtn" aria-label="玩法说明" onClick={()=>guide(true)}>?</button>}
       <button className="df-topbtn" aria-label={notes.sound?'关闭音效':'开启音效'} onClick={notes.toggle} aria-pressed={notes.sound}>♫</button>
       {lock&&<button aria-label="锁上" className="df-link" onClick={lock}>锁上</button>}
@@ -140,7 +160,7 @@ export function FrameGame({log,role,setRole,commit,canWrite,synced,couch=false,p
           <span>练习 · 用时 {(solo.runs[role]!.end/1000).toFixed(1)} 秒</span>
           <button className="df-primary" onClick={startSolo}>换题</button></div>
         <Replay p={solo} practice={role}/>
-      </div>:<PlayRound plan={solo.plan} role={role} asyncMode finish={finishSolo} interrupt={back} beep={notes.beep}
+      </div>:<PlayRound plan={solo.plan} role={role} finish={finishSolo} beep={notes.beep}
         subtitle="单人练习 · 找七处不同"/>)
       : match?<MatchRoom key={match.id+role} role={role} swap={()=>setRole(other(role))} match={match} busy={busy}
         send={send} online={synced} couch={couch} back={back} beep={notes.beep} rematch={()=>void create(match.mode)}/>
@@ -190,20 +210,28 @@ export function FrameGame({log,role,setRole,commit,canWrite,synced,couch=false,p
         <section>
           <div className="df-row df-heading"><h2>单人练习</h2>
             <button className="df-small" onClick={startSolo}>练习{mode==='motion'?'动态':'静态'}题 →</button></div>
-          <div className="df-scenes">{scenes.map((scene,i)=><button key={i} onClick={()=>setStage(i)} aria-pressed={stage===i}>
+          <div className="df-filters">{['全部',...styles.slice(9),...styles.slice(0,9)].map(label=>{
+            const n=styles.indexOf(label)+1
+            const matches=scenes.filter(scene=>!n||scene.style.id===n-1)
+            return <button className="df-small" key={label} aria-pressed={filter===n} onClick={()=>{
+              setFilter(n)
+              if(!matches.includes(scenes[stage]))setStage(scenes.indexOf(matches[0]))
+            }}>{label} ({matches.length})</button>
+          })}</div>
+          <div className="df-scenes">{[...scenes.map((scene,i)=>({scene,i})).slice(32),...scenes.map((scene,i)=>({scene,i})).slice(26,32),...scenes.map((scene,i)=>({scene,i})).slice(0,26)].map(({scene,i})=>(!filter||scene.style.id===filter-1)&&<button key={i} onClick={()=>setStage(i)} aria-pressed={stage===i}>
             <Postcard index={i}/><span>{scene.name}</span></button>)}</div>
         </section>
       </div>}
     {(help||chooseRole||leaving)&&<div className="df-scrim">
       <section className="df-slip" role="dialog" aria-label={help?'玩法说明':chooseRole?'选择身份':'暂时离开'}>
-        {help?<><h2>怎么玩</h2><p>三轮比赛，每轮 45 秒。从两幅画里找出七处不同，点任意一张都算。放大后可以同步拖动两幅图。也可以用方向键移动光标，按回车确认。</p>
-          <p>每处比首次命中用时，误点锁住 1.5 秒。总分相同则加赛一处，最多加赛三轮。动态局可以定格一次，藏招局有独立的双倍目标。</p>
-          <p>{couch?'轮流玩时，请轮到自己再看屏幕。':'同场双人赛需要双方先进入并准备，切到后台会换题。幽灵挑战和练习可独立进行，切到后台会自动交卷。'}</p>
+        {help?<><h2>怎么玩</h2><p>三轮比赛，每轮 60 秒。从两幅画里找出七处不同，点任意一张都算。放大后可以同步拖动两幅图。也可以用方向键移动光标，按回车确认。</p>
+          <p>先找齐七处赢一局。都没找齐时比数量，数量相同看最后命中时间。用时相差不超过 0.2 秒算平局，双方都没找到也算平局。误点锁住 1.5 秒。三轮胜局多者赢，平手则每轮加赛一处，最多三轮。</p>
+          <p>{couch?'轮流玩时，请轮到自己再看屏幕。':'同场双人赛需要双方准备，看到双方就绪后各自倒数 3 秒。切到后台继续计时，到时自动交卷。'}</p>
           <button className="df-primary" onClick={()=>guide(false)}>知道了</button></>:
           chooseRole?<><h2>这台设备由谁来玩？</h2><p>{couch?'随时可以在大厅切换席位。':'请与搭档选择不同身份。切换后也会改变拾光里的当前身份。'}</p>
             <div className="df-actions">{(['girl','boy'] as Role[]).map(r=><button key={r} className="df-small"
               onClick={()=>{setRole(r);choose(false)}}>我是{r==='girl'?'女生':'男生'}</button>)}</div></>:
-          <><h2>先回大厅？</h2><p>计时不会暂停。未交卷的实时对局需要换题重赛，已开始的独立挑战将失去本轮成绩。</p>
+          <><h2>先回大厅？</h2><p>计时不会暂停。已开赛但未交卷的轮次离开后将以空卷计入，不会打断搭档继续答题。</p>
             <div className="df-actions"><button className="df-small" onClick={()=>leave(false)}>继续比赛</button>
               <button className="df-primary" disabled={sending} onClick={()=>void exitRoom()}>返回大厅</button></div></>}
       </section>

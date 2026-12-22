@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FrameMove } from '../../vault/frameLog'
-import { action, both, modes, names, nextRound, other, progress, ROUND_COUNT, type Match, type Phase, type Role, type Run } from './rules'
+import { action, COUNTDOWN, both, modes, names, nextRound, other, progress, ROUND_COUNT, type Match, type Phase, type Role, type Run } from './rules'
 import { scenes, clues } from './scenes'
 import { Postcard } from './Postcard'
 import { PlayRound } from './Board'
@@ -19,7 +19,7 @@ function Conceal({p,role,send,busy}:{p:Phase;role:Role;send:(id:number)=>void;bu
   const choices=p.plan.candidates[role]
   return <div className="df-conceal">
     <h2>给{names[other(role)]}藏一处破绽</h2>
-    <p>选一个位置，预览变动。对方找到得 2 分，没找到则你得 2 分。</p>
+    <p>选一个位置，预览变动。加上六处公共目标，谁先找齐七处谁赢。</p>
     <div className="df-preview">
       <Postcard index={p.plan.scene} changes={chosen<0?'':String(chosen)}/>
       {choices.map((id,i)=><button key={id} aria-label={'位置 '+(i+1)} style={{left:spots[id].x/7.2+'%',top:spots[id].y/4.8+'%'}}
@@ -27,7 +27,7 @@ function Conceal({p,role,send,busy}:{p:Phase;role:Role;send:(id:number)=>void;bu
     </div>
     <div className="df-hidegrid">
       {choices.map((id,i)=><button key={id} className="df-small" aria-pressed={id===chosen}
-        onClick={()=>pick(id)}>{i+1}　{clues[spots[id].type]}</button>)}
+        onClick={()=>pick(id)}>{i+1}　{spots[id].clue??clues[spots[id].type]}</button>)}
     </div>
     <button className="df-primary" disabled={busy||chosen<0} onClick={()=>send(chosen)}>藏好并准备</button>
   </div>
@@ -47,7 +47,6 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
   const [ask,setAsk]=useState(false)
   const [retry,setRetry]=useState<FrameMove|null>(null)
   const lastComplete=status.rounds.filter(both).at(-1)
-  const remaining=round.at-now
   const [playing,setPlaying]=useState('')
   const [localStart,setLocalStart]=useState(0)
   const [hint,setHint]=useState('')
@@ -58,7 +57,7 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
   const sendMove=async(move:FrameMove)=>{
     if(actionRef.current)return
     actionRef.current=true
-    setRetry(null)
+    if(move.type!=='finish')setRetry(null)
     setHint('')
     const ok=await send(move)
     actionRef.current=false
@@ -67,10 +66,11 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
       setHint('暂时未能记下这一步，请重试。')
       return
     }
+    setRetry(null)
     if(move.type==='leave'){back();return}
     if(move.type==='start'){
       const current=Date.now()
-      setNow(current);setLocalStart(current+2500);arm(key)
+      setNow(current);setLocalStart(current+COUNTDOWN);arm(key)
     }
     if(move.type==='ready'||move.type==='hide'){setNow(Date.now());arm(key)}
     if(move.type==='abort'||move.type==='finish'){setPlaying('');arm('');setLocalStart(0)}
@@ -79,13 +79,19 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
     await sendMove(action(match,round,type,value))
   }
 
-  const deadline=asyncMode?localStart:round.at
+  const readyPair=round.ready.girl!=null&&round.ready.boy!=null
+  useEffect(()=>{
+    if(asyncMode||!readyPair||round.runs[role]||status.closed)return
+    const current=Date.now()
+    setNow(current);setLocalStart(current+COUNTDOWN);arm(key)
+  },[asyncMode,readyPair,key,role,!!round.runs[role],status.closed])
+  const deadline=localStart
   useEffect(()=>{
     if(!deadline||armed!==key||active||round.runs[role]||status.closed)return
     const tick=()=>{
       const current=Date.now()
       setNow(current)
-      if(current>=deadline && !document.hidden && (asyncMode||online) && current-deadline<3500){
+      if(current>=deadline){
         setPlaying(key)
         setAsk(false)
       }
@@ -94,25 +100,18 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
     const id=window.setInterval(tick,100)
     return ()=>window.clearInterval(id)
   },[deadline,armed,key,active,role,!!round.runs[role],status.closed,asyncMode,online])
-  useEffect(()=>{
-    if(asyncMode||!round.at||armed===key||active)return
-    const id=window.setInterval(()=>setNow(Date.now()),500)
-    return ()=>window.clearInterval(id)
-  },[asyncMode,round.at,armed,key,active])
   const selfReady=round.ready[role]!=null
   const theirReady=round.ready[peer]!=null
-  const elapsed=deadline&&now-deadline>=3500
-  const counting=deadline>0&&armed===key&&!active&&!elapsed
+  const counting=deadline>0&&armed===key&&!active&&!round.runs[role]
   const handoff=couch&&(
     (hide&&selfReady&&!theirReady) ||
     (round.runs[role]&&!round.runs[peer]&&match.mode!=='ghost') ||
     (match.mode==='ghost'&&status.rounds.every(p=>p.runs[role])&&status.rounds.some(p=>!p.runs[peer]))
   )
   const canReview=lastComplete&&lastComplete.round>reviewed&&round.round>lastComplete.round
-  if(active && !retry)return <PlayRound key={key} plan={round.plan} role={role} finish={finish} interrupt={interrupt}
-    asyncMode={asyncMode} beep={beep} subtitle={modes[match.mode].title+' · '+roundTitle(round.round)}/>
+  if(active && !retry)return <PlayRound key={key} plan={round.plan} role={role} finish={finish} beep={beep} subtitle={modes[match.mode].title+' · '+roundTitle(round.round)}/>
   const menu=<div className="df-row df-roomnav"><button className="df-link" disabled={busy&&selfReady} onClick={()=>{
-    if(selfReady&&!asyncMode&&!round.runs[role]&&!status.done&&!status.closed){
+    if(selfReady&&!theirReady&&!round.runs[peer]&&!asyncMode&&!round.runs[role]&&!status.done&&!status.closed){
       void send(action(match,round,'abort')).then(ok=>{if(ok)back()})
     }else back()
   }}>← 对局大厅</button>
@@ -124,7 +123,7 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
     const current=status.rounds[replay<0?status.rounds.length-1:replay]
     return <div className="df-results" data-testid="frame-final">
       {menu}
-      <div className="df-row df-final"><div><small>{modes[match.mode].title} · 最终比分</small><h2>{result}</h2></div>
+      <div className="df-row df-final"><div><small>{modes[match.mode].title} · 最终胜局</small><h2>{result}</h2></div>
         <b><span className="df-girl">{status.total.girl}</span> ∶ <span className="df-boy">{status.total.boy}</span></b>
         <button className="df-primary" disabled={busy} onClick={rematch}>再战</button></div>
       <div className="df-actions df-rounds">{status.rounds.map(p=><button key={p.round} className="df-small"
@@ -137,7 +136,7 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
   if(counting)return <div className="df-center df-count" data-testid="frame-countdown">
     <small>{roundTitle(round.round)} · {scenes[round.plan.scene].name}</small>
     <b>{Math.max(1,Math.ceil((deadline-now)/1000))}</b>
-    <p>{round.plan.tie?'加赛只找一处，先找到的人拿下这一分。':'准备好，看准再点。'}</p>
+    <p>{round.plan.tie?'加赛只找一处，先找到的人获胜。':'先找齐七处赢下本轮。'}</p>
   </div>
   if(canReview && !ask) return <div className="df-results">
     <div className="df-row df-roomnav"><button className="df-link" onClick={back}>← 对局大厅</button>
@@ -145,7 +144,7 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
     <Replay key={lastComplete.round} p={lastComplete}/>
   </div>
   const waiting=!!round.runs[role]
-  const recover=asyncMode?!!round.started[role]&&armed!==key : !!round.at && (elapsed||remaining<0&&armed!==key)
+  const recover=asyncMode&&!!round.started[role]&&armed!==key
   const ready=()=>{
     if(waiting)return
     if(asyncMode)void publish('start')
@@ -160,7 +159,7 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
     </div>:<>
     <div className="df-row df-caption">
       <span>{modes[match.mode].title}　{roundTitle(round.round)}{round.attempt>0?' · 重赛':''}</span>
-      <span>她 {status.total.girl}　∶　他 {status.total.boy}</span>
+      <span>胜局　她 {status.total.girl}　∶　他 {status.total.boy}</span>
     </div>
     {hide && !selfReady && !waiting?<Conceal p={round} role={role} send={id=>void publish('hide',id)} busy={busy}/>:
     <div className="df-slip">
@@ -170,12 +169,12 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
         !asyncMode&&selfReady?'已准备，等对方加入':theirReady?'对方已准备好':'准备好了吗？'}</h2>
       <p>{handoff?'下一位独立找不同，双方交卷前不会显示答案。':
         waiting?'双方都交卷后揭晓本轮。可先返回大厅，稍后从对局记录继续。':
-        recover?(asyncMode?'防止提前看题，本轮将以空卷计入。':'双方重新准备，换一份新题。'):
-        round.plan.tie?'总分相同，找一处决胜。最多加赛三轮。':modes[match.mode].detail}</p>
-      {!waiting&&!handoff&&!recover&&<p className="df-caption">45 秒 · 误点停 1.5 秒 · {asyncMode?'切到后台会自动交卷':'切到后台会换题重赛'}</p>}
+        recover?'防止提前看题，本轮将以空卷计入。':
+        round.plan.tie?'胜局相同，找一处决胜。最多加赛三轮。':modes[match.mode].detail}</p>
+      {!waiting&&!handoff&&!recover&&<p className="df-caption">60 秒 · 误点停 1.5 秒 · 后台继续计时</p>}
       {!online&&!couch&&<p className="df-notice">暂未连上搭档，恢复连接后同步。</p>}
       {handoff?<button className="df-primary" onClick={swap}>交给{names[peer]}继续</button>
-        :waiting?null:recover?<button className="df-primary" disabled={busy} onClick={()=>asyncMode?finish({taps:[],end:0}):interrupt()}>{asyncMode?'确认补交':'换题重赛'}</button>
+        :waiting?null:recover?<button className="df-primary" disabled={busy} onClick={()=>finish({taps:[],end:0})}>确认补交</button>
         :!asyncMode&&selfReady&&armed===key?<button className="df-small" onClick={interrupt} disabled={busy}>取消准备</button>
         :<button className="df-primary" disabled={busy||(!online&&!asyncMode)} onClick={ready}>{asyncMode?'开始这一轮':selfReady?'继续等待':'准备开赛'}</button>}
       {!asyncMode&&!waiting&&<p className="df-caption">请对方选择另一身份，在「差一帧」里进入同一场。双方准备后一起开局。</p>}

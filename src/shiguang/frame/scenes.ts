@@ -1,6 +1,12 @@
+import { photos } from './photoScenes'
 // Coordinates and tap radii share the same 720 × 480 artboard. Each row of six
 // describes one difficulty band. Positions refer to features of the drawing.
+export const styles=['绘本插画','水墨古风','工程手稿','像素复古','赛博霓虹','彩玻与装饰艺术','版画与海报','标本与剪纸','现代与静物','实景摄影','美食实拍','萌宠实拍','古典油画','信息与地图','纸品与排版','硬件与仪表','等距微缩']
 export const clues = {
+  photo:'局部细节',media:'设计细节',
+  seal:'印章篆纹',bamboo:'竹节',scroll:'卷轴题字',torii:'鸟居横梁',koi:'锦鲤朝向',caliper:'卡尺开口',joystick:'摇杆倾斜',cassette:'磁带标签',gramophone:'留声机喇叭',bonsai:'盆景枝向',prism:'棱镜折光',mask:'面具眼纹',chalice:'圣杯宝石',key:'古铜钥匙齿',fern:'蕨叶方向',acorn:'橡果帽',mushroom:'菌盖斑点',sword:'剑柄',vinyl:'唱针方向',coffee:'咖啡豆纹路',fan:'折扇色块',rune:'符文方向',horn:'号角朝向',
+  pagoda:'宝塔层数',umbrella:'伞面纹样',compass:'罗盘指向',gear:'齿轮轴心',teapot:'茶壶朝向',camera:'相机镜头',
+  record:'唱片标签',butterfly:'蝶翅斑纹',vase:'瓶身花纹',hourglass:'沙漏余量',chess:'棋子顶部',crown:'王冠宝石',feather:'羽毛方向',arch:'拱门窗格',cactus:'仙人掌分枝',
   sun:'太阳与月亮', cloud:'云朵上的雨滴', birds:'飞鸟数量', flag:'旗尾形状', balloon:'气球条纹', star:'星星造型',
   lighthouse:'灯塔条纹', sail:'帆船的帆', gem:'宝石形状', wheel:'轮辐数量', flower:'花瓣数量', leaf:'叶子方向',
   sign:'指路牌方向', pot:'花盆里的枝叶', window:'窗格形状', chimney:'烟囱上的白烟', cat:'小猫的表情', lamp:'灯笼流苏',
@@ -12,12 +18,23 @@ export const clues = {
 } as const
 
 export type SymbolName = keyof typeof clues
-export type Detail = { type: SymbolName; x: number; y: number; radius: number }
+export type Detail = { type: SymbolName; x: number; y: number; radius: number; clue?: string }
 type Placements = [SymbolName,number,number,number][]
-function scene(name:string, sky:string[], details:Placements) {
-  return { name, sky, spots: details.map(([type,x,y,radius])=>({type,x,y,radius})) }
+function scene(name:string, sky:string[], details:Placements,id=0) {
+  return { name, sky, style:{id,label:styles[id]}, spots: details.map<Detail>(([type,x,y,radius])=>({type,x,y,radius})) }
 }
-export const scenes = [
+// Project wall and floor details onto the isometric room.
+const room=[[100,202],[200,145],[300,87],[410,82],[510,140],[610,198],
+  [125,282],[220,239],[310,170],[403,191],[506,229],[606,286],
+  [209,337],[302,339],[351,263],[426,307],[497,355],[370,409]]
+function medium(name:string,id:number,labels:string){
+  const spots=labels.split(' ').map((clue,part)=>{
+    const [x,y]=id===16?room[part]:[60+120*(part%6),80+160*Math.floor(part/6)]
+    return {type:'media' as const,clue,x,y,radius:32}
+  })
+  return {name,style:{id,label:styles[id]},sky:['#fffffa'],spots}
+}
+export const scenes:ReturnType<typeof scene>[] = [
   scene('云鲸的晴休日',['#65b9d6','#b5e4e5','#ffdfac'],[
     ['sun',590,84,42],['lighthouse',115,112,38],['balloon',263,65,32],['tree',240,208,34],['flag',517,163,30],['pot',480,231,28],
     ['window',356,211,24],['chimney',410,134,24],['cloud',39,210,27],['gem',427,326,24],['eye',572,308,22],['sail',604,419,26],
@@ -58,5 +75,105 @@ export const scenes = [
     ['cloud',421,63,26],['flag',540,160,28],['anchor',258,269,28],['sign',70,229,33],['bread',359,318,28],['wheel',578,399,28],
     ['wave',183,207,24],['birds',200,127,20],['chime',646,236,22],['gem',390,158,18],['heart',461,231,18],['flower',432,399,21],
   ]),
+  scene('烟雨江南桥',['#e1daca', '#fbf6e5', '#91aca6'],[
+    ['sun',66,99,26],['birds',178,108,29],['pagoda',301,107,28],['bamboo',415,110,27],['cloud',540,63,26],['butterfly',658,64,28],
+    ['arch',48,209,32],['lamp',192,212,32],['umbrella',309,240,34],['scroll',415,261,33],['sail',555,233,30],['koi',677,201,30],
+    ['seal',67,361,27],['vase',193,403,24],['wave',302,369,24],['wave',438,389,24],['feather',531,418,23],['chime',647,401,27],
+  ],1),
+  scene('竹林茶亭',['#e8e6cb', '#fffbe6', '#8da692'],[
+    ['birds',50,54,28],['cloud',169,109,29],['sun',312,94,27],['bamboo',408,108,26],['fan',546,101,30],['leaf',642,103,28],
+    ['scroll',56,213,32],['lamp',163,202,30],['chime',316,201,33],['lamp',415,254,30],['bonsai',555,228,33],['feather',673,229,32],
+    ['pot',56,389,26],['teapot',180,363,26],['mug',317,373,24],['vase',420,376,25],['seal',554,415,27],['butterfly',654,399,25],
+  ],1),
+  scene('长安灯市',['#303448', '#994344', '#f7af61'],[
+    ['moon',45,57,26],['fan',185,67,28],['birds',298,73,30],['cloud',404,66,29],['scroll',547,93,30],['pagoda',670,110,28],
+    ['lamp',44,203,32],['lamp',191,240,33],['bell',309,221,34],['lamp',413,230,31],['lamp',523,222,32],['lamp',653,217,34],
+    ['umbrella',74,407,27],['vase',197,384,26],['teapot',308,407,27],['seal',424,407,26],['torii',532,412,26],['chime',675,392,26],
+  ],1),
+  scene('天文台蓝图',['#082951', '#124778', '#072b58'],[
+    ['compass',57,62,28],['prism',192,54,30],['planet',282,106,28],['moon',437,75,27],['antenna',552,106,29],['caliper',651,75,27],
+    ['key',75,249,30],['gear',166,220,34],['window',284,238,30],['eye',419,260,34],['cassette',546,254,33],['gear',678,256,31],
+    ['rocket',65,373,23],['wheel',170,424,24],['horn',298,416,25],['compass',428,425,26],['star',558,405,27],['planet',668,390,25],
+  ],2),
+  scene('蒸汽机车手稿',['#d0af78', '#ffeac0', '#d8b785'],[
+    ['compass',57,84,26],['cloud',187,107,27],['caliper',287,54,26],['gear',427,83,26],['bell',536,92,28],['flag',653,59,28],
+    ['key',55,203,32],['window',179,224,31],['chimney',301,237,32],['gear',407,243,33],['stripe',554,231,31],['horn',657,260,32],
+    ['wheel',47,369,23],['wheel',180,369,27],['vinyl',294,369,26],['gear',420,369,26],['wheel',532,369,25],['wheel',658,369,23],
+  ],2),
+  scene('像素街机厅',['#210f42', '#632470', '#14152e'],[
+    ['joystick',60,78,30],['cassette',180,78,28],['crown',300,78,28],['record',420,78,30],['sword',540,78,26],['prism',660,78,29],
+    ['rocket',60,232,31],['planet',180,232,30],['gem',300,232,31],['fish',420,232,30],['rune',540,232,32],['eye',660,232,33],
+    ['sign',60,393,24],['gear',180,393,26],['heart',300,393,27],['key',420,393,23],['record',540,393,27],['flag',660,393,24],
+  ],3),
+  scene('像素勇者营地',['#45285a', '#de6575', '#ffbe78'],[
+    ['moon',78,56,29],['joystick',178,50,26],['cloud',291,106,28],['birds',422,48,28],['fan',553,71,29],['flag',676,58,27],
+    ['tree',78,233,34],['tree',167,254,32],['crown',287,246,33],['flag',418,256,30],['tree',534,237,30],['tree',644,225,32],
+    ['cactus',73,385,27],['pot',198,425,23],['gem',305,392,27],['hat',429,399,25],['mushroom',529,372,27],['sword',675,386,23],
+  ],3),
+  scene('霓虹雨夜巷',['#121134', '#422573', '#10132e'],[
+    ['antenna',62,65,29],['vinyl',165,55,30],['planet',288,92,30],['moon',405,110,27],['antenna',524,57,29],['joystick',668,54,27],
+    ['sign',47,254,30],['lamp',198,215,31],['window',285,250,30],['eye',416,205,34],['record',530,237,33],['lamp',651,215,34],
+    ['cassette',61,384,23],['umbrella',198,385,25],['camera',288,369,27],['sign',405,387,26],['gear',556,415,25],['prism',671,419,25],
+  ],4),
+  scene('落日合成波公路',['#2f145d', '#ee4081', '#100f36'],[
+    ['planet',56,93,29],['prism',170,70,26],['birds',287,63,27],['vinyl',434,72,29],['rocket',523,104,29],['moon',671,95,29],
+    ['cactus',78,224,33],['sign',167,262,31],['tree',283,234,34],['flag',428,260,33],['cactus',529,233,30],['cactus',646,249,34],
+    ['gear',66,374,23],['record',183,391,23],['stripe',313,387,27],['cassette',411,369,27],['wheel',524,423,24],['camera',651,419,27],
+  ],4),
+  scene('玫瑰花窗礼堂',['#110e32', '#4c2362', '#161d45'],[
+    ['mask',60,78,29],['gem',180,78,30],['chalice',300,78,28],['crown',420,78,28],['gem',540,78,27],['prism',660,78,27],
+    ['arch',60,232,30],['flower',180,232,32],['butterfly',300,232,34],['key',420,232,33],['fan',540,232,34],['arch',660,232,30],
+    ['bell',60,393,25],['leaf',180,393,27],['vase',300,393,27],['gem',420,393,23],['leaf',540,393,26],['bell',660,393,24],
+  ],5),
+  scene('大都会剧场门廊',['#092e31', '#236057', '#082328'],[
+    ['gem',60,78,30],['mask',180,78,26],['crown',300,78,29],['gramophone',420,78,29],['fan',540,78,30],['gem',660,78,26],
+    ['lamp',60,232,31],['arch',180,232,33],['feather',300,232,33],['record',420,232,32],['arch',540,232,31],['lamp',660,232,30],
+    ['vase',60,393,27],['chalice',180,393,26],['camera',300,393,25],['teapot',420,393,23],['vinyl',540,393,24],['vase',660,393,25],
+  ],5),
+  scene('赤富士巨浪',['#d5b178', '#fdf0ce', '#6596a0'],[
+    ['birds',70,105,29],['cloud',194,70,27],['sun',314,106,30],['birds',413,58,29],['cloud',541,64,26],['fan',676,51,30],
+    ['wave',67,257,34],['koi',172,201,34],['wave',286,207,30],['seal',414,230,34],['torii',523,259,32],['tree',670,225,34],
+    ['shell',56,398,26],['wave',162,371,26],['sail',299,413,27],['fish',407,393,25],['wave',536,397,23],['anchor',646,374,26],
+  ],6),
+  scene('地中海白墙阶梯',['#1685bf', '#74d4e8', '#ffe1ad'],[
+    ['sun',72,80,30],['birds',184,64,29],['cloud',282,93,29],['birds',419,104,30],['sail',536,46,30],['flag',651,102,28],
+    ['arch',52,243,31],['pot',165,225,30],['window',314,243,33],['bonsai',407,202,30],['arch',554,228,30],['window',669,256,30],
+    ['cactus',69,378,27],['vase',182,381,23],['horn',317,382,27],['pot',407,412,27],['umbrella',548,421,26],['camera',666,364,23],
+  ],6),
+  scene('植物标本图鉴',['#dbcb9e', '#fff9dc', '#ead5ab'],[
+    ['butterfly',60,78,28],['fern',180,78,28],['acorn',300,78,27],['feather',420,78,27],['leaf',540,78,27],['butterfly',660,78,27],
+    ['leaf',60,232,31],['mushroom',180,232,31],['butterfly',300,232,30],['leaf',420,232,34],['fern',540,232,31],['leaf',660,232,32],
+    ['acorn',60,393,23],['leaf',180,393,26],['feather',300,393,24],['mushroom',420,393,27],['butterfly',540,393,23],['flower',660,393,25],
+  ],7),
+  scene('多层剪纸剧场',['#152a58', '#408aa0', '#f4ce8c'],[
+    ['moon',48,77,28],['mask',178,83,26],['cloud',310,84,29],['birds',427,96,26],['fan',538,74,28],['butterfly',664,79,28],
+    ['tree',75,219,31],['leaf',197,235,31],['pagoda',282,208,30],['crown',423,203,30],['tree',539,226,33],['leaf',667,256,34],
+    ['bonsai',48,375,27],['torii',185,384,23],['butterfly',313,385,25],['hat',430,388,26],['tree',540,425,25],['scroll',648,376,23],
+  ],7),
+  scene('包豪斯积木室',['#f9e9c5', '#f2ebdd', '#c1a68b'],[
+    ['caliper',55,47,30],['gem',164,66,27],['gear',283,53,27],['record',425,76,26],['prism',543,105,28],['flag',659,96,28],
+    ['arch',64,229,31],['wheel',184,240,31],['chess',301,253,31],['eye',438,258,33],['arch',553,210,33],['rune',678,246,33],
+    ['vase',78,401,26],['stripe',187,369,26],['compass',283,386,24],['gear',436,383,27],['mug',523,397,27],['camera',673,380,23],
+  ],8),
+  scene('俯拍咖啡桌静物',['#c8c2bb', '#fffff0', '#d7cbc1'],[
+    ['leaf',65,106,29],['coffee',180,99,27],['camera',310,46,29],['letter',418,76,27],['gramophone',522,83,28],['feather',663,64,30],
+    ['record',61,202,31],['bread',178,202,31],['mug',283,259,33],['teapot',420,228,32],['book',545,233,33],['leaf',647,244,33],
+    ['butterfly',69,383,27],['key',180,366,25],['bonsai',287,361,27],['mug',425,391,26],['bread',531,400,25],['pot',662,419,26],
+  ],8),
+  scene('旧物古董店橱窗',['#281320', '#925239', '#411e22'],[
+    ['gramophone',60,78,30],['camera',180,78,29],['lamp',300,78,28],['hourglass',420,78,28],['record',540,78,28],['bell',660,78,27],
+    ['vase',60,232,34],['teapot',180,232,32],['crown',300,232,30],['compass',420,232,30],['book',540,232,31],['gear',660,232,33],
+    ['key',60,393,26],['feather',180,393,25],['mug',300,393,27],['camera',420,393,25],['coffee',540,393,26],['record',660,393,24],
+  ],8),
+  medium('都市地铁线路图',13,'线路号 西站换乘环 单行方向 机场航向 支线接驳 终点框 铁路标志 环线配色 中央换乘站 过河桥 东岸站点 分岔方向 线网图例 南站站名 港口码头 快线标记 南线换乘 末班时刻'),
+  medium('复古车票与邮票手账',14,'车次 座号 票价 车厢 票根缺口 回形针 邮票面值 邮票山峰 邮戳日期 邮戳波纹 火漆纹章 信封封口 登机口 航班号 登机时间 舱位 行李标签 条形码'),
+  medium('模拟合成器仪表盘',15,'电源拨杆 输入电平灯 左声道指针 右声道指针 波形 频率 低频旋钮 高频旋钮 混响旋钮 锯齿选择 音序步数 同步灯 固定螺丝 通道推子 音量推子 平衡推子 耳机插孔 主输出'),
+  medium('大航海羊皮海图',13,'西北图框 纬度刻度 双子礁 航线虚线 风向标 群岛 海岸岬角 沉船标记 章鱼触手 罗盘指针 玫瑰刻线 灯塔光束 里程标尺 帆船桅杆 深度标注 暗礁个数 蜡封纹路 东南图框'),
+  medium('暗房胶片印相表',14,'左侧齿孔 底片号 山峰余雪 蜡笔圈选 曝光档位 金属夹 安全灯 帧标 桥墩数量 红色叉号 窗格反光 帧尾齿孔 灰阶卡 放大倍率 胶片划痕 混凝土塔影 冲印批次 裁切标记'),
+  medium('等距微缩书店',16,'左墙藏书 书架隔板 画框图案 店招 天窗格 右墙海报 落地书梯 盆栽枝叶 吊灯 球仪经线 高柜层数 书脊颜色 阶梯扶手 地毯格纹 前台灯 收银机 叠书层数 门口立牌'),
+  ...photos.map(({name,style,spots})=>({
+    name,style:{label:style,id:styles.indexOf(style)},sky:['#fff'],
+    spots:spots.map(({x,y,radius,clue})=>({type:'photo' as const,x,y,clue,radius:Math.min(radius,x-1,y-1,719-x,479-y)}))
+  }))
 ]
-export const animated = new Set<SymbolName>(['clock','flag','fish','cloud','birds','planet','sun','wheel','chime','flower','lamp','balloon','star','snow','eye','antenna','bubble','bell','leaf'])
+export const animated = new Set<SymbolName>(['photo','media','acorn','bamboo','bonsai','caliper','chalice','coffee','fan','fern','gramophone','joystick','koi','mask','mushroom','prism','scroll','seal','vinyl','umbrella','compass','gear','record','butterfly','hourglass','feather','clock','flag','fish','cloud','birds','planet','sun','wheel','chime','flower','lamp','balloon','star','snow','eye','antenna','bubble','bell','leaf'])
