@@ -4,6 +4,18 @@ const prefix = 'shiguang-shell-'
 const name = prefix + shell.version
 const extras = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png', '/fonts/shiguang-cover.woff2']
+
+// Never cache a stale patch, error page or partial image under a valid game URL.
+async function cacheFrame(cache, path) {
+  const response = await fetch(path, {
+    integrity: shell.frame[path], cache: 'reload', redirect: 'error', signal: AbortSignal.timeout(10000),
+  })
+  if (response.status !== 200) throw Error('Missing Frame image')
+  // Quota pressure should not keep a valid network response from the player.
+  await cache.put(path, response.clone()).catch(() => {})
+  return response
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(name)
@@ -13,7 +25,11 @@ self.addEventListener('install', event => {
       if (!response.ok || !(path.endsWith('.css') ? /text\/css/ : /javascript/).test(type)) throw Error('Incomplete release')
       await cache.put(path, response)
     }))
-    await Promise.allSettled(extras.map(path => cache.add(path)))
+    // Missing optional art must not prevent installation of the rest of the site.
+    await Promise.allSettled([
+      ...extras.map(path => cache.add(path)),
+      ...Object.keys(shell.frame).map(path => cacheFrame(cache, path)),
+    ])
   })())
 })
 self.addEventListener('activate', event => {
@@ -35,11 +51,13 @@ self.addEventListener('fetch', event => {
     event.respondWith(Promise.resolve(new Response(shell.html, {headers: {'Content-Type': 'text/html; charset=utf-8'}})))
     return
   }
-  if (url.search || ![...shell.assets, ...extras].includes(url.pathname)) return
+  const frame = Object.hasOwn(shell.frame, url.pathname)
+  if (url.search || (!frame && !shell.assets.includes(url.pathname) && !extras.includes(url.pathname))) return
   event.respondWith((async () => {
     const cache = await caches.open(name)
-    const existing = await cache.match(req)
+    const existing = await cache.match(frame ? url.pathname : req)
     if (existing) return existing
+    if (frame) return cacheFrame(cache, url.pathname)
     return fetch(req)
   })())
 })

@@ -1,13 +1,13 @@
-// node --import tsx scripts/offline-app.mjs
+// node --import tsx scripts/offline-app.mjs [--webkit]
 // A temporary loopback origin is needed to exercise actual Service Worker installs,
 // cache fallback after a cold start, and upgrades. Never serve dist/ or public/vault.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { build } from 'vite'
 import { createWorker } from './create-worker.mjs'
 import { makeTestVault, TEST_PASSPHRASE } from '../src/vault/testVault.ts'
@@ -15,6 +15,9 @@ import { makeTestVault, TEST_PASSPHRASE } from '../src/vault/testVault.ts'
 const dir = await mkdtemp(join(tmpdir(), 'sg-offline-'))
 const vault = await makeTestVault()
 const bundleFiles = new Map()
+const frameFiles = new Map()
+const badPatch = '/frame/p0p.webp'
+let serveStalePatch = true
 let offline = false
 const server = createServer(async (req, res) => {
   const end = (status, body = '', type = 'text/plain') => {
@@ -30,6 +33,10 @@ const server = createServer(async (req, res) => {
     return bytes ? end(200, bytes, 'application/octet-stream') : end(404)
   }
   if (bundleFiles.has(path)) return end(200, bundleFiles.get(path), path.endsWith('.css') ? 'text/css' : 'application/javascript')
+  if (frameFiles.has(path)) {
+    const image = path === badPatch && serveStalePatch ? '/frame/p1p.webp' : path
+    return end(200, frameFiles.get(image), 'image/webp')
+  }
   if (['/', '/index.html', '/sw.js'].includes(path)) {
     return end(200, await readFile(join(dir, path === '/' ? 'index.html' : path.slice(1))), path === '/sw.js' ? 'application/javascript' : 'text/html')
   }
@@ -50,8 +57,16 @@ try {
   for (const file of [result].flat().flatMap(chunk => chunk.output)) {
     if (file.fileName.startsWith('assets/')) bundleFiles.set('/'+file.fileName, Buffer.from(file.code ?? file.source))
   }
+  await mkdir(join(dir, 'frame'))
+  for (let i = 0; i < 6; i++) for (const suffix of ['', 'p']) {
+    const path = '/frame/p' + i + suffix + '.webp'
+    const bytes = await readFile('public' + path)
+    frameFiles.set(path, bytes)
+    await writeFile(join(dir, path), bytes)
+  }
   await createWorker(dir)
-  browser = await chromium.launch({ ...(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' }),
+  const useWebkit = process.argv.includes('--webkit')
+  browser = useWebkit ? await webkit.launch() : await chromium.launch({ ...(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' }),
     args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
   const ctx = await browser.newContext()
   const page = await ctx.newPage()
@@ -74,22 +89,33 @@ try {
   assert.ok(urls.includes(origin + tabIcon))
   assert.ok(!urls.includes(origin + '/favicon.svg'))
   assert.ok(!urls.some(u => /vault|ticket/.test(u)))
+  assert.equal(urls.filter(u => u.startsWith(origin + '/frame/')).length, frameFiles.size - 1)
+  assert.ok(!urls.includes(origin + badPatch))
+  serveStalePatch = false
+  assert.ok(await page.evaluate(async path => {
+    const response = await fetch(path)
+    return response.ok && !!await caches.match(path)
+  }, badPatch))
+  console.log('Mismatched game patch rejected; correct retry cached without blocking installation')
   console.log('Installed static shell with lazy chunks; no vault or credentials in it')
-  const worker = ctx.serviceWorkers()[0]
-  const notice = await worker.evaluate(async () => {
-    let sent
-    const original = self.registration.showNotification
-    self.registration.showNotification = async (name, options) => { sent = { name, body: options.body } }
-    const event = new Event('push')
-    event.data = { text: () => 'sensitive test payload' }
-    event.waitUntil = promise => { event.done = promise }
-    self.dispatchEvent(event)
-    await event.done
-    self.registration.showNotification = original
-    return sent
-  })
-  assert.deepEqual(notice, { name: '拾光', body: '有新的双人互动，打开拾光查看。' })
-  console.log('Worker notification ignores payload; no notification sent')
+  // Playwright can evaluate code in a service worker only on Chromium.
+  if (!useWebkit) {
+    const worker = ctx.serviceWorkers()[0]
+    const notice = await worker.evaluate(async () => {
+      let sent
+      const original = self.registration.showNotification
+      self.registration.showNotification = async (name, options) => { sent = { name, body: options.body } }
+      const event = new Event('push')
+      event.data = { text: () => 'sensitive test payload' }
+      event.waitUntil = promise => { event.done = promise }
+      self.dispatchEvent(event)
+      await event.done
+      self.registration.showNotification = original
+      return sent
+    })
+    assert.deepEqual(notice, { name: '拾光', body: '有新的双人互动，打开拾光查看。' })
+    console.log('Worker notification ignores payload; no notification sent')
+  }
   const original = await readFile(join(dir,'index.html'),'utf8')
   await writeFile(join(dir,'index.html'), original.replace('<title>拾光</title>', '<title>拾光 NEW</title>'))
   await createWorker(dir)
@@ -104,6 +130,22 @@ try {
   await ctx.setOffline(true)
   await page.reload({waitUntil:'domcontentloaded'})
   await page.getByTestId('home-view').waitFor()
+  const press = name => page.getByRole('button',{name,exact:true}).click()
+  await press('差一帧')
+  await press('练习静态题 →')
+  await page.getByTestId('frame-round').waitFor()
+  await page.locator('.df-card image').first().waitFor({state:'attached'})
+  await page.evaluate(paths => Promise.all(paths.map(async path => {
+    const img = new Image()
+    img.src = path
+    await img.decode()
+    if (!img.naturalWidth || !img.naturalHeight) throw Error('Invalid offline image ' + path)
+  })), [...frameFiles.keys()])
+  await press('返回对局大厅')
+  await press('返回大厅')
+  await press('返回拾光')
+  await page.getByTestId('home-view').waitFor()
+  console.log('Cold offline photo practice and all 12 Frame images decoded')
   await page.getByRole('button',{name:'想你了',exact:true}).click()
   await page.getByTestId('unsynced-banner').waitFor()
   await page.reload({waitUntil:'domcontentloaded'})

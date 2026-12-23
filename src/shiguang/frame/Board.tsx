@@ -87,41 +87,64 @@ export function PairBoard({plan,role,marks,time,zoom,side,click,miss,pulses}:Boa
   </div>
 }
 
-export function PlayRound({plan,role,finish,subtitle,beep}:{
+export type RoundProgress = { startedAt: number; taps: Tap[]; freeze?: number }
+
+export function PlayRound({plan,role,finish,subtitle,beep,limit=LIMIT,initialStartedAt,initialTaps,initialFreeze,onProgress}:{
   plan:Plan; role:Role; finish:(run:Run)=>void
   subtitle:string; beep:(freq:number)=>void
+  limit?:number
+  initialStartedAt?:number
+  initialTaps?:Tap[]
+  initialFreeze?:number
+  onProgress?:(progress:RoundProgress)=>void
 }) {
   const container=useRef<HTMLElement>(null)
-  const [elapsed,setElapsed]=useState(0)
+  const start=useRef<number>(initialStartedAt??Date.now())
+  const [elapsed,setElapsed]=useState(()=>Math.round(clamp(Date.now()-start.current,limit)))
   const [zoom,setZoom]=useState(false)
   const [ask,setAsk]=useState(false)
-  const [taps,setTaps]=useState<Tap[]>([])
-  const [freeze,setFreeze]=useState<number>()
-  const data=useRef<Run>({taps:[],end:0})
-  const start=useRef<number|null>(null)
+  const [taps,setTaps]=useState<Tap[]>(()=>initialTaps?[...initialTaps]:[])
+  const [freeze,setFreeze]=useState<number|undefined>(initialFreeze)
+  const data=useRef<Run>({
+    taps:initialTaps?[...initialTaps]:[],
+    end:0,
+    ...(initialFreeze!==undefined?{freeze:initialFreeze}:{}),
+  })
   const finished=useRef(false)
-  const latest=useRef({finish})
-  latest.current={finish}
+  const latest=useRef({finish,onProgress})
+  latest.current={finish,onProgress}
   const found=taps.filter(t=>t[1]>=0)
   const last=taps.at(-1)
   const locked=last?.[1]===-1 ? Math.max(0,last[0]+PENALTY-elapsed) : 0
   const still=freeze!==undefined && elapsed<freeze+FREEZE
   function now(){
-    return start.current===null?0:Math.round(clamp(Date.now()-start.current,LIMIT))
+    return Math.round(clamp(Date.now()-start.current,limit))
+  }
+  function persist(nextTaps:Tap[],nextFreeze:number|undefined){
+    latest.current.onProgress?.({
+      startedAt:start.current,
+      taps:nextTaps,
+      ...(nextFreeze!==undefined?{freeze:nextFreeze}:{}),
+    })
   }
   function submit(end=now()){
     if(finished.current)return
     finished.current=true
-    latest.current.finish({...data.current,end})
+    const finalRun:Run={
+      taps:data.current.taps,
+      end,
+      ...(data.current.freeze!==undefined?{freeze:data.current.freeze}:{}),
+    }
+    latest.current.finish(finalRun)
   }
   useEffect(()=>{
     let animation=0
     let second=-1,penaltyStep=-1,wasFrozen=false
-    start.current??=Date.now()
+    persist(data.current.taps,data.current.freeze)
     function tick(){
       if(finished.current)return
       const t=now()
-      if(t>=LIMIT){submit();return}
+      if(t>=limit){submit(limit);return}
       const {freeze,taps}=data.current
       const recent=taps.at(-1)
       const penalty=recent?.[1]===-1?Math.max(0,recent[0]+PENALTY-t):0
@@ -140,20 +163,26 @@ export function PlayRound({plan,role,finish,subtitle,beep}:{
       cancelAnimationFrame(animation)
       tick()
     }
+    const bgTimer=window.setInterval(()=>{
+      if(!finished.current&&now()>=limit)submit(limit)
+    },500)
     document.addEventListener('visibilitychange',resume)
     window.addEventListener('pageshow',resume)
+    window.addEventListener('focus',resume)
     tick()
     return ()=>{
       cancelAnimationFrame(animation)
+      window.clearInterval(bgTimer)
       document.removeEventListener('visibilitychange',resume)
       window.removeEventListener('pageshow',resume)
+      window.removeEventListener('focus',resume)
     }
-  },[plan.motion.length])
+  },[plan.motion.length,limit])
 
   function hit(x:number,y:number,slop:number){
     if(finished.current||ask)return
     const at=now()
-    if(at>=LIMIT){submit();return}
+    if(at>=limit){submit(limit);return}
     const current=data.current
     const recent=current.taps.at(-1)
     if(recent?.[1]===-1&&at<recent[0]+PENALTY)return
@@ -161,6 +190,7 @@ export function PlayRound({plan,role,finish,subtitle,beep}:{
     if(id>=0&&firstHit(current,id)!==undefined)return
     const updated:Tap[]=[...current.taps,[at,id,x,y]]
     data.current={...current,taps:updated}
+    persist(updated,data.current.freeze)
     setTaps(updated);setElapsed(at)
     beep(id<0?140:580+found.length*77)
     if(updated.filter(t=>t[1]>=0).length===targets(plan,role).length)submit(at)
@@ -168,10 +198,10 @@ export function PlayRound({plan,role,finish,subtitle,beep}:{
   return <section ref={container} className="df-play" data-testid="frame-round">
     <div className="df-playtop">
       <div><small>{subtitle}</small><h2>{scenes[plan.scene].name}</h2></div>
-      <b className={elapsed>=LIMIT-10000?'df-late':''} data-testid="frame-seconds">{Math.ceil((LIMIT-elapsed)/1000)}<small> 秒</small></b>
+      <b className={elapsed>=limit-10000?'df-late':''} data-testid="frame-seconds">{Math.ceil((limit-elapsed)/1000)}<small> 秒</small></b>
       <button type="button" className="df-small" onClick={()=>setAsk(true)}>交卷</button>
     </div>
-    <div className="df-meter"><span style={{width:(1-elapsed/LIMIT)*100+'%'}}/></div>
+    <div className="df-meter"><span style={{width:(1-elapsed/limit)*100+'%'}}/></div>
     <PairBoard plan={plan} role={role} click={hit} miss={locked?last:undefined} zoom={zoom}
       marks={found.map(t=>({id:t[1]}))}/>
     <div className="df-tools">
@@ -179,7 +209,11 @@ export function PlayRound({plan,role,finish,subtitle,beep}:{
       <span role="status" className={locked?'df-late':''}>{locked?'误点 · '+(locked/1000).toFixed(1)+' 秒':
         still?'已定格 · 计时继续':zoom?'拖动双图':'点任一张图'}</span>
       {!!plan.motion.length&&<button disabled={freeze!==undefined} className="df-small" onClick={()=>{
-        const t=now();data.current.freeze=t;setFreeze(t)
+        const t=now()
+        if(t>=limit){submit(limit);return}
+        data.current={...data.current,freeze:t}
+        persist(data.current.taps,t)
+        setFreeze(t)
       }}>{freeze===undefined?'定格 2 秒':'已用'}</button>}
       <button className="df-small" aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?'还原':'放大'}</button>
     </div>

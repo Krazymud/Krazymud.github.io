@@ -221,3 +221,6 @@
 .df-blink {animation:df-blink 6s ease-in-out infinite paused;animation-delay:var(--df-time,0ms)}
 .df-blink.df-reverse {animation-direction:reverse}
 @keyframes df-blink {0%,50%,100% {opacity:.5} 15%,35% {opacity:0} 65%,85% {opacity:1}}
+
+.df-assetbox {margin:8px 0 14px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.df-assetwarn {margin:8px 0 12px;padding:8px 12px;border-radius:10px;background:#ffdeab;color:#8c2f18;font-size:13px}

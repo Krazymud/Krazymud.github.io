@@ -6,13 +6,20 @@ import { join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 import { build } from 'vite'
 import { makeTestVault, TEST_PASSPHRASE } from '../src/vault/testVault.ts'
-import { decryptJson } from '../src/vault/crypto.ts'
+import { decryptJson, encryptJson } from '../src/vault/crypto.ts'
 import { listGames,phaseOf,progress,targets } from '../src/shiguang/frame/rules.ts'
 import { scenes } from '../src/shiguang/frame/scenes.ts'
 
 const origin='https://frame.test'
 const vault=await makeTestVault()
+// A deterministic invitation with a photographic first round, independent of the random lobby deck.
+const invitation={game:'b0708a3d-957d-9a23-8fea-444444444442',id:'motion-test',type:'invite',
+  round:0,data:'motion',role:'girl',at:Date.now()-10000}
+vault.file.manifest=await encryptJson(vault.dek,{
+  ...await decryptJson(vault.dek,vault.file.manifest),frameLog:[invitation],
+})
 let remote=vault.file, version=0, conflicts=0, offline=false
+let patchFault='unavailable'
 const current=async()=>listGames((await decryptJson(vault.dek,remote.manifest)).frameLog??[])[0]
 const result=await build({envFile:false,publicDir:false,logLevel:'error',define:{
   'import.meta.env.VITE_COS_BUCKET':'"fixture"','import.meta.env.VITE_COS_REGION':'"local"',
@@ -46,7 +53,12 @@ async function client(phone){
         const bytes=await vault.fetchBytes(path.slice(7))
         if(bytes)return reply(200,Buffer.from(bytes),'application/octet-stream')
       }
-      if(/^\/frame\/p[0-5]p?\.webp$/.test(path))return route.fulfill({path:"public"+path,contentType:"image/webp"})
+      if(/^\/frame\/p[0-5]p?\.webp$/.test(path)){
+        if(phone&&patchFault&&path.endsWith('p.webp')){
+          return reply(patchFault==='unavailable'?503:200,'not an image','image/webp')
+        }
+        return route.fulfill({path:"public"+path,contentType:"image/webp"})
+      }
       if(/^\/(?:darkroom\/)?fonts\/[\w-]+\.woff2$/.test(path))return route.fulfill({path:'public'+path})
       const file=files.get(path==='/'?'/index.html':path)
       if(file)return reply(200,file,path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html')
@@ -75,27 +87,27 @@ async function client(phone){
   return page
 }
 const press=(p,name)=>button(p,name).click()
+async function tapPicture(p,x,y,side=0){
+  const board=p.locator('.df-card').nth(side)
+  const rect=await board.boundingBox()
+  await board.tap({position:{x:rect.width*x/720,y:rect.height*y/480}})
+}
 async function answer(p,round,role,options={}){
   const plan=phaseOf(await current(),round).plan
   const scene=scenes[plan.scene]
   const spot=scene.spots[targets(plan,role)[0]]
   await p.getByTestId('frame-round').waitFor({timeout:17000})
-  const target=async (x,y,side=0)=>{
-    const board=p.locator('.df-card').nth(side)
-    const rect=await board.boundingBox()
-    await board.tap({position:{x:rect.width*x/720,y:rect.height*y/480}})
-  }
   if (options.miss){
-    await target(8,8)
+    await tapPicture(p,8,8)
     await p.getByText(/误点 ·/).waitFor()
-    await target(spot.x,spot.y)
+    await tapPicture(p,spot.x,spot.y)
     assert.match(await p.getByTestId('frame-found').innerText(),/^0/)
     await p.waitForTimeout(1570)
   }
   if(options.hit){
-    await target(spot.x,spot.y,1)
+    await tapPicture(p,spot.x,spot.y,1)
     assert.match(await p.getByTestId('frame-found').innerText(),/^1/)
-    await target(spot.x,spot.y)
+    await tapPicture(p,spot.x,spot.y)
     assert.match(await p.getByTestId('frame-found').innerText(),/^1/)
   }
   await screenshot(p,role+'-play')
@@ -109,6 +121,68 @@ async function create(a,b,mode){
   await b.locator('.df-record').filter({hasText:mode}).first().click({timeout:16000})
   await b.getByTestId('frame-room').waitFor()
 }
+async function checkPhotoRecovery(a,b){
+  const open=p=>p.locator('.df-record').filter({hasText:'动态找茬'}).first().click()
+  async function rejoin(){
+    await b.reload()
+    await b.getByTestId('home-view').waitFor()
+    await press(b,'差一帧')
+    await open(b)
+  }
+  const seconds=async p=>parseInt(await p.getByTestId('frame-seconds').innerText(),10)
+  const {plan}=phaseOf(await current(),0)
+  assert.ok(plan.scene>=32)
+  await Promise.all([open(a),open(b)])
+  await press(a,'准备开赛')
+  const retry=button(b,'原题重试')
+  for(const next of ['corrupt',null]){
+    await retry.waitFor()
+    assert.ok(await button(b,'准备开赛').isDisabled())
+    assert.equal(await b.getByTestId('frame-round').count(),0)
+    assert.equal(await a.getByTestId('frame-countdown').count(),0)
+    assert.equal(phaseOf(await current(),0).ready.boy,undefined)
+    patchFault=next
+    await retry.click()
+  }
+  await press(b,'准备开赛')
+  await Promise.all([a,b].map(p=>p.getByTestId('frame-round').waitFor({timeout:17000})))
+  const name=await b.locator('.df-playtop h2').innerText()
+  assert.equal(name,scenes[plan.scene].name)
+  const first=scenes[plan.scene].spots[targets(plan,'boy')[0]]
+  await tapPicture(b,first.x,first.y)
+  await press(b,'定格 2 秒')
+  await b.waitForTimeout(2300)
+  const before=await seconds(b)
+  assert.ok(before<60)
+  await rejoin()
+  await b.getByTestId('frame-round').waitFor()
+  assert.equal(await b.locator('.df-playtop h2').innerText(),name)
+  assert.match(await b.getByTestId('frame-found').innerText(),/^1/)
+  assert.ok(await button(b,'已用').isDisabled())
+  assert.ok((await seconds(b))<=before)
+  await tapPicture(b,first.x,first.y)
+  assert.match(await b.getByTestId('frame-found').innerText(),/^1/)
+  await screenshot(b,'restored')
+  // Reopen after the deadline. Keep this phone 90 seconds ahead for all later matches.
+  await tapPicture(b,8,8)
+  await b.getByText(/误点 ·/).waitFor()
+  await b.addInitScript(()=>{
+    const local=Date.now
+    Date.now=()=>local()+90000
+  })
+  await rejoin()
+  await b.getByText('成绩已封存',{exact:true}).waitFor()
+  await answer(a,0,'girl')
+  await Promise.all([a,b].map(p=>p.getByTestId('frame-review').waitFor()))
+  const restored=phaseOf(await current(),0)
+  assert.equal(restored.attempt,0)
+  assert.deepEqual(restored.runs.boy.taps.map(t=>t[1]),[targets(plan,'boy')[0],-1])
+  assert.ok(restored.runs.boy.freeze!=null)
+  assert.equal(restored.runs.boy.end,60000)
+  assert.equal(progress(await current()).total.boy,1)
+  await Promise.all([a,b].map(p=>press(p,'← 对局大厅')))
+  console.log('Unavailable and corrupt patches block start; retry, reload, freeze and expiry passed')
+}
 try{
   const [a,b]=await Promise.all([client(false),client(true)])
   await screenshot(a,'lobby')
@@ -117,10 +191,7 @@ try{
   await press(b,'水墨古风 (3)')
   assert.equal(await b.locator('.df-scenes button').count(),3)
   await press(b,'全部 (38)')
-  await b.evaluate(()=>{
-    const local=Date.now
-    Date.now=()=>local()+90000
-  })
+  await checkPhotoRecovery(a,b)
   await create(a,b,'盲抢竞速')
   for(let i=0;i<3;i++){
     if(i)await Promise.all([press(a,'进入下一轮'),press(b,'进入下一轮')])

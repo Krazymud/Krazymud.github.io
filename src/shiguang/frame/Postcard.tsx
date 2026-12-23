@@ -1,5 +1,6 @@
 import { Gallery } from './Gallery'
 import { photos } from './photoScenes'
+import { useResolvedPhoto } from './photoAssets'
 import { Media } from './Media'
 import { memo, useId } from 'react'
 import { Feature } from './Details'
@@ -178,6 +179,22 @@ function Pier(){
   </>
 }
 const backdrops=[Harbor,Ramen,Universe,Underwater,Snow,Studio,Train,Pier]
+function PhotoCard({index,photo,moved,altered}:{index:number;photo:(typeof photos)[number];moved:number[];altered:number[]}){
+  const resolved=useResolvedPhoto(index)
+  const baseSrc=resolved?.base??photo.base
+  const atlasSrc=resolved?.atlas??photo.atlas
+  return <svg className="df-drawing" viewBox="0 0 720 480" aria-hidden="true">
+    <image key={baseSrc} href={baseSrc} x="0" y="0" width="720" height="480" preserveAspectRatio="none"/>
+    {photo.spots.map(({bx,by,bw,bh,sx,sw,sh},i)=>{
+      const blink=moved.includes(i),changed=altered.includes(i)
+      return (blink||changed)&&<svg key={i} x={bx} y={by} width={bw} height={bh} overflow="hidden"
+        preserveAspectRatio="none" viewBox={`${sx} 0 ${sw} ${sh}`}
+        className={blink?(changed?'df-blink df-reverse':'df-blink'):undefined}>
+        <image key={atlasSrc} href={atlasSrc} width={photo.atlasW} height={photo.atlasH}/>
+      </svg>
+    })}
+  </svg>
+}
 export const Postcard=memo(function Postcard({index,changes='',motion='',suffix=''}:{index:number;changes?:string;motion?:string;suffix?:string}){
   const item=scenes[index]
   const uid='df'+useId().replace(/[^a-zA-Z0-9]/g,'')+suffix
@@ -185,17 +202,7 @@ export const Postcard=memo(function Postcard({index,changes='',motion='',suffix=
   const moved=motion?motion.split(',').map(Number):[]
   const altered=changes?changes.split(',').map(Number):[]
   const photo=photos[index-32]
-  if(photo)return <svg className="df-drawing" viewBox="0 0 720 480" aria-hidden="true">
-    <image href={photo.base} x="0" y="0" width="720" height="480" preserveAspectRatio="none"/>
-    {photo.spots.map(({bx,by,bw,bh,sx,sw,sh},i)=>{
-      const blink=moved.includes(i),changed=altered.includes(i)
-      return (blink||changed)&&<svg key={i} x={bx} y={by} width={bw} height={bh} overflow="hidden"
-        preserveAspectRatio="none" viewBox={`${sx} 0 ${sw} ${sh}`}
-        className={blink?(changed?'df-blink df-reverse':'df-blink'):undefined}>
-        <image href={photo.atlas} width={photo.atlasW} height={photo.atlasH}/>
-      </svg>
-    })}
-  </svg>
+  if(photo)return <PhotoCard index={index} photo={photo} moved={moved} altered={altered}/>
   return <svg className="df-drawing" viewBox="0 0 720 480" aria-hidden="true">
     <defs><linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
       {item.sky.map((s,i)=><stop key={s} offset={i/2} stopColor={s}/>)}

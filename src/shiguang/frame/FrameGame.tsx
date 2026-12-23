@@ -1,7 +1,9 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react'
 import type { FrameEvent, FrameMove } from '../../vault/frameLog'
 import { PlayRound } from './Board'
-import { MatchRoom } from './MatchRoom'
+import { clearRoundCheckpoints, pruneCheckpoints } from './checkpoint'
+import { AssetGate, MatchRoom } from './MatchRoom'
+import { useSceneAssets } from './photoAssets'
 import { action, listGames, modes, names, nextRound, other, planFor, progress, type Mode, type Phase, type Role, type Run } from './rules'
 import { styles, scenes } from './scenes'
 import { Postcard } from './Postcard'
@@ -47,7 +49,20 @@ function useNotes() {
 const dial=['◎','◷','✦','◌']
 const teasers=[32,37,35,36]
 function practicePlan(mode:Mode,scene:number):Phase {
-  return {round:0,attempt:0,ready:{},started:{},runs:{},plan:planFor(freshId(),mode==='motion'?'motion':'blind',0,0,scene)}
+  return {round:0,attempt:0,ready:{},started:{},runs:{},scoring:'race',plan:planFor(freshId(),mode==='motion'?'motion':'blind',0,0,scene)}
+}
+
+function SoloRound({phase,role,finish,beep,back}:{
+  phase:Phase; role:Role; finish:(run:Run)=>void; beep:(hz:number)=>void; back:()=>void
+}){
+  const assets=useSceneAssets(phase.plan.scene)
+  if(assets.status!=='ready'){
+    return <div className="df-room">
+      <AssetGate assets={assets} sceneName={'单人练习 · '+scenes[phase.plan.scene].name}
+        title="准备练习" note="图片就绪后才开始计时。" onBack={back}/>
+    </div>
+  }
+  return <PlayRound plan={phase.plan} role={role} finish={finish} beep={beep} subtitle="单人练习 · 找七处不同"/>
 }
 
 class GameBoundary extends Component<Props> {
@@ -75,6 +90,7 @@ function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,ho
   const sendingNow=useRef(false)
   const notes=useNotes()
   const matches=useMemo(()=>listGames(log),[log])
+  useEffect(()=>{pruneCheckpoints(matches)},[matches])
   const match=matches.find(g=>g.id===selected)
   const games=matches.filter(m=>!m.events.some(e=>e.type==='leave')||progress(m).done)
   const records=games.map(progress).filter(result=>result.done)
@@ -124,13 +140,10 @@ function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,ho
       if(!p.runs[role]){
         const peer=other(role)
         const live=!couch&&match.mode!=='ghost'
-        if(live && p.ready[role]!=null){
-          const move=p.ready[peer]==null&&!p.runs[peer]
-            ? action(match,p,'abort')
-            : action(match,p,'finish',{taps:[],end:0})
-          if(!await send(move))return
+        if(live && p.ready[role]!=null && p.ready[peer]==null && !p.runs[peer]){
+          if(!await send(action(match,p,'abort')))return
+          clearRoundCheckpoints(match.id,role,p.round)
         }
-        if(!live && p.started[role]!=null && !await send(action(match,p,'finish',{taps:[],end:0})))return
       }
     }
     back()
@@ -160,8 +173,7 @@ function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,ho
           <span>练习 · 用时 {(solo.runs[role]!.end/1000).toFixed(1)} 秒</span>
           <button className="df-primary" onClick={startSolo}>换题</button></div>
         <Replay p={solo} practice={role}/>
-      </div>:<PlayRound plan={solo.plan} role={role} finish={finishSolo} beep={notes.beep}
-        subtitle="单人练习 · 找七处不同"/>)
+      </div>:<SoloRound phase={solo} role={role} finish={finishSolo} beep={notes.beep} back={back}/>)
       : match?<MatchRoom key={match.id+role} role={role} swap={()=>setRole(other(role))} match={match} busy={busy}
         send={send} online={synced} couch={couch} back={back} beep={notes.beep} rematch={()=>void create(match.mode)}/>
       : <div className="df-lobby">
@@ -231,7 +243,7 @@ function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,ho
           chooseRole?<><h2>这台设备由谁来玩？</h2><p>{couch?'随时可以在大厅切换席位。':'请与搭档选择不同身份。切换后也会改变拾光里的当前身份。'}</p>
             <div className="df-actions">{(['girl','boy'] as Role[]).map(r=><button key={r} className="df-small"
               onClick={()=>{setRole(r);choose(false)}}>我是{r==='girl'?'女生':'男生'}</button>)}</div></>:
-          <><h2>先回大厅？</h2><p>计时不会暂停。已开赛但未交卷的轮次离开后将以空卷计入，不会打断搭档继续答题。</p>
+          <><h2>先回大厅？</h2><p>{solo?'离开后将结束本次练习。':'开赛后计时不会暂停。在这台设备上重进可继续作答，超时后按已有进度交卷。'}</p>
             <div className="df-actions"><button className="df-small" onClick={()=>leave(false)}>继续比赛</button>
               <button className="df-primary" disabled={sending} onClick={()=>void exitRoom()}>返回大厅</button></div></>}
       </section>

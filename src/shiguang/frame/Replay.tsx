@@ -1,19 +1,27 @@
 import { useEffect, useState } from 'react'
 import { PairBoard, type Mark, type Pulse } from './Board'
+import { useSceneAssets } from './photoAssets'
 import { clues, scenes } from './scenes'
-import { allSpots, roundSummary, TIE_WINDOW, firstHit, names, other, phaseTime, REPLAY,
+import { allSpots, award, both, roundSummary, score, TIE_WINDOW, firstHit, names, other, phaseTime, REPLAY,
   type Phase, type Role, type Run } from './rules'
 
 const colors={girl:'#ce3e47',boy:'#1567ba',both:'#713c99',miss:'#64676d'}
 function stamp(t?:number){return t===undefined?'—':(t/1000).toFixed(2)+'秒'}
-function marks(p:Phase,time:number,practice:Role|undefined,side:Role) {
+function marks(p:Phase,time:number,practice:Role|undefined,side:Role,legacy:boolean) {
   const marked:Mark[]=[]
   for(const [i,id] of allSpots(p.plan).entries()){
     if(p.plan.bonus[other(side)]===id)continue
     const a=firstHit(p.runs.girl,id), b=firstHit(p.runs.boy,id)
     if((a??Infinity)>time&&(b??Infinity)>time)continue
-    const color=practice?colors[practice]:a!=null&&b!=null&&Math.abs(a-b)<=TIE_WINDOW?colors.both:
-      (a??Infinity)<(b??Infinity)?colors.girl:colors.boy
+    let color:string
+    if(practice){
+      color=colors[practice]
+    }else if(legacy){
+      const winner=both(p)?award(p.plan,p.runs,id):null
+      color=winner?.boy===winner?.girl?colors.both:winner?.girl?colors.girl:colors.boy
+    }else{
+      color=a!=null&&b!=null&&Math.abs(a-b)<=TIE_WINDOW?colors.both:(a??Infinity)<(b??Infinity)?colors.girl:colors.boy
+    }
     marked.push({id,color,number:i+1})
   }
   return marked
@@ -25,6 +33,8 @@ export function Replay({p,practice}:{p:Phase;practice?:Role}){
   const [watching,watch]=useState(false)
   const [zoom,setZoom]=useState(false)
   const [focus,setFocus]=useState(-1)
+  const legacy=p.scoring==='points'
+  const assets=useSceneAssets(p.plan.scene,true)
   useEffect(()=>{
     if(!watching)return
     const start=performance.now()-position
@@ -50,7 +60,7 @@ export function Replay({p,practice}:{p:Phase;practice?:Role}){
     }
   }
   const end=position===REPLAY
-  const spots=marks(p,time,practice,side)
+  const spots=marks(p,time,practice,side,legacy)
   if(end)for(const [i,id] of ids.entries()){
     if(p.plan.bonus[other(side)]!==id&&!spots.some(m=>m.id===id))spots.push({id,color:colors.miss,number:i+1})
   }
@@ -59,6 +69,7 @@ export function Replay({p,practice}:{p:Phase;practice?:Role}){
     if(p.plan.bonus[other(side)]===id)setSide(other(side))
     setFocus(id===focus?-1:id)
   }
+  const pts=score(p)
   const result=roundSummary(p)
   const describe=(role:Role)=>{
     const r=result[role]
@@ -68,11 +79,17 @@ export function Replay({p,practice}:{p:Phase;practice?:Role}){
   return <div className="df-review" data-testid="frame-review">
     <div className="df-row">
       <h3>{scenes[p.plan.scene].name}</h3>
-      {practice?<strong>找到了 {hits(p.runs[practice])} / {ids.length} 处</strong>:<b>
+      {practice?<strong>找到了 {hits(p.runs[practice])} / {ids.length} 处</strong>:legacy?<b>
+        <span className="df-girl">她 {pts.girl}</span>　·　<span className="df-boy">{pts.boy} 他</span>
+      </b>:<b>
         {result.winner?names[result.winner]+(result.gap?(result[result.winner].complete?'快 ':'最后命中早 ')+stamp(result.gap):'')+'胜出':'本轮平局'}
       </b>}
     </div>
-    {!practice&&<p><b className="df-girl">{describe('girl')}</b> · <b className="df-boy">{describe('boy')}</b></p>}
+    {!practice&&!legacy&&<p><b className="df-girl">{describe('girl')}</b> · <b className="df-boy">{describe('boy')}</b></p>}
+    {assets.status==='error'&&<div className="df-row df-assetwarn" role="alert">
+      <span>{assets.error}</span>
+      <button type="button" className="df-small" onClick={assets.retry}>重试加载图片</button>
+    </div>}
     <PairBoard plan={p.plan} role={side} zoom={zoom} pulses={pulses} time={phaseTime(time,p.runs[side]?.freeze)}
       marks={focus<0?spots:spots.filter(m=>m.id===focus)}/>
     <div className="df-row df-scrub">
@@ -90,6 +107,7 @@ export function Replay({p,practice}:{p:Phase;practice?:Role}){
     </div>
     {ids.map((id,i)=>{
       const a=firstHit(p.runs.girl,id),b=firstHit(p.runs.boy,id)
+      const winner=legacy&&both(p)?award(p.plan,p.runs,id):null
       const foundA=a!=null&&a<=time,foundB=b!=null&&b<=time
       const spot=scenes[p.plan.scene].spots[id]
       const label=spot.clue??clues[spot.type]
@@ -97,14 +115,14 @@ export function Replay({p,practice}:{p:Phase;practice?:Role}){
       return <button key={id} className="df-result" aria-pressed={id===focus} onClick={()=>tab(id)}>
         <i>{i+1}</i>
         <span>{p.plan.motion.includes(id)?'动作相反 · '+label.split(/[的与]/)[0]:label}
-          {owner&&<em> {owner}</em>}
+          {owner&&<em> {owner}{legacy?' ×2':''}</em>}
           {foundA&&foundB&&<small className="df-gap">相差 {(Math.abs(a!-b!)/1000).toFixed(3)} 秒</small>}</span>
         {practice?<b>{stamp(practice==='girl'?a:b)}</b>:<>
           <b className="df-girl">{foundA?stamp(a):'—'}</b><b className="df-boy">{foundB?stamp(b):'—'}</b>
-          <strong>{!end?'':!foundA&&!foundB?'漏':foundA&&foundB?'✓':foundA?'她':'他'}</strong>
+          <strong>{legacy?(!end||!winner?'':winner.girl===winner.boy?(winner.girl?'平':'漏'):winner.girl?'她':'他'):(!end?'':!foundA&&!foundB?'漏':foundA&&foundB?'✓':foundA?'她':'他')}</strong>
         </>}
       </button>
     })}
-    <p className="df-caption">{practice?'灰圈是漏掉的差异。':'红圈表示她先找到，蓝圈表示他先找到，紫圈为同时找到，灰圈为漏掉。'}回放中带 × 的光点是误点。{p.plan.motion.length>0?'动态目标的运动方向相反。':''}</p>
+    <p className="df-caption">{practice?'灰圈是漏掉的差异。':legacy?'红圈归她，蓝圈归他，紫圈为同时找到，灰圈为漏掉。':'红圈表示她先找到，蓝圈表示他先找到，紫圈为同时找到，灰圈为漏掉。'}回放中带 × 的光点是误点。{p.plan.motion.length>0?'动态目标的运动方向相反。':''}</p>
   </div>
 }

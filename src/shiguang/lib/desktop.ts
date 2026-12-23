@@ -88,6 +88,9 @@ export function appBadge(count: number) {
 }
 
 export async function currentSubscription() {
+  // Some WebKit hosts expose PushManager even when the push service is unavailable.
+  // Avoid blocking offline updates and locking on a lookup before notification consent.
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return null
   return await registration?.pushManager?.getSubscription() ?? null
 }
 

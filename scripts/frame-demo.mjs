@@ -1,5 +1,6 @@
 // Build a single offline HTML file with only the original art, rules and a pass-and-play adapter.
 import { build } from 'vite'
+import { readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -54,11 +55,14 @@ const out=[result].flat().flatMap(chunk=>chunk.output)
 const code=out.find(f=>f.type==='chunk'&&f.isEntry)?.code
 const styles=out.find(f=>f.fileName.endsWith('.css'))?.source
 if(!code||!styles||out.filter(f=>f.type==='chunk').length!==1)throw Error('Unexpected demo assets')
+// file:// demos don't have the site's service worker or a /frame/ directory.
+const offlineCode=code.replace(/\/frame\/p\d+p?\.webp/g,path=>
+  'data:image/webp;base64,'+readFileSync('public'+path).toString('base64'))
 const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>差一帧 · 同机试玩</title><style>
 body{margin:0}button,input{padding:0;border:none;background:none}button{cursor:pointer}
 .demo-menu{box-sizing:border-box;height:100dvh;padding:22px;background:#f6eddc;display:grid;place-content:center;gap:12px;text-align:center;color:#233848;font:16px/1.6 system-ui}.demo-menu p{max-width:24em}.demo-menu button{border-radius:16px;padding:13px 20px;background:#243949;color:#fff8da;font-size:16px}
-${styles}</style><div id="root"></div><script>${code.replaceAll('</script','<\\/script')}</script></html>`
+${styles}</style><div id="root"></div><script>${offlineCode.replaceAll('</script','<\\/script')}</script></html>`
 const dir='scripts/.cache/frame'
 await mkdir(dir,{recursive:true})
 await writeFile(dir+'/index.html',html)
