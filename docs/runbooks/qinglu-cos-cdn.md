@@ -202,6 +202,14 @@ Run `node --import tsx scripts/mobile-layout.mjs`, repeat with `--webkit`, then 
 
 Online presence is opt-in. Two encrypted records under `vault/live/` are overwritten in place. The other client discards records after 42 seconds. The scheduled backup includes only the vault manifest and blobs. Sites serving the app need HTTPS, an uncached root `sw.js`, and the full set of hashed JS and CSS chunks for each release.
 
+### Two-player mahjong
+
+Opening the mahjong lobby uses the existing STS ticket to read a separate encrypted object at `vault/live/mahjong-v1.json`. The two seats share one table, the active or most recent match, and up to 12 score summaries. Keep this object out of the public site, static caches and scheduled backups. Do not expire it with presence data. The browser needs GET and PUT, conditional headers and access to the response ETag. No new function is required for this transport.
+
+The game is for two trusted players. Each browser validates the moves and displays only the permitted hand, but both clients have the shared vault key. Clearing browser storage changes the local seat ID. Return on the original device to resume or explicitly close a stranded table before opening a new one. Practice and pass-and-play share one encrypted local slot. The standalone demo has a separate local slot and no cloud access.
+
+Run `node --import tsx scripts/mahjong-check.mjs` and repeat with `--webkit` to exercise a four-hand match on two isolated clients with simulated COS and STS. Run `node scripts/mahjong-demo.mjs` to rebuild the offline demo under `scripts/.cache/mahjong/`.
+
 ## Release sequencing (COS vault cutover)
 
 Before relying on vault sync on the **deployed** site (not just local `.env`):

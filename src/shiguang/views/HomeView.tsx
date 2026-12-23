@@ -189,6 +189,25 @@ export function HomeView() {
               <strong>回忆动画</strong><small>夜行列车 ›</small>
             </button>
           </div>
+          <div className="grid grid-cols-2 gap-2.5">
+          <button type="button" className="sg-frame-open sg-mahjong-open" aria-label="双人麻将" onClick={()=>setActiveTab('mahjong')}>
+            <svg viewBox="0 0 108 84" aria-hidden>
+              <circle cx="69" cy="41" r="36" fill="#fed18c" opacity=".22"/>
+              <g transform="rotate(-13 40 40)">
+                <rect x="17" y="16" rx="6" width="39" height="53" fill="#082d26"/>
+                <rect x="17" y="11" rx="6" width="39" height="53" fill="#ffefd0"/>
+                <path d="M36 18v39M24 27h24v18H24z" fill="none" stroke="#b53828" strokeWidth="4.6" strokeLinejoin="round"/>
+              </g>
+              <g transform="rotate(13 70 50)">
+                <rect x="51" y="26" rx="6" width="39" height="53" fill="#082d26"/>
+                <rect x="51" y="21" rx="6" width="39" height="53" fill="#fff2d8"/>
+                <circle cx="70.5" cy="47" r="13" fill="none" stroke="#086857" strokeWidth="4.3"/>
+                <circle cx="70.5" cy="47" r="7" fill="none" stroke="#114357" strokeWidth="3.2"/>
+                <circle cx="70.5" cy="47" r="3" fill="#ab3b2b"/>
+              </g>
+            </svg>
+            <strong>双人麻将</strong><small>正宗场</small>
+          </button>
           <button type="button" className="sg-frame-open" aria-label="找不同" onClick={()=>setActiveTab('frame')}>
             <svg viewBox="0 0 108 84" aria-hidden>
               <g transform="rotate(-10 47 50)"><rect x="8" y="22" width="67" height="50" rx="7" fill="#fff0bc"/>
@@ -200,6 +219,7 @@ export function HomeView() {
             </svg>
             <strong>找不同</strong><small>{invitation?'收到挑战':'双人对战'}</small>
           </button>
+          </div>
         </section>
         <button className="sg-polaroid-paper relative mx-auto block w-[94%] min-w-0 max-w-sm rotate-2 cursor-pointer rounded-sm p-3 text-left text-[#49382c] transition-transform hover:rotate-0"
           onClick={() => memory?.kind === 'photo' ? requestOpenPhoto(memory.photoIndex) : setActiveTab('gallery')}>

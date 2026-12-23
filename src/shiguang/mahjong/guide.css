@@ -1,0 +1,146 @@
+/* The printed rules and the score slip reuse the table's real tiles. */
+.mj-sheet:has(.mj-guide) { color-scheme:light }
+.mj-sheet:has(.mj-guide) .mj-sheet-body { scroll-padding-block:60px 12px }
+.mj-guide {
+  --paper:#f8f1de; --text:#352f24; --soft:#695c44; --jade:#155b4e; --vermilion:#953e24;
+  --rule:1px solid #85623a38;
+  color:var(--text);
+  font-size:15px;
+}
+.mj-sheet .mj-guide h3 {font-size:18px;line-height:1.45;margin:16px 0 6px}
+.mj-sheet .mj-guide p,.mj-guide li {font-size:14px;line-height:1.7;letter-spacing:.01em}
+.mj-guide strong,.mj-guide b{color:#15493e;font-weight:650}
+.mj-guide :where(button,select,summary,input){touch-action:manipulation}
+.mj-guide :is(button,summary,select,input):focus-visible,.mj-review summary:focus-visible{outline:2px solid #167564;outline-offset:2px}
+.mj-guide .mj-guide-tabs{
+  position:sticky;top:-13px;z-index:3;
+  margin:-13px -19px 13px;padding:9px 12px 10px;
+  background:var(--paper);border-bottom:var(--rule);gap:4px;
+}
+.mj-game .mj-guide-tabs button{font-size:14px;min-height:37px;padding:5px 2px;border:0;border-radius:9px}
+.mj-guide .mj-fine,.mj-lesson-foot{font-size:13px;line-height:1.6;color:var(--soft)}
+.mj-guide .mj-step-strip{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--soft)}
+.mj-step-strip span{flex:1;padding-top:5px;border-top:3px solid #947d5436;white-space:nowrap;text-align:center}
+.mj-step-strip [aria-current]{border-color:var(--jade);color:var(--jade);font-weight:bold}
+.mj-step-strip .complete{border-color:#639280}
+.mj-starters{display:flex;justify-content:space-evenly;gap:5px;margin:12px 0 20px}
+.mj-starters>div{flex:1;text-align:center;padding:10px 2px 6px;border-radius:11px;border:var(--rule);background:#fffaf0}
+.mj-starters b,.mj-starters small{display:block}
+.mj-starters small{color:var(--soft);font-size:12px}
+.mj-lesson-felt{border-radius:12px;background:radial-gradient(ellipse at 45% 20%,#247764,#114d44 78%);color:#ffefc6;box-shadow:inset 0 2px 7px #06242077;
+  padding:14px 10px 17px;margin:12px 0;border:1px solid #a98649}
+.mj-guide .mj-sample{justify-content:center;gap:2px;margin:0}
+.mj-starters .mj-sample{margin:0 0 9px}
+.mj-starters .mj-piece{width:clamp(20px,5.6vw,30px)}
+.mj-lesson-felt .mj-piece{width:clamp(23px,6.7vw,34px)}
+.mj-join,.mj-claimed,.mj-teach-groups{display:flex;justify-content:center;align-items:center;gap:18px}
+.mj-join>div{text-align:center}
+.mj-join b,.mj-join small{color:#ffedc3}
+.mj-join small{display:block;font-size:13px;margin-bottom:7px}
+.mj-join .mj-piece{width:clamp(29px,8.6vw,39px)}
+.mj-lesson-felt .mj-join{margin-top:15px}
+.mj-claimed{border-bottom:1px solid #fcdb902f;padding:0 0 12px;font-size:13px;gap:9px}
+.mj-claimed .mj-piece{width:22px}
+.mj-touch-rack{display:flex;justify-content:center;gap:8px 4px;flex-wrap:wrap;margin:11px auto 0;max-width:292px}
+.mj-game .mj-touch-rack button{width:calc((100% - 20px)/6);max-width:41px;min-height:42px;display:grid;place-items:center;border-radius:5px}
+.mj-game .mj-touch-rack .mj-piece{width:100%;transition:translate .14s}
+.mj-game .mj-touch-rack button:hover .mj-piece{translate:0 -4px}
+.mj-game .mj-touch-rack button:focus-visible{outline-color:#ffe0a3}
+.mj-teach-groups{flex-wrap:wrap;gap:11px}
+.mj-teach-groups .mj-sample{flex-shrink:0}
+.mj-teach-choices,.mj-method{display:flex;align-items:stretch;justify-content:center;gap:8px;margin:12px 0}
+.mj-game .mj-teach-choices button,.mj-game .mj-method button,.mj-game .mj-advance{
+  border-radius:11px;font-weight:600;font-size:14px;color:var(--jade);background:#fffaf0;
+  display:flex;align-items:center;justify-content:center;gap:6px;flex:1;padding:8px 4px;border:1px solid #17543f50;min-height:42px
+}
+.mj-game .mj-advance{width:100%;margin-top:14px}
+.mj-game .mj-teach-choices .answer,.mj-game .mj-teach-choices button[aria-pressed=true],
+.mj-game .mj-method button[aria-pressed=true],.mj-game .mj-advance{color:#fff9df;background:var(--jade);opacity:1}
+.mj-game .mj-method button{font-size:13px;letter-spacing:0}
+.mj-teach-choices.guesses .mj-piece{width:26px}
+.mj-lesson-foot{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;text-align:center;font-size:12px}
+.mj-game .mj-lesson-foot button,.mj-coach button{font-size:13px;color:var(--jade);font-weight:600;min-height:36px;white-space:nowrap}
+.mj-game .mj-lesson-foot button:first-child{margin-right:auto}
+.mj-game .mj-lesson-foot button:last-child{margin-left:auto}
+.mj-coach,.mj-key-rule,.mj-now{font-size:14px;line-height:1.6;border-radius:9px;background:#f6e3bf;padding:9px 12px;color:#6f3b1b;margin:10px 0}
+.mj-key-rule,.mj-now{background:#e2ead8;color:var(--jade);font-weight:500}
+.mj-sheet .mj-now p{margin-bottom:0}
+.mj-chase-example{display:grid;gap:7px;background:#fff9e9;border:var(--rule);border-radius:11px;padding:10px;margin-bottom:12px;font-size:14px}
+.mj-chase-example span{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.mj-chase-example b{color:var(--vermilion);white-space:nowrap}
+.mj-chase-example small{color:var(--soft)}
+.mj-guide .mj-sequence{list-style:none;counter-reset:seq;padding:0;margin:11px 0 16px}
+.mj-sequence li{position:relative;counter-increment:seq;padding-left:30px;margin-bottom:9px}
+.mj-sequence li::before{content:counter(seq);position:absolute;left:0;top:2px;width:21px;height:21px;text-align:center;line-height:21px;
+  background:#175a4b;color:var(--paper);border-radius:50%;font-family:Georgia,serif}
+.mj-guide details{border-top:var(--rule);padding-bottom:2px}
+.mj-guide summary,.mj-win-line summary{position:relative;cursor:pointer;list-style:none}
+.mj-guide summary::-webkit-details-marker,.mj-win-line summary::-webkit-details-marker{display:none}
+.mj-guide summary{display:block;padding:12px 21px 10px 0;font-size:15px;font-weight:600;color:#1a5146;line-height:1.55}
+.mj-guide summary::after,.mj-why::after{content:'';width:7px;height:7px;border-bottom:1.6px solid currentColor;border-right:1.6px solid currentColor;
+  rotate:45deg;position:absolute;right:4px;top:18px}
+.mj-guide details[open] summary::after,.mj-win-line[open] .mj-why::after{rotate:225deg;top:21px}
+.mj-sheet .mj-guide details p{margin:0 0 10px}
+.mj-look-up{display:flex;gap:9px}
+.mj-guide :is(input,select){color:var(--text);border:1px solid #80603166;border-radius:9px;background:#fffcf2;font:inherit;
+  padding:8px 9px;min-height:40px;font-size:16px;max-width:100%;min-width:0}
+.mj-look-up input{width:100%;flex:1}
+.mj-look-up select{flex:none;font-size:14px}
+.mj-pattern summary{display:grid;grid-template-columns:1fr auto;gap:5px}
+.mj-pattern summary span{font-size:13px;color:var(--vermilion);align-self:center}
+.mj-pattern summary small{grid-column:1/-1;white-space:normal;font-size:14px;font-weight:400;color:var(--text)}
+.mj-pattern-face{font-size:12px;text-align:center;margin-top:5px;padding:9px 7px 14px}
+.mj-pattern-face .mj-sample{margin-top:6px}
+.mj-pattern-face .mj-piece{width:clamp(22px,6vw,32px);flex-shrink:1;min-width:0}
+.mj-ladder{display:grid;grid-template-columns:repeat(5,1fr);border-radius:12px;overflow:hidden;background:#104b40;padding:12px 2px;margin:12px 0}
+.mj-ladder>div{text-align:center;border-right:1px solid #f8e8b342}
+.mj-ladder>div:last-child{border:0}
+.mj-ladder span,.mj-ladder b{display:block}
+.mj-ladder span{font-size:12px;color:#fffaee}
+.mj-ladder b{font:600 22px Georgia,serif;color:#f8d08c}
+.mj-case-picker,.mj-example-total{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mj-case-picker select{flex:1}
+.mj-example-total{padding-top:9px;margin:10px 0;border-top:var(--rule);font-size:14px}
+.mj-example-total strong{font:600 22px/1.2 var(--song);white-space:nowrap}
+.mj-score-math{display:block;margin:6px 0;color:inherit;font-size:14px;line-height:1.55;text-align:left}
+.mj-rate-parts,.mj-eq,.mj-payline{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.mj-rate-parts span{background:#15584612;color:#155143;font-size:13px;font-weight:500;border-radius:6px;padding:3px 7px}
+.mj-eq{margin-top:7px;gap:5px 10px}
+.mj-eq>span{color:#675035;font-size:13px}
+.mj-eq strong{color:#1a5945;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.mj-eq b{font-size:13px;color:#a64420}
+.mj-ledger{text-align:left;margin:12px auto;max-width:460px}
+.mj-ledger h3{text-align:center}
+.mj-payline{display:flex;justify-content:space-between;padding:7px 0;font-size:14px}
+.mj-payline>b{font-variant-numeric:tabular-nums;white-space:nowrap;color:#814126}
+.mj-win-line{margin:6px 0 9px;padding:3px 13px 10px;border:1px solid #90532a38;border-radius:12px;background:#fff9ee}
+.mj-win-line .mj-payline{padding-bottom:2px;font-weight:600}
+.mj-why{display:inline-flex;position:relative;align-items:center;padding:4px 17px 0 0;color:#7d4b28;font-size:13px}
+.mj-why::after{top:8px}
+.mj-win-line[open] .mj-why::after{top:11px}
+.mj-subtotal{font-weight:600;font-size:14px;margin:6px 0}
+.mj-settle .mj-win-line{background:#051f1e5c;border-color:#dbc89044}
+.mj-settle .mj-payline>b,.mj-settle .mj-eq b,.mj-settle .mj-subtotal{color:var(--gold)}
+.mj-settle .mj-rate-parts span{background:#c6fde219;color:#d8f5e9}
+.mj-settle .mj-eq strong{color:#ffedbc}
+.mj-settle .mj-eq>span{color:#bacfc6}
+.mj-settle .mj-why{color:var(--gold)}
+.mj-settle .mj-win-line p,.mj-sheet .mj-win-line p{font-size:13px;line-height:1.6}
+@media(max-width:405px){
+  .mj-game .mj-guide-tabs button{font-size:13px;letter-spacing:0}
+  .mj-sheet:has(.mj-guide) .mj-sheet-body{padding-inline:13px}
+  .mj-guide .mj-guide-tabs{margin-inline:-13px;padding-inline:6px;gap:2px}
+  .mj-guide .mj-lesson-foot{gap:4px}
+  .mj-guide .mj-lesson-foot span{font-size:11px}
+  .mj-teach-groups{gap:9px}
+  .mj-teach-groups .mj-piece{width:6vw}
+  .mj-lesson .mj-teach-groups .mj-piece{width:6.65vw}
+  .mj-game .mj-method button{font-size:12px}
+  .mj-teach-choices.guesses .mj-piece{width:22px}
+  .mj-guide .mj-ladder b{font-size:18px}
+  .mj-settle .mj-payline{font-size:13px}
+  .mj-settle .mj-score-math{font-size:13px;margin-block:4px}
+  .mj-settle .mj-win-line{padding:2px 11px 7px}
+  .mj-settle .mj-eq{margin-top:4px}
+  .mj-settle .mj-rate-parts span{font-size:12px}
+}

@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Icon } from './Art'
+import { HandView } from './Board'
+import { record, replay, totals, type Match, type RecordHand, type Round, type Step } from './engine'
+import { face, nameOf, other, tileName, type Pair, type Seat } from './rules'
+import { summarize, type Summary } from './room'
+import { Piece, Sample } from './Tiles'
+import { ScoreLedger } from './Scoring'
+
+const seats=[0,1] as const
+type Names=Pair<string>
+export function Popup({title,children,close}:{title:string;children:ReactNode;close:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const el=dialog.current!
+    el.showModal()
+    return ()=>el.close()
+  },[])
+  return <dialog ref={dialog} className="mj-dialog" aria-label={title} onCancel={close}
+    onClick={e=>{if(e.target===dialog.current)close()}}>
+    <div className="mj-sheet">
+      <header><h2>{title}</h2><button className="mj-ico" onClick={close} aria-label="关闭"><Icon name="close"/></button></header>
+      <div className="mj-sheet-body">{children}</div>
+    </div>
+  </dialog>
+}
+
+export function Rivers({r,names,seat}:{r:Round;names:Names;seat?:Seat}){
+  return <>
+    {seat!==undefined&&r.phase!=='swap'&&r.swaps[seat]?.length===3&&
+      <div className="mj-exchanges">{[seat,other(seat)].map(s=><section key={s}>
+        <h3>{s===seat?'我换出的牌':'我收到的牌'}</h3>
+        <Sample faces={r.swaps[s]!.map(face)}/>
+      </section>)}</div>}
+    {seats.map(s=><section key={s} className="mj-pool">
+    <h3>{names[s]} · {r.players[s].river.length} 张</h3>
+    {!r.players[s].river.length?<p>还没有出牌</p>:<div>{r.players[s].river.map(({tile,taken})=>
+      <span key={tile} title={tileName(tile)} aria-label={tileName(tile)+(taken?'已取走':'')} className={taken?'taken':''}>
+        <Piece small f={face(tile)}/></span>)}</div>}
+    </section>)}
+    <p>按出牌顺序排列，淡色表示已被碰、杠或胡走。</p></>
+}
+
+function stepName(step:Step|undefined,names:Names){
+  if(!step)return '起手配牌'
+  const m=step.move
+  const act=m.type==='swap'?m.tiles.length?'选换 '+m.tiles.map(tileName).join('、'):'保留原手':
+    m.type==='discard'?'打 '+tileName(m.tile):m.type==='kong'?'杠 '+nameOf(m.face):
+    ({pong:'碰',pass:'过',hu:'胡',chase:'用签追胡',settle:'收桌',next:'下一局'})[m.type]
+  return names[step.seat]+' · '+act
+}
+
+function Review({hand,names}:{hand:RecordHand;names:Names}){
+  const frames=useMemo(()=>replay(hand),[hand])
+  const last=frames.length-1
+  const [at,go]=useState(last)
+  const [auto,run]=useState(false)
+  useEffect(()=>{
+    if(!auto)return
+    if(at===last){run(false);return}
+    const timer=window.setTimeout(()=>go(at+1),950)
+    return ()=>window.clearTimeout(timer)
+  },[at,last,auto])
+  const show=(n:number)=>{go(n);run(false)}
+  const r=frames[at]
+  return <div className="mj-review">
+    <div className="mj-row-between"><span>{stepName(hand.steps[at-1],names)}</span><b>{at} / {last}</b></div>
+    {seats.map(i=><div key={i}>
+      <h3>{names[i]}　{r.points[i]} 分</h3>
+      <HandView round={r} side={i}/>
+    </div>)}
+    <input aria-label="复盘进度" type="range" value={at} min={0} max={last} onChange={e=>show(Number(e.target.value))}/>
+    <div className="mj-line-buttons">
+      <button className="mj-btn" disabled={!at} onClick={()=>show(at-1)}>上一步</button>
+      <button className="mj-btn gold" onClick={()=>{if(at===last)go(0);run(!auto)}}>{auto?'暂停':'自动回放'}</button>
+      <button className="mj-btn" disabled={at===last} onClick={()=>show(at+1)}>下一步</button>
+    </div>
+    <ScoreLedger round={r} names={names}/>
+    <Rivers r={r} names={names}/>
+  </div>
+}
+export function Records({hands,names}:{hands:RecordHand[];names:Names}){
+  const [index,pick]=useState(hands.length-1)
+  return <><div className="mj-tabs">{hands.map((_,i)=>
+    <button key={i} aria-pressed={i===index} onClick={()=>pick(i)}>第{i+1}局</button>)}</div>
+    <Review key={index} hand={hands[index]} names={names}/></>
+}
+
+export function History({items,names}:{items:Summary[];names:Names}){
+  if(!items.length)return <p>打完四局后，这里会保留最近 12 场双人对战战报。</p>
+  const wins=seats.map(s=>items.filter(x=>x.points[s]>x.points[other(s)]).length)
+  return <div className="mj-history">
+    <h3>近 {items.length} 场 · {names[0]} {wins[0]} 胜，{names[1]} {wins[1]} 胜</h3>
+    {items.map((s,i)=><div key={s.id}>
+      <div className="mj-row-between"><strong>{i===0?'最近一场':'第 '+(items.length-i)+' 场'}</strong>
+        <b>{s.points[0]} ∶ {s.points[1]}</b></div>
+      {seats.map(p=><p key={p}>{names[p]}　自摸 {s.self[p]}　点炮 {s.guns[p]}　大牌 {s.big[p]}　最高 {s.best[p]} 分</p>)}
+    </div>)}
+    <p>点炮含被抢杠，大牌按一次胡牌至少 4 分计。</p>
+  </div>
+}
+
+export function Settlement({game,names,seat,ready,home,review,busy,rematch}:{
+  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void
+}){
+  const r=game.round, done=r.phase==='done'
+  const points=totals(game)
+  const who=points[0]===points[1]?'平分秋色':names[points[0]>points[1]?0:1]+'获胜'
+  const stats=summarize(game)
+  const log=[...game.past,record(game)]
+  // The guard may change waits. Pair the first winning tile with the hand
+  // that scored it, not a later hand from the chase.
+  const first=useMemo(()=>r.chaseTurns===null?null:replay(record(game)).find(row=>row.phase==='chase'),[game,r.chaseTurns])
+  const wait=r.ready[seat]
+  return <section className="mj-end" data-testid="mj-end">
+    <div className="mj-settle">
+      <div className="mj-settle-body" role="region" tabIndex={0} aria-label="本局得分明细">
+        <div className="mj-kicker">{done?'四 局 终 场':'第 '+log.length+' 局 · '+r.finish}</div>
+        <h2>{done?who:r.wins.at(-1)?.patterns[0]??'流局'}</h2>
+        <div className="mj-scores">{seats.map(i=><div key={i} className={points[i]>points[other(i)]?'leader':''}>
+          <span>{names[i]} · 总分</span><strong>{points[i]}</strong><small>本局 +{r.points[i]}</small></div>)}</div>
+        {r.payments.length?<ScoreLedger round={r} names={names}/>:<p>没人胡，也没人开杠，这一局双方都得 0 分。</p>}
+        {seats.map(i=><section key={i} className="mj-hand-readout"><strong>{names[i]}</strong>
+          <HandView round={first&&r.wins[0].seat===i&&r.wins[1]?.seat!==i?first:r} side={i}/></section>)}
+        {done&&<><h3>四局战报</h3><div className="mj-rounds">
+          {log.map((row,i)=><span key={i}>第{i+1}局<b>{row.points[0]} ∶ {row.points[1]}</b></span>)}</div>
+          <p>自摸 {stats.self.join(' ∶ ')}　点炮 {stats.guns.join(' ∶ ')}　大牌 {stats.big.join(' ∶ ')}</p></>}
+      </div>
+      <div className="mj-line-buttons">
+        <button className="mj-btn quiet" onClick={home}>回大厅</button>
+        <button className="mj-btn jade" onClick={review}>双视角复盘</button>
+        {done?<button className="mj-btn gold" disabled={busy} onClick={rematch}>再来一场</button>:
+          <button className="mj-btn gold" disabled={busy||wait} onClick={ready}>{wait?'等对方准备':'准备下一局'}</button>}
+      </div>
+    </div>
+  </section>
+}

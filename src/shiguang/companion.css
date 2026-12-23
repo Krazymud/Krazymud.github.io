@@ -25,11 +25,17 @@
 .sg-frame-open:hover svg {translate:-5px -1px}
 .sg-frame-open strong {display:block;font-size:17px;letter-spacing:.1em;font-weight:500}
 .sg-frame-open small {font-size:12px}
+.sg-mahjong-open {color:#fff3d4;background:linear-gradient(125deg,#093836,#1f6a57)}
+.sg-mahjong-open small {color:#f3d39a}
 @media(max-width:400px) {
   .sg-frame-open {padding:11px 14px}
   .sg-frame-open strong {font-size:15px;letter-spacing:.06em}
   .sg-frame-open svg {max-width:42%}
   .sg-frame-open small {font-size:11px}
+}
+@media(max-width:360px) {
+  .sg-frame-open {padding-inline:9px}
+  .sg-frame-open strong {font-size:14px;letter-spacing:0}
 }
 .sg-shortcut {
   isolation: isolate; cursor: pointer; position: relative; overflow: hidden;

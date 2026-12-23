@@ -15,6 +15,7 @@ const NO_PAIRS: DailyPair[] = []
 const NO_FRAME_LOG: FrameEvent[] = []
 
 export type DarkroomVault = {
+  table: Mutate['table']
   pushPublicKey?: string
   connection?: import('../vault/connection').ConnectionData
   changeConnection: Mutate['changeConnection']
@@ -112,6 +113,7 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
   const photoReplies = useMemo(() => (manifest.photoReplies ?? []).filter(reply => !reply.deleted), [manifest.photoReplies])
 
   const value: DarkroomVault = {
+    table: vault.table,
     connection: manifest.connection,
     pushPublicKey: vault.pushPublicKey,
     changeConnection: vault.changeConnection,

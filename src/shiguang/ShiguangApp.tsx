@@ -15,6 +15,7 @@ const QnaView = lazy(() => import('./views/QnaView').then((m) => ({ default: m.Q
 const TimelineView = lazy(() => import('./views/TimelineView').then(m => ({ default: m.TimelineView })))
 const MemoriesView = lazy(() => import('./views/MemoriesView').then(m => ({ default: m.MemoriesView })))
 const FrameView = lazy(() => import('./frame/FrameView'))
+const MahjongView = lazy(() => import('./mahjong/MahjongView'))
 
 // Compare only while unlocked. Don't persist an activity log or expose sealed content.
 function useInteractionNotice() {
@@ -76,7 +77,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
     setMusicPlaying(player.playing)
   }, [player.playing, setMusicPlaying])
 
-  const inGame = activeTab === 'frame'
+  const inGame = activeTab === 'frame' || activeTab === 'mahjong'
 
   return (
     <div data-testid="shiguang-app" inert={roomOpen} className="relative min-h-dvh">
@@ -125,6 +126,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
         <Suspense fallback={<div role="status" className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">正在翻开这一页…</div>}>
           {activeTab === 'home' && <HomeView />}
           {activeTab === 'frame' && <FrameView />}
+          {activeTab === 'mahjong' && <MahjongView />}
           {activeTab === 'timeline' && <TimelineView />}
           {inStudio && <MemoriesView />}
           {activeTab === 'gallery' && <GalleryView />}
