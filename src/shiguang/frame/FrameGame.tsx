@@ -158,8 +158,7 @@ function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,ho
         else if(match||solo)back()
         else home()
       }}>←</button>
-      <strong>差一帧</strong>
-      <small className="df-wordmark">FRAME / 02</small>
+      <strong>找不同</strong>
       <div className="df-spacer"/>
       {couch?<small>本机试玩</small>:<button type="button" className="df-link" disabled={sending} onClick={retry}>
         {sending?'记录中':synced?'已同步':'重试同步'}</button>}
@@ -180,8 +179,8 @@ function Game({log,role,setRole,commit,canWrite,synced,couch=false,poll,retry,ho
         <section className="df-poster">
           <div className="df-print"><Postcard index={teasers[Object.keys(modes).indexOf(mode)]}/>
             <span className="df-lens" aria-hidden="true"/></div>
-          <div className="df-intro"><small>双人找不同　·　{couch?'同机轮流':'两台设备'}</small>
-            <h1>差一帧<span>。</span></h1>
+          <div className="df-intro"><small>双人对战　·　{couch?'同机轮流':'两台设备'}</small>
+            <h1>找不同<span aria-hidden="true">。</span></h1>
             <p>七处破绽，谁先看见？</p>
           </div>
         </section>

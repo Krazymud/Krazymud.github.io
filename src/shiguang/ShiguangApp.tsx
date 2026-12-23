@@ -14,7 +14,6 @@ const NotesView = lazy(() => import('./views/NotesView').then(m => ({ default: m
 const QnaView = lazy(() => import('./views/QnaView').then((m) => ({ default: m.QnaView })))
 const TimelineView = lazy(() => import('./views/TimelineView').then(m => ({ default: m.TimelineView })))
 const MemoriesView = lazy(() => import('./views/MemoriesView').then(m => ({ default: m.MemoriesView })))
-const WhaleInn = lazy(() => import('./whale/WhaleInn'))
 const FrameView = lazy(() => import('./frame/FrameView'))
 
 // Compare only while unlocked. Don't persist an activity log or expose sealed content.
@@ -77,7 +76,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
     setMusicPlaying(player.playing)
   }, [player.playing, setMusicPlaying])
 
-  const inGame = activeTab === 'inn' || activeTab === 'frame'
+  const inGame = activeTab === 'frame'
 
   return (
     <div data-testid="shiguang-app" inert={roomOpen} className="relative min-h-dvh">
@@ -125,7 +124,6 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
       <div className={`relative ${inGame ? 'z-50' : 'z-10'} ${justUnsealed && !inGame ? 'sg-unseal-bloom' : ''}`}>
         <Suspense fallback={<div role="status" className="py-16 text-center text-xs tracking-widest text-[var(--sg-ink-faint)]">正在翻开这一页…</div>}>
           {activeTab === 'home' && <HomeView />}
-          {activeTab === 'inn' && <WhaleInn />}
           {activeTab === 'frame' && <FrameView />}
           {activeTab === 'timeline' && <TimelineView />}
           {inStudio && <MemoriesView />}

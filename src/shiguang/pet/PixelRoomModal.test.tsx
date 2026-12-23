@@ -12,7 +12,7 @@ vi.mock('../../darkroom/VaultBridge', () => ({ useDarkroomVault: hooks.vault }))
 vi.mock('./PetContext', () => ({ usePet: hooks.pet }))
 vi.mock('../theme', () => ({ useTheme: () => ({ theme:'day', sky:'noon', toggleTheme:hooks.toggle }) }))
 
-function Room() {
+function Room({ onClose = () => {} }: { onClose?: () => void }) {
   const [role, setRole] = useState<PartnerRole>('girl')
   const [draft, setDraft] = useState<RoomDraft>({})
   const [home, setHome] = useState<SharedHome>({ care:[], furniture:{ lamp:{ x:44, y:50, hidden:false, updatedAt:1 } } })
@@ -31,7 +31,7 @@ function Room() {
       return { ok: !!patch }
     },
   })
-  return <PixelRoomModal open draft={draft} setDraft={setDraft} onClose={() => {}}
+  return <PixelRoomModal open draft={draft} setDraft={setDraft} onClose={onClose}
     stats={{photos:100, notes:100, lists:100, qnaCount:100, citiesCount:100, voiceNotesCount:10}}/>
 }
 
@@ -66,6 +66,16 @@ it('opens the newest unsealed audio letter and links the sofa and animated story
   expect(hooks.tab).toHaveBeenCalledWith('qna')
   fireEvent.click(screen.getByText('播放回忆动画'))
   expect(hooks.tab).toHaveBeenCalledWith('story')
+})
+
+it('closes the room when opening 找不同', () => {
+  const onClose = vi.fn()
+  render(<Room onClose={onClose}/>)
+  expect(screen.queryByRole('button', { name: '云鲸旅店' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '差一帧' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '找不同' }))
+  expect(hooks.tab).toHaveBeenCalledWith('frame')
+  expect(onClose).toHaveBeenCalledOnce()
 })
 
 it('shares a name and daily care while allowing both partners their own turns', async () => {

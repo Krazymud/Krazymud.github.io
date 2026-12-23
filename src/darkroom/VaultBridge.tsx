@@ -3,7 +3,6 @@ import type { FetchBytes, VaultSession } from '../vault/repo'
 import type { CoupleMoods, DailyPair, ListEntry, NoteEntry, PhotoEntry, PhotoReply, QnaEntry, SharedHome, VaultFile } from '../vault/types'
 import { EMPTY_HOME } from '../vault/sharedHome'
 import type { FrameEvent } from '../vault/frameLog'
-import type { WhaleEvent } from '../vault/whaleLog'
 import { useVaultMutate, type MutateResult } from '../vault/useVaultMutate'
 import { GATE_DENIED } from '../vault/vaultErrors'
 import { localCalendarToday, type WebClock } from '../vault/web'
@@ -14,7 +13,6 @@ type Mutate = ReturnType<typeof useVaultMutate>
 const NO_QNA: QnaEntry[] = []
 const NO_PAIRS: DailyPair[] = []
 const NO_FRAME_LOG: FrameEvent[] = []
-const NO_WHALE_LOG: WhaleEvent[] = []
 
 export type DarkroomVault = {
   pushPublicKey?: string
@@ -32,8 +30,6 @@ export type DarkroomVault = {
   frameLog: FrameEvent[]
   postFrame: Mutate['postFrame']
   pollFrames: Mutate['pollFrames']
-  whaleLog: WhaleEvent[]
-  playWhale: Mutate['playWhale']
   updateHome: Mutate['updateHome']
   savePairHalf: Mutate['savePairHalf']
   sendPhotoReply: Mutate['sendPhotoReply']
@@ -131,8 +127,6 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     frameLog: manifest.frameLog ?? NO_FRAME_LOG,
     postFrame: vault.postFrame,
     pollFrames: vault.pollFrames,
-    whaleLog: manifest.whaleLog ?? NO_WHALE_LOG,
-    playWhale: vault.playWhale,
     updateHome: vault.updateHome,
     savePairHalf: vault.savePairHalf,
     sendPhotoReply: vault.sendPhotoReply,

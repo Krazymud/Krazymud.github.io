@@ -394,7 +394,7 @@ export function MatchRoom({match,role,swap,send,busy,online,couch,back,beep,rema
         :waiting?null:recover?<button className="df-primary" disabled={busy} onClick={()=>finish({taps:[],end:0})}>确认补交</button>
         :!asyncMode&&selfReady&&!readyPair?<button className="df-small" onClick={interrupt} disabled={busy}>取消准备</button>
         :<button className="df-primary" disabled={busy||(!online&&!asyncMode)||!sceneReady} onClick={ready}>{asyncMode?'开始这一轮':'准备开赛'}</button>}
-      {!asyncMode&&!waiting&&<p className="df-caption">请对方选择另一身份，在「差一帧」里进入同一场。双方准备后一起开局。</p>}
+      {!asyncMode&&!waiting&&<p className="df-caption">请对方选择另一身份，在「找不同」里进入同一场。双方准备后一起开局。</p>}
     </div>}
     </>}
   </div>

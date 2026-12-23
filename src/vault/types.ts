@@ -137,7 +137,6 @@ export interface VaultManifest {
   photoReplies?: PhotoReply[]
   sharedHome?: SharedHome
   frameLog?: import('./frameLog.ts').FrameEvent[]
-  whaleLog?: import('./whaleLog.ts').WhaleEvent[]
 }
 
 export interface WishPlan {

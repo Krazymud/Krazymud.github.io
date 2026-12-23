@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { encryptBytes, type VaultKey } from '../../src/vault/crypto.ts'
 import type { ListContent, ListItem, VaultManifest } from '../../src/vault/types.ts'
 import { mergePhotoActivity } from '../../src/vault/photoActivity.ts'
+import { archivedLogs } from '../../src/vault/archivedLogs.ts'
 import type { ProcessedPhoto } from './photo.ts'
 
 export type SourceItem =
@@ -93,7 +94,7 @@ export async function buildVault(
   if (prev.qna) manifest.qna = prev.qna
   if (prev.sharedHome) manifest.sharedHome = prev.sharedHome
   if (prev.frameLog?.length) manifest.frameLog = prev.frameLog
-  if (prev.whaleLog?.length) manifest.whaleLog = prev.whaleLog
+  Object.assign(manifest, archivedLogs(prev))
   if (prev.connection) manifest.connection = prev.connection
   Object.assign(manifest, mergePhotoActivity(manifest.photos, prev))
   return { manifest, writes }

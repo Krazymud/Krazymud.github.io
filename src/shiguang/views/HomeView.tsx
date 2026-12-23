@@ -189,22 +189,7 @@ export function HomeView() {
               <strong>回忆动画</strong><small>夜行列车 ›</small>
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" className="sg-inn-open" aria-label="云鲸旅店" onClick={() => setActiveTab('inn')}>
-            <svg viewBox="0 0 160 84" aria-hidden>
-              <circle cx="116" cy="27" r="24" fill="#ffefb6"/>
-              <path fill="#fffbed" opacity=".8" d="M0 80q20-24 43-11 15-17 38-4 18-8 28 3 25-18 53-7v28H0Z"/>
-              <path fill="#23647b" d="M40 53Q28 35 9 33q2 11 12 15L5 51q8 9 24 4 39 24 90 10C174 44 87 31 40 53"/>
-              <path d="M43 58q64 9 89-4-16 24-89 4" fill="#fbe8b8"/>
-              <path fill="#26768b" d="m88 55-27 18q22 4 32-13Z"/>
-              <circle cx="115" cy="51" r="2" fill="#081d35"/>
-              <path fill="#ffe4a8" d="M58 46V29h18V18h18v11h15v13Z"/>
-              <path fill="#b64f38" d="M53 32 66 20l13 12ZM70 20 85 7l14 13ZM89 30l12-11 12 11Z"/>
-              <path fill="#774642" d="M64 45v-9h6v9zm17-18v-4h6v4zm18 11v-5h5v5z"/>
-            </svg>
-            <strong>云鲸旅店</strong><small>一起开店</small>
-          </button>
-          <button type="button" className="sg-inn-open sg-frame-open" aria-label="差一帧" onClick={()=>setActiveTab('frame')}>
+          <button type="button" className="sg-frame-open" aria-label="找不同" onClick={()=>setActiveTab('frame')}>
             <svg viewBox="0 0 108 84" aria-hidden>
               <g transform="rotate(-10 47 50)"><rect x="8" y="22" width="67" height="50" rx="7" fill="#fff0bc"/>
                 <rect x="14" y="27" width="55" height="33" fill="#398d87"/><circle cx="28" cy="37" r="6" fill="#ffe195"/>
@@ -213,9 +198,8 @@ export function HomeView() {
               <circle cx="61" cy="36" r="24" fill="#fad97c88" stroke="#30264b" strokeWidth="6"/>
               <path d="M63 19 66 29 77 33 66 36 63 46 59 36 49 33 59 29Z" fill="#fff5dc"/>
             </svg>
-            <strong>差一帧</strong><small>{invitation?'收到挑战':'双人找不同'}</small>
+            <strong>找不同</strong><small>{invitation?'收到挑战':'双人对战'}</small>
           </button>
-          </div>
         </section>
         <button className="sg-polaroid-paper relative mx-auto block w-[94%] min-w-0 max-w-sm rotate-2 cursor-pointer rounded-sm p-3 text-left text-[#49382c] transition-transform hover:rotate-0"
           onClick={() => memory?.kind === 'photo' ? requestOpenPhoto(memory.photoIndex) : setActiveTab('gallery')}>

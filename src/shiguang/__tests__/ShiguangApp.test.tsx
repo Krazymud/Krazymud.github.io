@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DarkroomApp } from '../../darkroom/DarkroomApp'
 import { clearBlobUrlCache } from '../lib/blobUrlCache'
@@ -606,5 +606,31 @@ describe('ShiguangApp full experience', () => {
     await waitFor(() => expect(sync).toHaveTextContent('校验异常'))
     fireEvent.click(screen.getByRole('button', { name: '锁上' }))
     expect(await screen.findByLabelText('口令')).toBeInTheDocument()
+  })
+
+  it('opens 找不同 from both Home and Pixel Room without showing retired entries', async () => {
+    await renderUnlockedVault()
+
+    expect(screen.queryByRole('button', { name: '云鲸旅店' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '差一帧' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '找不同' }))
+    const gameFromHome = await screen.findByTestId('frame-game')
+    expect(gameFromHome.querySelector('.df-bar strong')).toHaveTextContent('找不同')
+    expect(gameFromHome.querySelector('.df-intro h1')).toHaveTextContent('找不同')
+    expect(gameFromHome).not.toHaveTextContent('差一帧')
+    expect(gameFromHome).not.toHaveTextContent('FRAME / 02')
+
+    fireEvent.click(screen.getByRole('button', { name: '返回拾光' }))
+    expect(await screen.findByTestId('home-view')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '像素小屋' }))
+    const modal = await screen.findByTestId('pixel-room-modal')
+    expect(modal).not.toHaveTextContent('云鲸旅店')
+    expect(modal).not.toHaveTextContent('差一帧')
+
+    fireEvent.click(within(modal).getByRole('button', { name: '找不同' }))
+    expect(await screen.findByTestId('frame-game')).toBeInTheDocument()
+    expect(screen.queryByTestId('pixel-room-modal')).toBeNull()
   })
 })

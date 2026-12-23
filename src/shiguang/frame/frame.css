@@ -25,7 +25,6 @@
 .df-spacer{flex:1}
 .df-bar {width:min(1200px,100%);margin:auto;padding:12px 22px;min-height:64px;line-height:1.2}
 .df-bar strong {font-size:22px;letter-spacing:.12em}
-.df-bar .df-wordmark{font:700 12px ui-monospace,monospace;letter-spacing:.22em;color:#a95336}
 .df-game .df-link{min-height:36px;font-size:14px}
 .df-game .df-topbtn {height:38px;width:38px;border:1.4px solid var(--ink);border-radius:50%;display:grid;place-items:center;background:var(--paper);font-size:20px}
 .df-game .df-primary,.df-game .df-small {display:inline-flex;align-items:center;justify-content:center;border-radius:11px;min-height:39px;line-height:1.4;font-size:14px;letter-spacing:.02em;padding:7px 14px;font-weight:600;border:1px solid var(--line);background:var(--paper)}
@@ -157,7 +156,6 @@
 @media(max-width:610px),(orientation:portrait) {
   .df-pair {grid-template-columns:1fr;gap:9px;max-width:min(100%,calc((100dvh - 211px - env(safe-area-inset-bottom) - env(safe-area-inset-top))*.75))}
   .df-review .df-pair{max-width:min(100%,460px)}
-  .df-bar .df-wordmark{display:none}
   .df-game .df-bar .df-link{font-size:12px}
   .df-game .df-bar small {font-size:11px}
   .df-play{padding:0 10px 10px}

@@ -167,6 +167,20 @@ describe('Frame photo readiness gate, reload persistence, and legacy scoring UI'
     localStorage.clear()
   })
 
+  it('uses the same game name in the bar and heading and keeps the first scene playable', () => {
+    render(<FrameGame log={[]} role="girl" setRole={vi.fn()} commit={vi.fn(async () => ({ ok: true }))} canWrite synced home={vi.fn()} />)
+    const game = screen.getByTestId('frame-game')
+    expect(game.querySelector('.df-bar strong')).toHaveTextContent('找不同')
+    expect(game.querySelector('.df-bar .df-wordmark')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: '找不同' })).toBeInTheDocument()
+    expect(game).not.toHaveTextContent('差一帧')
+    expect(game).not.toHaveTextContent('FRAME / 02')
+    expect(game).not.toHaveTextContent('云鲸')
+    expect(scenes[0].name).toBe('海湾晴休日')
+    expect(scenes[0].spots).toHaveLength(18)
+    expect(screen.getByRole('button', { name: '海湾晴休日' })).toBeInTheDocument()
+  })
+
   it('keeps the clock stopped for a valid image of the wrong size and a stalled retry', async () => {
     vi.useFakeTimers()
     const mocks = installAssetMocks(url => url.endsWith('p.webp') ? { naturalWidth: 1 } : {})
@@ -319,6 +333,8 @@ describe('Frame photo readiness gate, reload persistence, and legacy scoring UI'
       />,
     )
     expect(screen.getByRole('button', { name: '准备开赛' })).toBeEnabled()
+    expect(screen.getByText(/在「找不同」里进入同一场/)).toBeInTheDocument()
+    expect(screen.queryByText(/差一帧/)).not.toBeInTheDocument()
     expect(mocks.fetchCalls).toHaveLength(0)
 
     // Photo motion solo: loads assets, renders .df-blink, freeze button locks as 已用.

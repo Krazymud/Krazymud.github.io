@@ -35,7 +35,7 @@ const result=await build({
             update(next)
             return {ok:true}
           }
-          if(intro)return <main className="demo-menu"><h1>差一帧</h1>
+          if(intro)return <main className="demo-menu"><h1>找不同</h1>
             <p>同机试玩 · 两位玩家轮流操作，也可以独自练习。浏览器允许时保留最近 12 场本机对局，不连接正式网站。</p>
             <button onClick={()=>menu(false)}>进入大厅</button>
             <button onClick={()=>{
@@ -59,7 +59,7 @@ if(!code||!styles||out.filter(f=>f.type==='chunk').length!==1)throw Error('Unexp
 const offlineCode=code.replace(/\/frame\/p\d+p?\.webp/g,path=>
   'data:image/webp;base64,'+readFileSync('public'+path).toString('base64'))
 const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>差一帧 · 同机试玩</title><style>
+<title>找不同 · 同机试玩</title><style>
 body{margin:0}button,input{padding:0;border:none;background:none}button{cursor:pointer}
 .demo-menu{box-sizing:border-box;height:100dvh;padding:22px;background:#f6eddc;display:grid;place-content:center;gap:12px;text-align:center;color:#233848;font:16px/1.6 system-ui}.demo-menu p{max-width:24em}.demo-menu button{border-radius:16px;padding:13px 20px;background:#243949;color:#fff8da;font-size:16px}
 ${styles}</style><div id="root"></div><script>${offlineCode.replaceAll('</script','<\\/script')}</script></html>`

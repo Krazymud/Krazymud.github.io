@@ -81,9 +81,17 @@ async function client(phone){
   await page.getByTestId('home-view').waitFor()
   if(phone)await button(page,'我是男生').tap()
   await screenshot(page,phone?'phone-entry':'entry')
-  if(!phone)await button(page,'像素小屋').click()
-  await button(phone?page:page.getByTestId('pixel-room-modal'),'差一帧').click()
+  assert.equal(await button(page,'云鲸旅店').count(),0)
+  assert.equal(await button(page,'差一帧').count(),0)
+  if(!phone){
+    await button(page,'像素小屋').click()
+    assert.equal(await button(page.getByTestId('pixel-room-modal'),'云鲸旅店').count(),0)
+    assert.equal(await button(page.getByTestId('pixel-room-modal'),'差一帧').count(),0)
+  }
+  await button(phone?page:page.getByTestId('pixel-room-modal'),'找不同').click()
   await page.getByTestId('frame-game').waitFor()
+  assert.equal(await page.locator('.df-bar strong').innerText(),'找不同')
+  assert.equal(await page.locator('.df-bar .df-wordmark').count(),0)
   return page
 }
 const press=(p,name)=>button(p,name).click()
@@ -126,7 +134,7 @@ async function checkPhotoRecovery(a,b){
   async function rejoin(){
     await b.reload()
     await b.getByTestId('home-view').waitFor()
-    await press(b,'差一帧')
+    await press(b,'找不同')
     await open(b)
   }
   const seconds=async p=>parseInt(await p.getByTestId('frame-seconds').innerText(),10)
@@ -248,7 +256,7 @@ try{
   await b.getByText('重试同步',{exact:true}).waitFor()
   await b.reload()
   await b.getByTestId('home-view').waitFor()
-  await press(b,'差一帧')
+  await press(b,'找不同')
   await b.locator('.df-record').filter({hasText:'幽灵挑战'}).first().click()
   await b.getByTestId('frame-review').waitFor()
   offline=false

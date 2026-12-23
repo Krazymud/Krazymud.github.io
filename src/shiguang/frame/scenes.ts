@@ -35,7 +35,7 @@ function medium(name:string,id:number,labels:string){
   return {name,style:{id,label:styles[id]},sky:['#fffffa'],spots}
 }
 export const scenes:ReturnType<typeof scene>[] = [
-  scene('云鲸的晴休日',['#65b9d6','#b5e4e5','#ffdfac'],[
+  scene('海湾晴休日',['#65b9d6','#b5e4e5','#ffdfac'],[
     ['sun',590,84,42],['lighthouse',115,112,38],['balloon',263,65,32],['tree',240,208,34],['flag',517,163,30],['pot',480,231,28],
     ['window',356,211,24],['chimney',410,134,24],['cloud',39,210,27],['gem',427,326,24],['eye',572,308,22],['sail',604,419,26],
     ['tail',104,251,20],['birds',416,56,22],['star',352,301,19],['heart',504,342,17],['wave',160,417,23],['flower',275,280,18],

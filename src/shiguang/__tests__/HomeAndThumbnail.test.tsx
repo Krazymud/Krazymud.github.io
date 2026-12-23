@@ -40,6 +40,9 @@ it('hides sealed notes and answers, updates pending questions by identity and re
   expect(vault.retrySync).toHaveBeenCalledOnce()
   fireEvent.click(screen.getByText('我是男生'))
   expect(home).not.toHaveTextContent('喜欢什么花？')
+  expect(screen.getByRole('button', { name: '找不同' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '云鲸旅店' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '差一帧' })).not.toBeInTheDocument()
 })
 
 it('waits for vault hydration before a static miss can trigger a cloud read', async () => {

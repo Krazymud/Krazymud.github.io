@@ -9,7 +9,7 @@ import type { VaultManifest } from './types'
 import { useVaultMutate } from './useVaultMutate'
 import { createWebStore } from './webStore'
 import { mergeFrameLog, type FrameEvent } from './frameLog'
-import { emptyWorking, mergeWorking, postFrame, sealVaultFile } from './working'
+import { emptyWorking, mergeWorking, postFrame, sealVaultFile, sealWorking } from './working'
 
 vi.mock('./cosVault', async original => ({
   ...(await original<typeof import('./cosVault')>()),
@@ -24,7 +24,7 @@ const game = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const move = { game: game(1), type: 'ready' as const, round: 0, data: '' }
 const event: FrameEvent = { ...move, type: 'invite', role: 'girl', id: 'Z', at: 7 }
 const clock = { now: () => 42, uuid: () => 'a' }
-const whaleLog = [{ day: 1, kind: 'paint', target: 'room', role: 'girl' as const, id: 'w', seq: 1 }]
+const archive = { retiredLog: [{ id: 'old', payload: { value: 1 } }] }
 
 it('orders concurrent edits consistently and deduplicates retries', () => {
   const ready = { ...event, ...move, id: 'a' }
@@ -58,8 +58,8 @@ it('leaves legacy manifests sparse and preserves history through CLI rebuilds', 
   const { manifest } = await buildVault([], null, dek)
   expect(mergeWorking(emptyWorking(manifest), emptyWorking(manifest)).manifest).not.toHaveProperty('frameLog')
   expect((await buildVault([], manifest, dek)).manifest).not.toHaveProperty('frameLog')
-  const rebuilt = await buildVault([], { ...manifest, frameLog: [event], whaleLog }, dek)
-  expect(rebuilt.manifest).toMatchObject({ frameLog: [event], whaleLog })
+  const rebuilt = await buildVault([], { ...manifest, frameLog: [event], ...archive }, dek)
+  expect(rebuilt.manifest).toMatchObject({ frameLog: [event], ...archive })
 })
 
 it('restores pending history offline, rebases only local edits and retries with the same ID', async () => {
@@ -72,7 +72,7 @@ it('restores pending history offline, rebases only local edits and retries with 
   const read = vi.mocked(readVaultFile)
   const put = vi.mocked(putVaultUpdate)
   const remote = async (frameLog: FrameEvent[], etag: string) => ({
-    file: await sealVaultFile(vault.dek, emptyWorking({ ...manifest, frameLog, whaleLog }), vault.file), etag,
+    file: await sealVaultFile(vault.dek, emptyWorking({ ...manifest, frameLog, ...archive }), vault.file), etag,
   })
   read.mockResolvedValueOnce(await remote([event], 'start')).mockRejectedValue(new Error('offline'))
   put.mockRejectedValueOnce(new Error('offline'))
@@ -94,7 +94,7 @@ it('restores pending history offline, rebases only local edits and retries with 
   expect(put.mock.calls.map(([call]) => call.etag)).toEqual(['start', 'next', 'retry'])
   for (const [call] of put.mock.calls.slice(1)) {
     const saved = await decryptJson<VaultManifest>(vault.dek, call.vaultFile.manifest)
-    expect(saved).toMatchObject({ frameLog: [partner, local], whaleLog })
+    expect(saved).toMatchObject({ frameLog: [partner, local], ...archive })
   }
   expect(uuid).toHaveBeenCalledTimes(1)
   expect(await store.loadVaultPending()).toBeNull()
@@ -108,4 +108,35 @@ it('restores pending history offline, rebases only local edits and retries with 
   expect(second.result.current.manifest.frameLog).toEqual([event])
   expect(put).toHaveBeenCalledTimes(3)
   second.unmount()
+})
+
+it('keeps archived pending events without replaying stale snapshots or duplicating a retry', async () => {
+  const vault = await makeTestVault()
+  const manifest = await decryptJson<VaultManifest>(vault.dek, vault.file.manifest)
+  const store = createWebStore(new IDBFactory())!
+  await store.saveToken('test', vault.dek)
+  const queued = { id: 'queued', payload: { value: 2 } }
+  const previous = { ...manifest, retiredLog: [{ id: 'stale' }, queued] }
+  const pending = emptyWorking(previous)
+  pending.updatedAt['retired/queued'] = 10
+  await store.saveVaultPending(await sealWorking(vault.dek, pending))
+  const remote = async (current: VaultManifest, etag: string) => ({
+    file: await sealVaultFile(vault.dek, emptyWorking(current), vault.file), etag,
+  })
+  const base = { ...manifest, ...archive }
+  const latest = { ...manifest, retiredLog: [...archive.retiredLog, queued] }
+  vi.mocked(readVaultFile).mockResolvedValueOnce(await remote(base, 'base'))
+    .mockResolvedValueOnce(await remote(latest, 'new'))
+  const put = vi.mocked(putVaultUpdate).mockClear()
+  put.mockRejectedValueOnce(new CosConflictError()).mockResolvedValueOnce({ etag: 'ok' })
+  const view = renderHook(() => useVaultMutate({ ...vault, manifest, store, clock, apiFetch: vi.fn() }))
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(view.result.current.unsynced).toBe(false))
+  for (const [call] of put.mock.calls) {
+    const saved = await decryptJson<VaultManifest>(vault.dek, call.vaultFile.manifest)
+    expect(saved).toMatchObject({ retiredLog: latest.retiredLog })
+    expect(saved).not.toHaveProperty('frameLog')
+  }
+  expect(await store.loadVaultPending()).toBeNull()
+  view.unmount()
 })

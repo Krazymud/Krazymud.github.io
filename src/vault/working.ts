@@ -11,7 +11,7 @@ import {
 import { isRealDate, type WebDoc } from './web.ts'
 import { mergePhotoActivity } from './photoActivity.ts'
 import { validFrameEvent, mergeFrameLog, type FrameMove } from './frameLog.ts'
-import { mergeWhaleLog, rebaseWhaleLog, type WhaleMove } from './whaleLog.ts'
+import { mergeArchivedLogs } from './archivedLogs.ts'
 import { EMPTY_HOME, homePatch, markHomeEdits, mergeHome } from './sharedHome.ts'
 import type {
   CoupleMoods,
@@ -281,7 +281,6 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
   const mergedQna = mergeQna(base.manifest.qna, incoming.manifest.qna)
   const sharedHome = mergeHome(base.manifest.sharedHome, incoming.manifest.sharedHome)
   const frameLog = mergeFrameLog(base.manifest.frameLog, incoming.manifest.frameLog)
-  const whaleLog = rebaseWhaleLog(base.manifest.whaleLog, incoming.manifest.whaleLog)
 
   return {
     manifest: {
@@ -292,7 +291,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
       ...(mergedQna ? { qna: mergedQna } : {}),
       ...(sharedHome ? { sharedHome } : {}),
       ...(frameLog.length ? { frameLog } : {}),
-      ...(whaleLog.length ? { whaleLog } : {}),
+      ...mergeArchivedLogs(base.manifest, incoming.manifest),
       ...mergeConnection(base.manifest.connection, incoming.manifest.connection),
       ...mergePhotoActivity(photos.records, base.manifest, incoming.manifest),
     },
@@ -316,21 +315,6 @@ export function postFrame(working: WorkingVault, role: PartnerRole, move: FrameM
     ...working,
     manifest: { ...working.manifest, frameLog: mergeFrameLog(working.manifest.frameLog, [event]) },
     updatedAt: { ...working.updatedAt, [`frame/${event.id}`]: event.at },
-  }
-}
-
-export function playWhale(working: WorkingVault, role: PartnerRole, move: WhaleMove,
-  clock: { now(): number; uuid(): string }): WorkingVault {
-  if (!Number.isSafeInteger(move.day) || move.day < 0) throw new WorkingValidationError('date')
-  const log = working.manifest.whaleLog ?? []
-  const seq = log.reduce((max, e) => e.day === move.day ? Math.max(max, e.seq) : max, 0) + 1
-  const now = clock.now()
-  const batch = log.reduce((max, e) => e.day === move.day ? Math.max(max, e.batch ?? 0) : max, 0)
-  const event = { ...move, role, seq, id: clock.uuid(), ...(batch ? { batch } : {}) }
-  return {
-    ...working,
-    manifest: { ...working.manifest, whaleLog: mergeWhaleLog(log, [event]) },
-    updatedAt: { ...working.updatedAt, [`whale/${event.id}`]: now },
   }
 }
 
