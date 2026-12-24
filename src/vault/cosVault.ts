@@ -110,6 +110,26 @@ export async function readBlobFile(options: {
   return new Uint8Array(await response.arrayBuffer())
 }
 
+// A successful PUT alone cannot establish that both clients saw the same
+// revision. Check immediately before publishing and again before clearing the
+// encrypted pending edit. Conditional reads avoid transferring an unchanged file.
+async function checkRevision(
+  fetchImpl: typeof fetch, config: CosVaultConfig, creds: CosCreds, expected: string | null,
+) {
+  const { url, headers } = await signedCosRequest({
+    method: 'GET', bucket: config.bucket, region: config.region, key: vaultJsonKey(config), creds,
+    headers: expected === null ? {} : { 'if-none-match': formatIfMatchEtag(expected) },
+  })
+  const response = await fetchImpl(url, { method: 'GET', headers, cache: 'no-store', redirect: 'error' })
+  if (response.status === 304 && expected !== null) return
+  await response.body?.cancel().catch(() => {})
+  if (response.status === 404 && expected === null) return
+  assertCosOk(response)
+  const observed = parseEtag(response.headers.get('ETag'))
+  if (response.status !== 200 || !observed) throw new GitHubWriteError(SYNC_PENDING)
+  if (observed !== expected) throw new CosConflictError()
+}
+
 export async function putVaultUpdate(options: {
   fetch: typeof fetch
   creds: CosCreds
@@ -139,6 +159,7 @@ export async function putVaultUpdate(options: {
     assertCosOk(response)
   }
 
+  await checkRevision(fetchImpl, config, creds, etag)
   const body = JSON.stringify(vaultFile)
   const conditionalHeaders: Record<string, string> =
     etag === null ? { 'if-none-match': '*' } : { 'if-match': formatIfMatchEtag(etag) }
@@ -153,7 +174,7 @@ export async function putVaultUpdate(options: {
     headers: { 'content-type': 'application/json', ...conditionalHeaders },
   })
   const response = await fetchImpl(url, { method: 'PUT', headers, body })
-  if (response.status === 412) {
+  if (response.status === 409 || response.status === 412) {
     throw new CosConflictError()
   }
   assertCosOk(response)
@@ -161,5 +182,6 @@ export async function putVaultUpdate(options: {
   if (!newEtag) {
     throw new GitHubWriteError(SYNC_PENDING)
   }
+  await checkRevision(fetchImpl, config, creds, newEtag)
   return { etag: newEtag }
 }

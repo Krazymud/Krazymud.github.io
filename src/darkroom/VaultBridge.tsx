@@ -52,6 +52,8 @@ export type DarkroomVault = {
   saveToken: (gate: string) => Promise<void>
   forgetToken: () => Promise<void>
   unsynced: boolean
+  syncNotice?: string
+  dismissSyncNotice?: () => void
   canEdit: boolean
   tokenError: string | null
   syncing: boolean
@@ -150,6 +152,8 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     saveToken: vault.saveToken,
     forgetToken: vault.forgetToken,
     unsynced: vault.unsynced,
+    syncNotice: vault.syncNotice,
+    dismissSyncNotice: vault.dismissSyncNotice,
     canEdit: vault.canEdit,
     tokenError: vault.tokenError,
     syncing: vault.syncing,

@@ -84,9 +84,10 @@ describe('readBlobFile', () => {
 })
 
 describe('putVaultUpdate', () => {
-  it('raises CosConflictError on 412 for vault.json', async () => {
-    const fetchImpl = vi.fn(async (url: string) => {
-      if (String(url).includes('vault.json')) return new Response('', { status: 412 })
+  it.each([409, 412])('raises CosConflictError on %i for vault.json', async status => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') return new Response(null, { status: 304 })
+      if (String(url).includes('vault.json')) return new Response('', { status })
       return new Response('', { status: 200, headers: { ETag: '"b1"' } })
     })
     await expect(
@@ -105,6 +106,7 @@ describe('putVaultUpdate', () => {
     const calls: Array<{ url: string; init?: RequestInit }> = []
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init })
+      if (init?.method === 'GET') return new Response(null, { status: 304 })
       return new Response('', { status: 200, headers: { ETag: '"new-etag"' } })
     })
     await putVaultUpdate({
@@ -115,7 +117,10 @@ describe('putVaultUpdate', () => {
       etag: 'old-etag',
       blobs: {},
     })
-    const vaultPut = calls.find((c) => c.url.includes('vault.json'))
+    expect(calls.map(c => c.init?.method)).toEqual(['GET', 'PUT', 'GET'])
+    expect(headerFromInit(calls[0].init, 'if-none-match')).toBe('"old-etag"')
+    expect(headerFromInit(calls[2].init, 'if-none-match')).toBe('"new-etag"')
+    const vaultPut = calls.find((c) => c.init?.method === 'PUT')
     expect(vaultPut).toBeDefined()
     expect(headerFromInit(vaultPut?.init, 'if-match')).toBe('"old-etag"')
     expect(headerFromInit(vaultPut?.init, 'if-none-match')).toBeNull()
@@ -125,6 +130,7 @@ describe('putVaultUpdate', () => {
     const calls: Array<{ url: string; init?: RequestInit }> = []
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init })
+      if (calls.length === 1) return new Response(null, { status: 404 })
       return new Response('', { status: 200, headers: { ETag: '"created"' } })
     })
     await putVaultUpdate({
@@ -135,7 +141,7 @@ describe('putVaultUpdate', () => {
       etag: null,
       blobs: {},
     })
-    const vaultPut = calls.find((c) => c.url.includes('vault.json'))
+    const vaultPut = calls.find((c) => c.init?.method === 'PUT')
     expect(vaultPut).toBeDefined()
     expect(headerFromInit(vaultPut?.init, 'if-none-match')).toBe('*')
     expect(headerFromInit(vaultPut?.init, 'if-match')).toBeNull()
@@ -143,7 +149,8 @@ describe('putVaultUpdate', () => {
 
   it('PUTs blobs before vault.json', async () => {
     const order: string[] = []
-    const fetchImpl = vi.fn(async (url: string) => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') return new Response(null, { status: 304 })
       order.push(String(url))
       return new Response('', { status: 200, headers: { ETag: '"ok"' } })
     })
@@ -162,5 +169,25 @@ describe('putVaultUpdate', () => {
     expect(betaIdx).toBeGreaterThanOrEqual(0)
     expect(vaultIdx).toBeGreaterThan(alphaIdx)
     expect(vaultIdx).toBeGreaterThan(betaIdx)
+  })
+
+  it.each(['before', 'after'])('recognizes a changed remote revision %s a PUT even without a 412', async when => {
+    let writes = 0
+    const fetchImpl: typeof fetch = async (_, init) => {
+      if (init?.method === 'PUT') {
+        writes++
+        return new Response(null, { headers: { ETag: '"mine"' } })
+      }
+      return new Response(null, { headers: { ETag: when === 'after' && !writes ? '"base"' : '"other"' } })
+    }
+    await expect(putVaultUpdate({ fetch: fetchImpl, creds, config, vaultFile, etag: 'base', blobs: {} }))
+      .rejects.toBeInstanceOf(CosConflictError)
+    expect(writes).toBe(when === 'before' ? 0 : 1)
+  })
+
+  it('does not publish when the current ETag cannot be read', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}'))
+    await expect(putVaultUpdate({ fetch: fetchImpl, creds, config, vaultFile, etag: null, blobs: {} })).rejects.toThrow()
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 })

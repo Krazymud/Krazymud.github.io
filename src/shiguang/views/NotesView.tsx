@@ -9,6 +9,7 @@ import { usePet } from '../pet/PetContext'
 
 type EditorState = {
   source?: string
+  original?: NoteEntry
   title: string
   date: string
   unlockAt: string
@@ -279,6 +280,7 @@ export function NotesView() {
     setError(null)
     setEditing({
       source: note.source,
+      original: note,
       title: note.title,
       date: note.date,
       unlockAt: note.unlockAt ?? '',
@@ -430,6 +432,7 @@ export function NotesView() {
     const res = await saveNote({
       author: role,
       source: editing.source,
+      original: editing.original,
       title: editing.title,
       date: editing.date,
       unlockAt: editing.unlockAt,
@@ -633,7 +636,7 @@ export function NotesView() {
 
             <div className="sg-card min-h-[420px] rounded-[28px] px-6 py-7 sm:px-10 sm:py-9">
               {editing ? (
-                <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
+                <form onSubmit={(e) => void handleSave(e)} className="sg-note-editor space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sg-line)] pb-4">
                     <input
                       type="text"
@@ -776,7 +779,7 @@ export function NotesView() {
                   {error && <p role="alert" className="text-xs text-[var(--sg-rose)]">{error}</p>}
 
                   <div className="flex items-center justify-between border-t border-[var(--sg-line)] pt-4">
-                    <span className="font-[var(--font-mono)] text-[11px] text-[var(--sg-ink-faint)]">
+                    <span className="shrink-0 font-[var(--font-mono)] text-[11px] text-[var(--sg-ink-faint)]">
                       {editing.body.length} 字
                     </span>
                     <div className="flex items-center gap-2.5">
@@ -790,14 +793,14 @@ export function NotesView() {
                           if (notes.length === 0) setMobileDetail(false)
                         }}
                         disabled={saving}
-                        className="sg-btn-ghost cursor-pointer rounded-full px-5 py-2 text-xs tracking-widest"
+                        className="sg-btn-ghost cursor-pointer whitespace-nowrap rounded-full px-3 py-2 text-xs tracking-widest sm:px-5"
                       >
                         取消
                       </button>
                       <button
                         type="submit"
                         disabled={saving || recording}
-                        className="sg-btn-primary cursor-pointer rounded-full px-6 py-2 text-xs tracking-widest"
+                        className="sg-btn-primary cursor-pointer whitespace-nowrap rounded-full px-3 py-2 text-xs tracking-widest sm:px-6"
                       >
                         {saving ? '正在收好…' : '收好这封信'}
                       </button>

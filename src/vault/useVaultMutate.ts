@@ -22,7 +22,8 @@ import { editedHome } from './sharedHome'
 import type { FrameMove } from './frameLog'
 import { archivedLogs } from './archivedLogs'
 import { fetchStsTicket, ticketValid, type StsCreds } from './stsTicket'
-import type { CoupleMoods, HomeChange, ListItem, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
+import type { CoupleMoods, HomeChange, ListItem, NoteEntry, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
+import { COPY_NOTICE, reconcileEdits } from './reconcileEdits'
 import { GATE_DENIED } from './vaultErrors'
 import { loadPendingDoc, type WebStore } from './webStore'
 import { mergeWebDocs, openWebFile, type WebDoc } from './web'
@@ -37,7 +38,6 @@ import {
   emptyWorking,
   mergeWorking,
   openWorking,
-  rebasePlans,
   postFrame,
   saveList as saveWorkingList,
   saveNote as saveWorkingNote,
@@ -146,6 +146,7 @@ export function useVaultMutate(options: {
   const [phase, setPhase] = useState<Phase>('loading')
   const [syncing, setSyncing] = useState(false)
   const [unsynced, setUnsynced] = useState(false)
+  const [syncNotice, setSyncNotice] = useState('')
   const [token, setToken] = useState<string | null>(null)
   const [tokenError, setTokenError] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
@@ -265,7 +266,7 @@ export function useVaultMutate(options: {
     try {
       const remote = await readVaultFile({ fetch: fetchRef.current, creds, config: COS_VAULT_CONFIG })
       const remoteManifest = await decryptJson<VaultManifest>(dekRef.current, remote.file.manifest)
-      const edits = await rebasePlans(onlyEdits(local), remoteManifest, dekRef.current, async blob => {
+      const { edits, notice } = await reconcileEdits(onlyEdits(local), remoteManifest, dekRef.current, async blob => {
         try {
           return await readBlobFile({ fetch: fetchRef.current, creds, config: COS_VAULT_CONFIG, blobName: blob })
         } catch (error) {
@@ -274,6 +275,7 @@ export function useVaultMutate(options: {
         }
       })
       const merged = mergeWorking(emptyWorking(remoteManifest), edits)
+      if (notice && alive.current) setSyncNotice(notice)
       fileRef.current = remote.file
       baseEtagRef.current = remote.etag
       return merged
@@ -609,9 +611,8 @@ export function useVaultMutate(options: {
       if (generation.current !== id) return
 
       fileRef.current = latestFile
-      // Re-read before replaying pending plans. The partner may have edited
-      // a different wish while this session was offline.
-      baseEtagRef.current = pending?.planEdits?.length ? null : baseEtag
+      // Rebase encrypted drafts against the latest cloud version on reopen.
+      baseEtagRef.current = pending?.planEdits?.length || pending?.editBases ? null : baseEtag
       gateRef.current = savedGate
       workingRef.current = next
       phaseRef.current = 'ready'
@@ -736,6 +737,8 @@ export function useVaultMutate(options: {
     loading: phase === 'loading',
     syncing,
     unsynced,
+    syncNotice,
+    dismissSyncNotice: () => setSyncNotice(''),
     lastSyncedAt,
     syncUnavailable,
     tokenError,
@@ -788,13 +791,18 @@ export function useVaultMutate(options: {
     saveNote: (input: {
       author?: PartnerRole
       source?: string
+      original?: NoteEntry
       title: string
       date: string
       body: string
       unlockAt?: string
       audio?: NoteAudioInput | null
       keepAudio?: boolean
-    }) => mutate((w) => saveWorkingNote(w, input, clockRef.current, dekRef.current)),
+    }) => mutate(async w => {
+      const next = await saveWorkingNote(w, input, clockRef.current, dekRef.current)
+      if (input.original && input.source && next.manifest.notes.at(-1)?.source !== input.source) setSyncNotice(COPY_NOTICE)
+      return next
+    }),
     saveQnaAnswer: (input: { id: string; question: string; date: string; role: PartnerRole; text: string }) =>
       mutate(async (w) => saveWorkingQnaAnswer(w, { ...input, notify: true }, clockRef.current.now())),
     deleteNote: (source: string) => mutate(async (w) => deleteWorkingNote(w, source, clockRef.current.now())),

@@ -39,6 +39,8 @@ export interface WorkingVault {
   updatedAt: Record<string, number>
   tombstones: { notes: Tombstone[]; lists: Tombstone[]; photos: Tombstone[] }
   dirtyBlobs: Record<string, Uint8Array>
+  // Initial letter/list revisions are private to the encrypted local queue.
+  editBases?: Record<string, string>
   // Only in the encrypted pending document. Reapply independent plan edits to a
   // newer version of the same list instead of replacing the partner's changes.
   planEdits?: PlanEdit[]
@@ -118,6 +120,13 @@ function removeTombstone(tombs: Tombstone[], source: string): Tombstone[] {
 
 function addTombstone(tombs: Tombstone[], source: string, updatedAt: number): Tombstone[] {
   return [...removeTombstone(tombs, source), { source, updatedAt }]
+}
+
+function rememberEdit(working: WorkingVault, source: string, entry?: { blob: string }) {
+  if (entry && working.updatedAt[source] === undefined) {
+    return { editBases: { ...working.editBases, [source]: entry.blob } }
+  }
+  return working.editBases ? { editBases: working.editBases } : {}
 }
 
 type Side = 'base' | 'incoming'
@@ -302,6 +311,7 @@ export function mergeWorking(base: WorkingVault, incoming: WorkingVault): Workin
       photos: photos.tombstones,
     },
     dirtyBlobs,
+    ...(incoming.editBases ? { editBases: incoming.editBases } : {}),
     ...(incoming.planEdits?.length ? { planEdits: incoming.planEdits } : {}),
   }
 }
@@ -341,6 +351,7 @@ export async function saveNote(
   working: WorkingVault,
   input: {
     source?: string
+    original?: NoteEntry
     title: string
     date: string
     author?: PartnerRole
@@ -358,8 +369,12 @@ export async function saveNote(
   const unlockAt = input.unlockAt?.trim() || ''
   if (unlockAt && !isRealDate(unlockAt)) throw new WorkingValidationError('date')
 
-  const source = input.source ?? webNoteSource(clock.uuid())
-  const existing = working.manifest.notes.find((item) => item.source === source)
+  const current = working.manifest.notes.find(item => item.source === input.source)
+  const original = input.original?.source === input.source ? input.original : undefined
+  // A background refresh can change the letter while the editor is open.
+  const fork = !!original && original.blob !== current?.blob
+  const source = !fork && input.source ? input.source : webNoteSource(clock.uuid())
+  const existing = original ?? current
   const plain = encoder.encode(input.body)
   const hash = await sha256Hex(plain)
   const blob = randomBlobName()
@@ -386,7 +401,7 @@ export async function saveNote(
   const entry: NoteEntry = {
     ...(existing?.author ? { author: existing.author, createdAt: existing.createdAt } : {}),
     ...(!existing && input.author ? { author: input.author, createdAt: clock.now() } : {}),
-    title,
+    title: fork ? title + '（另一版）' : title,
     date: input.date,
     ...(unlockAt ? { unlockAt } : {}),
     ...audioMeta,
@@ -397,6 +412,7 @@ export async function saveNote(
 
   return {
     ...working,
+    ...rememberEdit(working, source, fork ? undefined : existing),
     manifest: {
       ...working.manifest,
       notes: [...working.manifest.notes.filter((item) => item.source !== source), entry],
@@ -410,6 +426,7 @@ export async function saveNote(
 export function deleteNote(working: WorkingVault, source: string, now: number): WorkingVault {
   return {
     ...working,
+    ...rememberEdit(working, source, working.manifest.notes.find(note => note.source === source)),
     manifest: {
       ...working.manifest,
       notes: working.manifest.notes.filter((item) => item.source !== source),
@@ -482,6 +499,7 @@ export async function saveList(
   }
 
   return {
+    ...rememberEdit(working, source, working.manifest.lists.find(list => list.source === source)),
     ...(planEdits.length ? { planEdits } : {}),
     manifest: {
       ...working.manifest,
@@ -528,6 +546,7 @@ export async function rebasePlans(
 
 export function deleteList(working: WorkingVault, source: string, now: number): WorkingVault {
   return {
+    ...rememberEdit(working, source, working.manifest.lists.find(list => list.source === source)),
     ...(working.planEdits ? { planEdits: working.planEdits.filter(edit => edit.source !== source) } : {}),
     manifest: {
       ...working.manifest,
@@ -877,6 +896,7 @@ export async function toggleListItem(
   else delete nextEntry.hasPlans
 
   return {
+    ...rememberEdit(working, source, entry),
     ...(working.planEdits ? { planEdits: working.planEdits.filter(edit => edit.source !== source) } : {}),
     manifest: {
       ...working.manifest,
@@ -893,6 +913,7 @@ interface SealedWorkingPayload {
   updatedAt: Record<string, number>
   tombstones: WorkingVault['tombstones']
   dirtyBlobs: Record<string, string>
+  editBases?: Record<string, string>
   planEdits?: PlanEdit[]
 }
 
@@ -904,6 +925,7 @@ export async function sealWorking(dek: VaultKey, working: WorkingVault): Promise
     updatedAt: working.updatedAt,
     tombstones: working.tombstones,
     dirtyBlobs,
+    ...(working.editBases ? { editBases: working.editBases } : {}),
     ...(working.planEdits?.length ? { planEdits: working.planEdits } : {}),
   }
   return JSON.stringify({ version: 1, sealed: await encryptJson(dek, payload) })
@@ -932,6 +954,7 @@ export async function openWorking(dek: VaultKey, text: string): Promise<WorkingV
     updatedAt: payload.updatedAt ?? {},
     tombstones: payload.tombstones ?? { notes: [], lists: [], photos: [] },
     dirtyBlobs,
+    ...(payload.editBases ? { editBases: payload.editBases } : {}),
     ...(payload.planEdits?.length ? { planEdits: payload.planEdits } : {}),
   }
 }

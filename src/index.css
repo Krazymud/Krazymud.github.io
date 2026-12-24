@@ -374,6 +374,12 @@ body {
   animation: sg-shimmer 1.8s ease-in-out infinite;
 }
 
+/* Leave the mobile editor's controls clear of the draggable pet and bottom navigation. */
+@media (max-width: 48rem) {
+  .sg-app:has(.sg-note-editor) > .sg-pet-layer { visibility: hidden; }
+  .sg-note-editor :is(button, input, textarea) { scroll-margin-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
+
 @keyframes sg-unseal-bloom {
   0% {
     opacity: 0.2;

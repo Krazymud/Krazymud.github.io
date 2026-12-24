@@ -64,7 +64,7 @@ function useInteractionNotice() {
 
 export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
   const { activeTab, setActiveTab, setMusicPlaying, roomOpen } = usePet()
-  const { tokenError, unsynced, syncing, retrySync, lock } = useDarkroomVault()
+  const { tokenError, unsynced, syncing, retrySync, lock, syncNotice, dismissSyncNotice } = useDarkroomVault()
   const player = usePianoPlayer(activeTab === 'mahjong')
   const inStudio = activeTab === 'story'
   useInteractionNotice()
@@ -80,7 +80,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
   const inGame = activeTab === 'frame' || activeTab === 'mahjong'
 
   return (
-    <div data-testid="shiguang-app" inert={roomOpen} className="relative min-h-dvh">
+    <div data-testid="shiguang-app" inert={roomOpen} className="sg-app relative min-h-dvh">
       <AmbientBackdrop />
       {/* Keep fixed overlays outside the animated elements, even during the first frame. */}
       {!inGame && <AppChrome activeTab={activeTab === 'timeline' || inStudio ? 'home' : activeTab} onTabChange={setActiveTab} player={player} unsealing={justUnsealed} />}
@@ -99,6 +99,15 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
             >
               重新验证口令
             </button>
+          </div>
+        </div>
+      )}
+
+      {!inGame && syncNotice && (
+        <div role="status" data-testid="sync-notice" className="relative z-10 mx-auto mt-3 max-w-6xl px-4 sm:px-6">
+          <div className="flex items-center justify-center gap-3 rounded-2xl border border-[var(--sg-gold)]/35 bg-[var(--sg-gold-soft)] px-4 py-2 text-sm text-[var(--sg-ink)]">
+            <span>{syncNotice}</span>
+            <button type="button" onClick={dismissSyncNotice} className="sg-btn-ghost shrink-0 rounded-full px-3 py-2 text-xs">知道了</button>
           </div>
         </div>
       )}
@@ -137,7 +146,7 @@ export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }
       </div>
 
       {/* Confine decorative particles to the pet layer, not the page scroll area. */}
-      <div hidden={inGame} className="pointer-events-none absolute inset-0 z-30 overflow-clip">
+      <div hidden={inGame} className="sg-pet-layer pointer-events-none absolute inset-0 z-30 overflow-clip">
         <PixelCouplePet />
       </div>
     </div>
