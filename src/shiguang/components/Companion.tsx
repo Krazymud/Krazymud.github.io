@@ -6,7 +6,7 @@ import { PixelBoySprite, PixelGirlSprite, PixelHeart } from '../pet/sprites'
 import { useConnection } from '../connection/Connection'
 import { usePresence } from '../lib/usePresence'
 import { allowNotifications, appBadge, notificationsEnabled, notifyPartner, useDesktop,
-  currentSubscription, stopSubscription, subscribe } from '../lib/desktop'
+  currentSubscription, stopSubscription, subscribe, subscriptionMatches } from '../lib/desktop'
 
 type Presence = ReturnType<typeof usePresence>
 type Companion = Presence & ReturnType<typeof useConnection> & { settings: () => void }
@@ -29,22 +29,25 @@ function Preferences({ close, live }: { close: () => void; live: Presence }) {
   const [status, setStatus] = useState('')
   const { syncing, unsynced, pushPublicKey, connection, changeConnection, canEdit } = useDarkroomVault()
   const { role } = usePet()
-  const [endpoint, setEndpoint] = useState('')
+  const [subscription, setSubscription] = useState<PushSubscription | null>(null)
   const [busy, setBusy] = useState(false)
   const remote = connection?.push?.[role]?.endpoint
-  const subscribed = !!endpoint && endpoint === remote
+  const linked = !!subscription && subscription.endpoint === remote
+  const subscribed = linked && !!pushPublicKey && subscriptionMatches(subscription, pushPublicKey)
   useEffect(() => {
-    void currentSubscription().then(value => setEndpoint(value?.endpoint ?? '')).catch(() => {})
+    let active = true
+    void currentSubscription().then(value => { if (active) setSubscription(value) }).catch(() => {})
+    return () => { active = false }
   }, [desktop.ready])
   async function togglePush() {
     if (!pushPublicKey || busy) return
     setBusy(true)
     try {
-      if (subscribed) await stopSubscription()
-      const next = subscribed ? '' : (await subscribe(pushPublicKey)).endpoint
-      const saved = await changeConnection(role, { type: 'push', endpoint: next })
+      if (subscribed) { await stopSubscription(); setSubscription(null) }
+      const next = subscribed ? null : await subscribe(pushPublicKey)
+      const saved = await changeConnection(role, { type: 'push', endpoint: next?.endpoint ?? '' })
       if (!saved.ok) throw new Error()
-      setEndpoint(next)
+      setSubscription(next)
       setStatus('')
     } catch {
       setStatus('推送设置未完成，请确认已添加到主屏幕、通知权限和网络连接。')
@@ -59,10 +62,10 @@ function Preferences({ close, live }: { close: () => void; live: Presence }) {
   }, [])
   async function toggleNotices() {
     try {
-      if (notices && endpoint) {
+      if (notices && subscription) {
         await stopSubscription()
-        if (subscribed) await changeConnection(role, { type: 'push', endpoint: '' })
-        setEndpoint('')
+        if (linked) await changeConnection(role, { type: 'push', endpoint: '' })
+        setSubscription(null)
       }
       if (await allowNotifications(!notices)) { setNotices(!notices); setStatus(''); return }
     } catch { /* show instructions below */ }
@@ -93,7 +96,12 @@ function Preferences({ close, live }: { close: () => void; live: Presence }) {
           关闭应用后也提醒<span aria-hidden className={'sg-toggle ' + (subscribed ? 'is-on' : '')} />
         </button>
         <p className="mt-1 text-xs leading-6 text-[var(--sg-ink-soft)]">每个身份保留最近启用的一台设备。订阅地址加密同步，锁上或切换身份后在此设备停用。</p>
+        {linked && !subscribed && <p role="status" className="mt-1 text-xs leading-6 text-[var(--sg-rose)]">旧订阅已失效，请重新开启。</p>}
+        {subscribed && unsynced && <p role="status" className="mt-1 text-xs leading-6 text-[var(--sg-gold)]">订阅还在本机，云端同步后生效。</p>}
       </div>}
+      {notices && !pushPublicKey && <p className="border-t border-[var(--sg-line)] py-3 text-xs leading-6 text-[var(--sg-ink-soft)]">
+        当前连接尚未提供后台推送，打开拾光时仍可收到提醒。
+      </p>}
       <div className="border-t border-[var(--sg-line)] pt-4">
         <h3>{desktop.installed ? '已添加到桌面' : '添加到主屏幕'}</h3>
         {!desktop.installed && (desktop.canInstall

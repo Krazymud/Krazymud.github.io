@@ -94,9 +94,36 @@ export async function currentSubscription() {
   return await registration?.pushManager?.getSubscription() ?? null
 }
 
+export function subscriptionMatches(current: PushSubscription, publicKey: string) {
+  if (current.expirationTime != null && current.expirationTime <= Date.now()) return false
+  const previous = current.options?.applicationServerKey
+  if (!previous) return true // Older browsers do not expose the subscription's key.
+  const encoded = btoa(String.fromCharCode(...new Uint8Array(previous)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return encoded === publicKey
+}
+
+// Called only by an explicit opt-in. Keep the first subscribe in the same
+// activation as the tap. Never remove a valid subscription on a network error.
+export async function subscribeWith(manager: PushManager, publicKey: string) {
+  const request = () => manager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
+  try {
+    const result = await request()
+    if (subscriptionMatches(result, publicKey)) return result
+  } catch (error) {
+    if ((error as {name?: string})?.name !== 'InvalidStateError') throw error
+  }
+  const existing = await manager.getSubscription()
+  if (existing && subscriptionMatches(existing, publicKey)) return existing
+  if (existing) await existing.unsubscribe()
+  const next = await request()
+  if (!subscriptionMatches(next, publicKey)) throw new Error('Subscription did not refresh')
+  return next
+}
+
 export async function subscribe(publicKey: string) {
   if (!registration?.active || !registration.pushManager) throw new Error('Push unavailable')
-  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
+  return subscribeWith(registration.pushManager, publicKey)
 }
 
 export async function stopSubscription() {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
-import { createHmac, randomBytes } from 'node:crypto'
+import { createECDH, createHmac, randomBytes } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { expect, it, vi } from 'vitest'
 
@@ -18,7 +18,7 @@ function issuer() {
   const modules: Record<string, object> = { 'node:net': { isIP }, 'node:url': { URL }, 'qcloud-cos-sts': { getCredential } }
   const sendNotification = vi.fn(async () => undefined)
   modules['web-push'] = { sendNotification }
-  modules['node:crypto'] = { createHmac, randomBytes }
+  modules['node:crypto'] = { createECDH, createHmac, randomBytes }
   runInNewContext(code, { exports, URL, Buffer, require: (name: string) => modules[name], process: { env }, console: { error } })
   const post = (gate: unknown, ip = '192.0.2.1') => exports.main_handler({
     httpMethod: 'POST', body: JSON.stringify({ gate }), requestContext: { sourceIp: ip },
@@ -114,6 +114,16 @@ it('keeps SDK error details out of responses and logs', async () => {
   expect(JSON.stringify(error.mock.calls)).not.toContain('sensitive diagnostic')
 })
 
+function fixtureVapid() {
+  const pair = createECDH('prime256v1')
+  pair.generateKeys()
+  return {
+    VAPID_PRIVATE_KEY: Buffer.from(pair.getPrivateKey().toString('hex').padStart(64, '0'), 'hex').toString('base64url'),
+    VAPID_PUBLIC_KEY: pair.getPublicKey().toString('base64url'),
+    VAPID_SUBJECT: 'https://site.test',
+  }
+}
+
 it('keeps Web Push optional and sends only empty wake-ups after authentication', async () => {
   const { handle, env, post, sendNotification } = issuer()
   const endpoint = 'https://web.push.apple.com/test-device'
@@ -122,10 +132,11 @@ it('keeps Web Push optional and sends only empty wake-ups after authentication',
   })
   expect((await post('fixture')).body).not.toContain('pushPublicKey')
   expect((await wake(endpoint)).statusCode).toBe(503)
-  Object.assign(env, { VAPID_PRIVATE_KEY: 'hidden', VAPID_PUBLIC_KEY: 'visible', VAPID_SUBJECT: 'https://site.test' })
+  const settings = fixtureVapid()
+  Object.assign(env, settings)
   const ticket = await post('fixture')
-  expect(ticket.body).not.toContain('hidden')
-  expect(JSON.parse(ticket.body).pushPublicKey).toBe('visible')
+  expect(ticket.body).not.toContain(settings.VAPID_PRIVATE_KEY)
+  expect(JSON.parse(ticket.body).pushPublicKey).toBe(settings.VAPID_PUBLIC_KEY)
   expect((await wake(endpoint, 'incorrect')).statusCode).toBe(401)
   for (const host of ['http://web.push.apple.com/a','https://example.test/a', 'https://web.push.apple.com:333/a']) {
     expect((await wake(host)).statusCode).toBe(400)
@@ -133,4 +144,20 @@ it('keeps Web Push optional and sends only empty wake-ups after authentication',
   expect(sendNotification).not.toHaveBeenCalled()
   expect((await wake(endpoint)).statusCode).toBe(200)
   expect(sendNotification).toHaveBeenCalledWith({ endpoint }, null, expect.objectContaining({ TTL: 300 }))
+})
+
+it('withholds invalid push credentials without interrupting STS or leaking keys in errors', async () => {
+  const { handle, env, post, error, sendNotification } = issuer()
+  const settings = fixtureVapid()
+  for (const bad of [{ VAPID_PUBLIC_KEY: fixtureVapid().VAPID_PUBLIC_KEY },
+    { VAPID_SUBJECT: 'http://localhost' }, { VAPID_SUBJECT: 'mailto:' },
+    { VAPID_PRIVATE_KEY: 'invalid' }, { VAPID_PRIVATE_KEY: '' }]) {
+    Object.assign(env, settings, bad)
+    const r = await post('fixture')
+    expect(r.statusCode).toBe(200)
+    expect(r.body).not.toContain('pushPublicKey')
+    expect((await handle({body:{action:'notify',gate:'fixture',endpoint:'https://web.push.apple.com/test'}})).statusCode).toBe(503)
+  }
+  expect(sendNotification).not.toHaveBeenCalled()
+  expect(error).not.toHaveBeenCalled()
 })

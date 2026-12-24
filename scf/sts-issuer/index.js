@@ -11,7 +11,23 @@ let nextSweep = 0
 
 function pushSettings() {
   const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = process.env
-  return publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null
+  if (!publicKey || !privateKey || !subject) return null
+  // Keep vault access working when only Web Push is misconfigured. Never
+  // advertise a key which cannot sign a wake-up with the installed secret.
+  try {
+    const contact = new URL(subject)
+    if (contact.protocol !== 'https:' && contact.protocol !== 'mailto:') return null
+    if (contact.username || contact.password || contact.hostname === 'localhost') return null
+    if (contact.protocol === 'mailto:' && !/^[^@\s]+@[^@\s]+$/.test(contact.pathname)) return null
+    const bytes = Buffer.from(privateKey, 'base64url')
+    if (bytes.length !== 32 || bytes.toString('base64url') !== privateKey) return null
+    const pair = require('node:crypto').createECDH('prime256v1')
+    pair.setPrivateKey(bytes)
+    if (pair.getPublicKey().toString('base64url') !== publicKey) return null
+    return { publicKey, privateKey, subject }
+  } catch {
+    return null
+  }
 }
 
 // Short-lived, single-use login for the separate mahjong service. This
