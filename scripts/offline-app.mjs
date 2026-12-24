@@ -32,7 +32,14 @@ const server = createServer(async (req, res) => {
     const bytes = await vault.fetchBytes(path.slice(7))
     return bytes ? end(200, bytes, 'application/octet-stream') : end(404)
   }
-  if (bundleFiles.has(path)) return end(200, bundleFiles.get(path), path.endsWith('.mp3') ? 'audio/mpeg' : path.endsWith('.css') ? 'text/css' : 'application/javascript')
+  if (bundleFiles.has(path)) {
+    if (path.endsWith('.mp3')) {
+      // Exercise both production hosts, including the voice used for offline seeks.
+      const pages = /^\/assets\/(jade|lanterns|drop)-/.test(path)
+      return end(200, bundleFiles.get(path), pages ? 'audio/mp3' : 'audio/mpeg')
+    }
+    return end(200, bundleFiles.get(path), path.endsWith('.css') ? 'text/css' : 'application/javascript')
+  }
   if (frameFiles.has(path)) {
     const image = path === badPatch && serveStalePatch ? '/frame/p1p.webp' : path
     return end(200, frameFiles.get(image), 'image/webp')

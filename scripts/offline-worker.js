@@ -54,7 +54,9 @@ self.addEventListener('install', event => {
       ...extras.map(path => cache.add(path)),
       ...shell.sounds.map(async path => {
         const response = await fetch(path, { redirect:'error', signal:AbortSignal.timeout(12000) })
-        if (response.status === 200 && /audio\/mpeg|octet-stream/i.test(response.headers.get('content-type') || ''))
+        // COS serves MP3 as audio/mpeg and GitHub Pages uses audio/mp3.
+        const type = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase()
+        if (response.status === 200 && ['audio/mpeg', 'audio/mp3', 'application/octet-stream'].includes(type))
           await cache.put(path, response)
       }),
       ...Object.keys(shell.frame).map(path => cacheFrame(cache, path)),
