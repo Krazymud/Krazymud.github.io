@@ -4,7 +4,7 @@ import { notificationsEnabled } from '../shiguang/lib/desktop'
 import { wakeRecipients } from './push'
 import { localCalendarToday } from './web'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { tableChannel } from './tableChannel'
+import { fetchTableTicket, tableChannel } from './tableChannel'
 import type { CosCreds } from './cosAuth'
 import { COS_VAULT_CONFIG, STS_ISSUER_URL } from './cosConfig'
 import {
@@ -247,10 +247,19 @@ export function useVaultMutate(options: {
     return creds
   }
 
-  const table = useMemo(() => tableChannel(dek, async () => {
-    if (!gateRef.current || !alive.current) throw Error('请重新解锁')
-    return ensureTicket(gateRef.current)
-  }, apiFetch), [dek, apiFetch])
+  const table = useMemo(() => {
+    function activeGate() {
+      if (!gateRef.current || !alive.current) throw Error('请重新解锁')
+      return gateRef.current
+    }
+    const channel = tableChannel(dek, async () => ensureTicket(activeGate()), apiFetch)
+    const url = import.meta.env.VITE_MAHJONG_WS_URL?.trim()
+    if (url) channel.realtime = {
+      url,
+      ticket: async device => fetchTableTicket(apiFetch, STS_ISSUER_URL, activeGate(), device),
+    }
+    return channel
+  }, [dek, apiFetch])
 
   async function rebaseFromCos(local: WorkingVault, creds: CosCreds): Promise<WorkingVault> {
     try {

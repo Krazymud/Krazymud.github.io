@@ -4,12 +4,12 @@ import { createMatch, isTurn, newId, play, type Match, type Move } from './engin
 import { decide } from './strategy'
 import { complete, empty, missingVote, pack, readTable, seatAt, transact, unpack, type LocalMode, type Request, type Snapshot } from './room'
 import { other, type Seat } from './rules'
+import { connectTable } from './realtime'
 
 type Local = {mode:LocalMode;game:Match}
 type Page = 'lobby'|'local'|'live'
 
-function deviceId(){
-  const key='shiguang.mahjong.device'
+function deviceId(key:string){
   try{
     const prev=localStorage.getItem(key)
     if(prev&&/^[0-9a-f]{32}$/.test(prev))return prev
@@ -20,7 +20,12 @@ function deviceId(){
 }
 
 export function useTable(io:TableChannel,network:boolean,preferred:Seat){
-  const [device]=useState(deviceId)
+  const [originalDevice]=useState(()=>deviceId('shiguang.mahjong.device'))
+  const [liveDevice]=useState(()=>io.realtime?deviceId('shiguang.mahjong.liveDevice'):'')
+  const [legacy,setLegacy]=useState(false)
+  const realtime=legacy?undefined:io.realtime
+  const device=realtime?liveDevice:originalDevice
+  const socket=useRef<ReturnType<typeof connectTable>|null>(null)
   const [page,setPage]=useState<Page>('lobby')
   const [local,setLocal]=useState<Local|null>(null)
   const [restored,setRestored]=useState(false)
@@ -58,6 +63,7 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
   },[])
   const refresh=useCallback(async()=>{
     if(sending.current||!connected)return
+    if(realtime){socket.current?.refresh();return}
     if(!navigator.onLine){setStatus('offline');return}
     const before=++version.current
     try{
@@ -70,10 +76,18 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
         if(before===version.current)setSnap(merged.snap)
       }else setSnap(next)
     }catch{if(before===version.current)setStatus('offline')}
-  },[io,connected,setSnap,device])
+  },[io,connected,setSnap,device,realtime])
+
+  const usingNetwork=connected&&page!=='local'
+  useEffect(()=>{
+    if(!usingNetwork||!realtime)return
+    const transport=connectTable(realtime,device,setSnap,setStatus)
+    socket.current=transport
+    return ()=>{socket.current=null;transport.close()}
+  },[usingNetwork,realtime,device,setSnap])
 
   useEffect(()=>{
-    if(page==='local'||!connected)return
+    if(page==='local'||!connected||realtime)return
     let live=true
     let timer=0
     async function poll(){
@@ -99,7 +113,7 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
       window.removeEventListener('online',poll)
       window.removeEventListener('offline',poll)
     }
-  },[page,refresh,connected,device])
+  },[page,refresh,connected,device,realtime])
 
   const home=useCallback(()=>{
     setPage('lobby')
@@ -112,7 +126,7 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
   },[online,room,mySeat,home])
 
   const send=useCallback(async(req:Request)=>{
-    if(sending.current||!connected)return
+    if(sending.current||!connected||status!=='online'||(legacy&&req.type==='open'))return
     if(!navigator.onLine){setStatus('offline');return}
     sending.current=true
     version.current++
@@ -120,18 +134,25 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
     try{
       // Bind a click to the state the player saw. A poll can complete between
       // pointer-down and commit; transact merges only exchange / next-hand votes.
-      const {snap,accepted}=await transact(io,snapshot,device,req)
-      setSnap(snap)
+      let accepted=false
+      if(realtime){
+        if(!socket.current)throw Error('正在重连')
+        accepted=await socket.current.act(snapshot.tag,req)
+      }else{
+        const change=await transact(io,snapshot,device,req)
+        setSnap(change.snap)
+        accepted=change.accepted
+      }
       if(!accepted){report('这一步未确认，已重读牌桌，请核对后再试。');return}
       if(req.type==='close')home()
       else if(req.type!=='play')setPage('live')
     }catch{
-      setStatus('offline')
+      if(!realtime)setStatus('offline')
       report('未收到确认。重连后会以已保存的牌局为准。')
     }finally{
       setBusy(false);sending.current=false
     }
-  },[connected,device,io,setSnap,home,snapshot])
+  },[connected,device,io,setSnap,snapshot,status,legacy,realtime])
 
   const save=useCallback((mode:LocalMode,g:Match)=>{
     setLocal({mode,game:g})
@@ -175,6 +196,13 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
     }else if(local&&local.game===game)localMove(game,local.mode,seat,move)
   }
   return {page,mode,game,room,seat,mySeat,preferred,alert,busy,paused,pause,cover,shield,act,home,send,
+    realtime:!!realtime,legacy,
+    switchTable:io.realtime&&!io.realtime.localDemo?()=>{
+      if(page!=='lobby'||sending.current)return
+      version.current++
+      latest.current=empty
+      setSnapshot(empty);setStatus('loading');report('');setLegacy(!legacy)
+    }:undefined,
     status:connected?status:'unavailable' as const,restored,local,refresh,
     newLocal:(mode:LocalMode)=>enter(mode,createMatch(mode==='practice'?preferred:0)),
     resumeLocal:()=>{if(local)enter(local.mode,local.game)},

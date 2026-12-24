@@ -3,7 +3,8 @@ import type { TableChannel } from '../../vault/tableChannel'
 import { Felt, Hero, Icon, Landscape } from './Art'
 import { Board } from './Board'
 import { record, type Match } from './engine'
-import { useClack } from './motion'
+import { useTableAudio } from './tableAudio'
+import { SoundPanel } from './SoundPanel'
 import { Guide } from './Guide'
 import { History, Popup, Records, Rivers, Settlement } from './Panels'
 import { complete, type LocalMode } from './room'
@@ -17,12 +18,13 @@ interface Props {
   io: TableChannel
   preferred: Seat
   network: boolean
+  sharedOutfit?: string | null
   back?: () => void
   lock?: () => void
 }
 
-type Panel='learn'|'rules'|'rivers'|'records'|'history'|'leave'|'close'|LocalMode
-const titles:Record<Panel,string>={learn:'正宗场指南',rules:'正宗场指南',rivers:'牌河',records:'双视角复盘',history:'双人战报',
+type Panel='audio'|'learn'|'rules'|'rivers'|'records'|'history'|'leave'|'close'|LocalMode
+const titles:Record<Panel,string>={audio:'牌桌声音',learn:'正宗场指南',rules:'正宗场指南',rivers:'牌河',records:'双视角复盘',history:'双人战报',
   leave:'暂时离桌',close:'收起牌桌',pass:'开始同机轮打',practice:'开始陪练'}
 const pairNames:Pair<string>=['女生','男生']
 function seatNames(practice:boolean,me:Seat):Pair<string>{
@@ -55,8 +57,9 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
               <button className="mj-link" disabled={!online||busy} onClick={()=>open('close')}>
                 {room.state==='invite'?'取消邀请':'结束这场对局'}</button>
             </>:<>
-              <button className="mj-btn gold large" disabled={!online||busy} onClick={()=>void send({type:'open',host:preferred})}>
-                {status==='loading'?'正在连接…':online?'开桌邀请对方':'联机暂不可用'} <Icon name="next"/></button>
+              {model.legacy?<button className="mj-btn gold large" onClick={model.switchTable}>返回实时牌桌 <Icon name="next"/></button>:
+                <button className="mj-btn gold large" disabled={!online||busy} onClick={()=>void send({type:'open',host:preferred})}>
+                  {status==='loading'?'正在连接…':online?'开桌邀请对方':'联机暂不可用'} <Icon name="next"/></button>}
               {room?.match&&mySeat!==null&&<button className="mj-link" onClick={model.resume}>查看上一场 · 双视角复盘</button>}
             </>}
           </>}
@@ -67,9 +70,11 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
           {local&&<button className="mj-resume" onClick={model.resumeLocal}>
             {local.game.round.phase==='done'?'上桌战报':'继续本机牌局'} · {local.mode==='pass'?'轮打':'陪练'}第 {local.game.past.length+1} 局 <Icon name="next"/></button>}
         </div>
-        <p className="mj-lobby-note">{offline?'离线试玩 · 仅存本机':online?
+        <p className="mj-lobby-note">{offline?'离线试玩 · 仅存本机':model.legacy?'原牌桌 · 可续打旧局或查看原战报':online?
           inProgress?'同一牌桌会自动同步，两人各用一台设备。':'由'+pairNames[preferred]+'席开桌，对方从另一台设备入座。':
-          '本机可直接开局，联机需要连接主站。'}</p>
+          model.realtime?'实时连接暂未就绪，可先在本机开局。':'本机可直接开局，联机需要连接主站。'}
+          {model.switchTable&&(!model.legacy||inProgress)&&<button className="mj-old-table" disabled={busy} onClick={model.switchTable}>{model.legacy?'返回实时牌桌':'查看原牌桌'}</button>}
+        </p>
       </div>
     </div>
     <div className="mj-lobby-bottom">
@@ -80,13 +85,13 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
   </main>
 }
 
-function MatchView({m,g,names,tap,open}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useClack>['tap'];open:(p:Panel)=>void}){
+function MatchView({m,g,names,tap,open,sharedOutfit}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];open:(p:Panel)=>void;sharedOutfit?:string|null}){
   const r=g.round
   const disabled=m.busy||m.page==='live'&&m.status!=='online'
   return r.phase==='result'||r.phase==='done'?
     <Settlement game={g} seat={m.seat} names={names} busy={disabled} ready={()=>m.act({type:'next'})}
       review={()=>open('records')} home={m.home}
-      rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice')}/>:
+      rematch={m.mode==='live'&&m.legacy?undefined:()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice')}/>:
     m.cover?<div className="mj-cover" data-testid="mj-cover">
       <div className="mj-seal">席</div>
       <p className="mj-kicker">同 机 轮 打</p>
@@ -94,22 +99,18 @@ function MatchView({m,g,names,tap,open}:{m:TableModel;g:Match;names:Pair<string>
       <p>牌已盖好，请另一位暂时移开视线。</p>
       <button className="mj-btn gold" onClick={()=>m.shield(false)}>我是{names[m.seat]}，看牌</button>
     </div>:
-    <Board g={g} seat={m.seat} names={names} act={m.act} disabled={disabled} tap={tap} details={()=>open('rivers')}/>
+    <Board g={g} seat={m.seat} names={names} act={m.act} disabled={disabled} tap={tap} details={()=>open('rivers')} sharedOutfit={sharedOutfit}/>
 }
 
-function Game({io,network,preferred,back,lock}:Props){
+function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
   const m=useTable(io,network,preferred)
-  const sfx=useClack()
+  const sfx=useTableAudio(m.game)
   const [panel,setPanel]=useState<Panel|null>(null)
   const names=seatNames(m.mode==='practice',m.seat)
   const close=()=>{setPanel(null);m.pause(false)}
   const open=(id:Panel)=>{setPanel(id);m.pause(true)}
   const {game:g,room}=m
   const inLobby=m.page==='lobby'
-  const settled=g?.round.phase==='result'||g?.round.phase==='done'
-  useEffect(()=>{
-    if(settled&&g?.round.wins.length)sfx.ending()
-  },[settled])
   useEffect(()=>{
     const saved=document.body.style.overflow
     document.body.style.overflow='hidden'
@@ -134,15 +135,15 @@ function Game({io,network,preferred,back,lock}:Props){
       {g&&<span className="mj-hand-no">第 {g.past.length+1} / 4 局</span>}
       <span className="mj-space"/>
       {live&&<button className={'mj-status '+m.status} onClick={()=>void m.refresh()} disabled={m.busy} aria-label="刷新牌桌">
-        <i/>{m.busy?'保存中':({online:'在线',offline:'重连',loading:'连接中',unavailable:'离线'})[m.status]}</button>}
-      <button type="button" className="mj-ico" aria-label={sfx.enabled?'关闭音效':'开启音效'} onClick={sfx.toggle}><Icon name={sfx.enabled?'sound':'mute'}/></button>
+        <i/>{m.busy?'保存中':({online:m.realtime?'实时':m.legacy?'原桌':'在线',offline:'重连',loading:'连接中',unavailable:'离线'})[m.status]}</button>}
+      <button type="button" className="mj-ico" aria-label="牌桌声音" title="配乐、报牌与音效" onClick={()=>open('audio')}><Icon name={Object.values(sfx.levels).some(Boolean)?'sound':'mute'}/></button>
       {!inLobby&&<button type="button" className="mj-ico" aria-label="玩法与番型" title="查规则、番型和计分" onClick={()=>open('rules')}><Icon name="book"/></button>}
       {lock&&<button type="button" className="mj-ico" aria-label="锁上" onClick={lock}><Icon name="lock"/></button>}
     </header>
     {m.alert&&<div role="alert" className="mj-alert">{m.alert}</div>}
     {m.page==='live'&&m.status!=='online'&&<button className="mj-alert retry" onClick={()=>void m.refresh()}>暂时离线，牌局已暂停 · 重试连接</button>}
     {inLobby?<TableLobby model={m} open={open} offline={!network}/>:
-      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap}/>:
+      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap} sharedOutfit={sharedOutfit}/>:
         <div className="mj-cover" data-testid="mj-invite">
           <div className="mj-seal">邀</div>
           <div className="mj-kicker">正 宗 场</div>
@@ -151,7 +152,7 @@ function Game({io,network,preferred,back,lock}:Props){
           <button className="mj-btn quiet" onClick={()=>open('close')}>取消邀请</button>
         </div>}
     {panel&&<Popup title={titles[panel]} close={close}>
-      {panel==='rules'||panel==='learn'?<Guide start={panel==='learn'?'新手教程':'牌桌规则'}
+      {panel==='audio'?<SoundPanel mix={sfx}/>:panel==='rules'||panel==='learn'?<Guide start={panel==='learn'?'新手教程':'牌桌规则'}
         round={m.cover?undefined:g?.round} seat={m.seat}/>:panel==='history'?<History items={room?.history??[]} names={pairNames}/>:
         panel==='rivers'&&g?<Rivers r={g.round} names={names} seat={m.seat}/>:
         panel==='records'&&g?<Records hands={[...g.past,record(g)]} names={names}/>:

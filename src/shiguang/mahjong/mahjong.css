@@ -505,3 +505,49 @@
 .mj-board[data-push] .mj-drop-note::before{content:'推入桌心';padding:6px 18px;color:var(--ivory);background:#0c302af0;border-radius:20px;font-size:14px;box-shadow:0 4px 10px #04110f60}
 .mj-board[data-push="release"] .mj-drop-note{border:2px solid #f2d395c7;box-shadow:inset 0 0 35px #ffdd817a}
 .mj-board[data-push="release"] .mj-drop-note::before{content:'松手出牌';background:#ffdb92;color:#3a240a}
+.mj-game .mj-old-table{margin-left:6px;color:var(--gold);text-decoration:underline;text-underline-offset:4px}
+.mj-audio-panel{color-scheme:light}
+.mj-mix-row{display:grid;grid-template-columns:minmax(0,1fr) 54px;align-items:center;gap:5px 16px;padding:7px 0 9px;border-bottom:1px solid #83673b38}
+.mj-mix-row small{display:block;font-size:13px;color:#6e5c40}
+.mj-mix-row input{margin:0;accent-color:#175446;width:100%;height:30px}
+.mj-mix-row output{font-variant-numeric:tabular-nums;text-align:center;font-size:13px}
+.mj-game .mj-mix-row button{border-radius:20px;padding:5px;color:#655c48;background:#76674b19;border:1px solid #76674b3a;font-size:14px}
+.mj-game .mj-mix-row button[aria-checked=true]{background:#175446;color:#fff7da}
+.mj-now-playing{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:#195747;font-size:14px;margin-left:-.45em}
+.mj-game .mj-mix-row .mj-now-playing button{color:#175446;border:0;background:transparent;font-weight:600;font-size:13px;padding:5px 8px;min-height:33px}
+.mj-game .mj-mix-row .mj-now-playing button::after{content:' ›'}
+.mj-mix-row .mj-track-order{grid-column:1/-1;font-size:12px}
+.mj-samples{display:flex;gap:7px;margin-top:15px;flex-wrap:wrap}
+.mj-samples.more{margin-top:7px}
+.mj-game .mj-samples.more button{font-size:13px;color:#175446}
+.mj-game .mj-samples button{flex:auto;border:1px solid #a582514d;color:#78512d;border-radius:9px;min-height:40px;background:#fffbec;padding:4px 9px;font-weight:600}
+.mj-game .mj-samples button:active{background:#edd4a0}
+.mj-audio-notice{margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff4df;border:1px solid #b98a4a55;color:#5e3f1c;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.mj-audio-notice p{margin:0;font-size:13px;line-height:1.5}
+.mj-game .mj-audio-notice button{border:1px solid #175446;background:#175446;color:#fff7da;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600}
+.mj-audio-hint{margin:12px 0 0;font-size:12px;line-height:1.5;color:#6e5c40}
+.mj-game .mj-audio-panel :focus-visible{outline-color:#155748}
+/* The mix and the two voice rows fit side by side on short landscape screens. */
+@media (max-width:420px), (max-height:530px){
+  .mj-audio-panel .mj-samples{display:grid;grid-template-columns:1fr 1fr 1.25fr 1.25fr 1.55fr;gap:5px}
+  .mj-audio-panel .mj-samples.more{grid-template-columns:repeat(3,1fr)}
+  .mj-game .mj-audio-panel .mj-samples button{padding:4px 2px;font-size:13px}
+}
+@media (max-height:690px){
+  .mj-sheet:has(.mj-audio-panel) header{padding:6px 13px}
+  .mj-sheet-body:has(.mj-audio-panel){padding:5px 13px 12px}
+  .mj-mix-row{padding:4px 0;gap:2px 8px;grid-template-columns:minmax(0,1fr) 48px}
+  .mj-mix-row>div>small{display:none}
+  .mj-mix-row input{height:25px}
+  .mj-audio-panel h3{margin:8px 0 5px}
+  .mj-audio-panel .mj-samples{margin-top:7px}
+  .mj-game .mj-audio-panel .mj-samples button{min-height:36px}
+}
+@media (max-height:530px) and (min-width:550px) {
+  .mj-dialog:has(.mj-audio-panel){width:min(95vw,790px)}
+  .mj-dialog:has(.mj-audio-panel),.mj-sheet:has(.mj-audio-panel){max-height:94dvh}
+  .mj-audio-panel{display:grid;grid-template-columns:1fr 1.18fr;gap:5px 20px}
+  .mj-audio-panel section+section{align-self:center}
+  .mj-audio-panel .mj-audio-notice,.mj-audio-panel .mj-audio-hint{grid-column:1/-1}
+  .mj-mix-row:last-child{border-bottom:0}
+}

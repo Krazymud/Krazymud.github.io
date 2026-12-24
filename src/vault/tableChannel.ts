@@ -5,6 +5,7 @@ import { encryptJson, decryptJson, type VaultKey } from './crypto'
 // Games never write the main manifest, albums or backup blobs. This singleton
 // for the pair uses the same encrypted, non-backed-up live/ area as presence.
 export interface TableChannel {
+  realtime?: {url:string; ticket:(device:string)=>Promise<string>; localDemo?:boolean}
   read(previousTag?: string | null): Promise<{ data: unknown; tag: string | null }>
   write(data: unknown, tag: string | null): Promise<string>
   loadLocal(): Promise<unknown>
@@ -13,6 +14,19 @@ export interface TableChannel {
 
 const localKey='shiguang.mahjong.local.v1'
 const path='/live/mahjong-v1.json'
+
+export async function fetchTableTicket(api:typeof fetch, issuer:string, gate:string, device:string) {
+  if (!issuer || new URL(issuer).protocol !== 'https:' || !gate) throw Error('牌桌未授权')
+  const response=await api(issuer,{
+    method:'POST', headers:{'content-type':'application/json'}, redirect:'error',
+    credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000),
+    body:JSON.stringify({action:'mahjong',gate,device}),
+  })
+  if(!response.ok)throw Error('牌桌授权不可用')
+  const {ticket}=await response.json()
+  if(typeof ticket!=='string'||!/^\d{10}\.[0-9a-f]{32}\.[0-9a-f]{64}$/.test(ticket))throw Error('牌桌授权未配置')
+  return ticket
+}
 
 export function tableChannel(key:VaultKey, credentials:()=>Promise<CosCreds>, api:typeof fetch):TableChannel {
   async function request(body?:string, tag?:string|null) {

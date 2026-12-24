@@ -52,7 +52,7 @@ function readSavedPianoVol(): number {
   return 0.55
 }
 
-export function usePianoPlayer(): PianoPlayer {
+export function usePianoPlayer(atTable = false): PianoPlayer {
   const [playing, setPlaying] = useState(false)
   const [trackIndex, setTrackIndex] = useState(0)
   const [volume, setVolumeState] = useState<number>(readSavedPianoVol)
@@ -61,6 +61,20 @@ export function usePianoPlayer(): PianoPlayer {
   const volumeRef = useRef(volume)
   playingRef.current = playing
   volumeRef.current = volume
+
+  // Keep the page track and its position while the game owns the speakers.
+  const pausedByTable = useRef(false)
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el || !playing) return
+    if (atTable) {
+      pausedByTable.current = true
+      el.pause()
+    } else if (pausedByTable.current) {
+      pausedByTable.current = false
+      void el.play().catch(() => setPlaying(false))
+    }
+  }, [atTable, playing])
 
   const ensureAudio = useCallback((idx: number) => {
     if (typeof Audio === 'undefined') return null
@@ -158,7 +172,7 @@ export function usePianoPlayer(): PianoPlayer {
   }, [ensureAudio, playIndex, trackIndex])
 
   return {
-    playing,
+    playing: playing && !atTable,
     trackIndex,
     track: PLAYLIST[trackIndex] ?? PLAYLIST[0],
     volume,

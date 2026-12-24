@@ -4,6 +4,7 @@ import { choices, createMatch, isTurn, play, publicWaits, record, replay, shuffl
 import { face, other, terminals, type Seat } from './rules'
 import { pack, unpack } from './room'
 import { decide } from './strategy'
+import { cueBetween, cueSamples } from './tableAudio'
 
 // The remaining tiles are deterministic. Duplicates here are faces, not IDs.
 function dealt(dealer:number[],guest:number[],draws:number[]=[],tail:number[]=[]){
@@ -87,15 +88,20 @@ describe('双人麻将 · 正宗场',()=>{
     expect(g.round.chaseTurns).toBe(0)
     const rob=move(g,{type:'kong',face:13})
     expect(rob.round.phase).toBe('rob')
+    expect(cueBetween(g,rob)).toBeNull()
     expect(choices(rob.round).hu?.points).toBe(2)
     checkTiles(rob)
     const won=move(rob,hu)
+    expect(cueBetween(rob,won)).toMatchObject({seat:0,call:'抢杠胡'})
+    expect(cueBetween(won,won)).toBeNull()
+    expect(cueBetween(null,won)).toBeNull()
     expect(won.round.wall).toHaveLength(g.round.wall.length)
     expect(won.round.players[1].melds[0].kind).toBe('pong')
     expect(won.round.wins[1].source).toBe('抢杠')
     expect(won.round.points).toEqual([5,0])
     checkTiles(won)
     const passed=move(rob,{type:'pass'})
+    expect(cueBetween(rob,passed)).toEqual({seat:1,call:'杠',added:true})
     expect(passed.round.players[1].melds[0].kind).toBe('added')
     expect(passed.round.points).toEqual([3,1])
     expect(passed.round.drawn).toBe(g.round.wall.at(-1))
@@ -117,6 +123,8 @@ describe('双人麻将 · 正宗场',()=>{
   it('charges exactly one kong, replaces from the tail, and can win on the replacement',()=>{
     const before=begin(dealt([31,31,31,31,0,1,2,3,4,5,6,7,8,32],chase,[],[32]))
     const g=move(before,{type:'kong',face:31})
+    expect(cueBetween(before,g)).toEqual({seat:0,call:'杠'})
+    expect(cueBetween(g,move(g,hu))).toMatchObject({seat:0,call:'自摸'})
     expect(g.round.points).toEqual([2,0])
     expect(g.round.afterKong).toBe(true)
     expect(g.round.drawn).toBe(before.round.wall.at(-1))
@@ -168,4 +176,19 @@ describe('双人麻将 · 正宗场',()=>{
     expect(rows.filter(r=>r.steps.some(s=>s.move.type==='chase'))).toHaveLength(g.used.filter(Boolean).length)
     expect(other(g.round.actor)).toBe(g.round.dealer)
   })
+})
+
+it('uses the caller’s voice and separate effect, avoids extra chatter on small wins',()=>{
+  const first=begin(dealt(guard,chase))
+  const offered=drop(first,13)
+  const pong=move(offered,{type:'pong'})
+  expect(cueBetween(offered,pong)).toEqual({seat:1,call:'碰'})
+  const preview=cueSamples({seat:1,call:'碰'},true)
+  expect(preview.map(s=>s.name)).toEqual(['bamboo','pong'])
+  expect(cueSamples({seat:0,call:'胡了'},true).map(s=>s.name)).toEqual(['jade','hu','mew'])
+  expect(cueSamples({seat:0,call:'自摸',big:true},true).map(s=>s.name)).toEqual(['jade','hu','mew'])
+  expect(cueSamples({seat:0,call:'胡了',big:true},true)[0].slot).toBe(5)
+  expect(cueSamples({seat:0,call:'自摸',big:true},true)[0].slot).toBe(6)
+  expect(cueSamples({seat:1,call:'抢杠胡',big:true},true)[0].slot).toBe(4)
+  expect(cueSamples({seat:1,call:'杠',added:true},true)[0].slot).toBe(7)
 })

@@ -32,7 +32,7 @@ const server = createServer(async (req, res) => {
     const bytes = await vault.fetchBytes(path.slice(7))
     return bytes ? end(200, bytes, 'application/octet-stream') : end(404)
   }
-  if (bundleFiles.has(path)) return end(200, bundleFiles.get(path), path.endsWith('.css') ? 'text/css' : 'application/javascript')
+  if (bundleFiles.has(path)) return end(200, bundleFiles.get(path), path.endsWith('.mp3') ? 'audio/mpeg' : path.endsWith('.css') ? 'text/css' : 'application/javascript')
   if (frameFiles.has(path)) {
     const image = path === badPatch && serveStalePatch ? '/frame/p1p.webp' : path
     return end(200, frameFiles.get(image), 'image/webp')
@@ -64,6 +64,7 @@ try {
     frameFiles.set(path, bytes)
     await writeFile(join(dir, path), bytes)
   }
+  // Vite already wrote the hashed audio files under assets/.
   await createWorker(dir)
   const useWebkit = process.argv.includes('--webkit')
   browser = useWebkit ? await webkit.launch() : await chromium.launch({ ...(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' }),
@@ -84,6 +85,8 @@ try {
     return (await (await caches.open(shell)).keys()).map(req => req.url)
   })
   assert.ok(urls.some(u => u.includes('/assets/GalleryView-')))
+  const cachedSoundNames = urls.filter(u=>u.endsWith('.mp3')).map(u=>u.split('/').at(-1).split('-')[0]).sort()
+  assert.deepEqual(cachedSoundNames,['bamboo','draw','drop','hu','jade','kong','lanterns','mew','pong','riverside'])
   const tabIcon = await page.locator('link[rel="icon"]').getAttribute('href')
   assert.equal(tabIcon, '/icons/icon-192.png')
   assert.ok(urls.includes(origin + tabIcon))
@@ -130,6 +133,39 @@ try {
   await ctx.setOffline(true)
   await page.reload({waitUntil:'domcontentloaded'})
   await page.getByTestId('home-view').waitFor()
+  const voice = urls.find(url => url.includes('/jade-') && url.endsWith('.mp3'))
+  assert.ok(voice)
+  const bytes = bundleFiles.get(new URL(voice).pathname)
+  const ranges = await page.evaluate(async path => {
+    const rows = []
+    for (const range of ['bytes=37-65', 'bytes=-8', 'bytes=999999999-', 'bytes=0-']) {
+      const res = await fetch(path, {headers:{Range:range}})
+      const body = new Uint8Array(await res.arrayBuffer())
+      rows.push([res.status, res.headers.get('content-range'), body.length, [...body.slice(0, 32)]])
+    }
+    return rows
+  }, voice)
+  const n = bytes.length
+  assert.deepEqual(ranges, [
+    [206, 'bytes 37-65/' + n, 29, [...bytes.subarray(37,66)]],
+    [206, 'bytes ' + (n-8) + '-' + (n-1) + '/' + n, 8, [...bytes.subarray(-8)]],
+    [416, 'bytes */' + n, 0, []],
+    [206, 'bytes 0-' + (n-1) + '/' + n, n, [...bytes.subarray(0,32)]],
+  ])
+  console.log('Cold offline voice ranges match full audio and exact segment bytes')
+  if (!useWebkit) {
+    const position = await page.evaluate(path => new Promise((resolve, reject) => {
+      const el = new Audio()
+      const timeout = setTimeout(() => reject(Error('Offline voice seek timed out')), 5000)
+      el.onloadedmetadata = () => { el.currentTime = 6 }
+      el.onseeked = () => { clearTimeout(timeout); resolve(el.currentTime) }
+      el.onerror = () => { clearTimeout(timeout); reject(Error('Offline voice decode failed')) }
+      el.src = path
+      el.load()
+    }), voice)
+    assert.ok(Math.abs(position - 6) < .1, 'Self-draw must not seek back to the pong slot')
+    console.log('Chromium native offline audio reached the self-draw slot')
+  }
   const press = name => page.getByRole('button',{name,exact:true}).click()
   assert.equal(await page.getByRole('button',{name:'云鲸旅店',exact:true}).count(),0)
   await press('双人麻将')

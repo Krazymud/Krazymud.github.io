@@ -1,28 +1,82 @@
-// node --import tsx scripts/mahjong-check.mjs [--webkit]
+// node --import tsx scripts/mahjong-check.mjs [--webkit] [--realtime] [--native-audio] [--allow-unverified-audio]
 // Two isolated browsers. No external requests, user records or production tickets.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { createService } from '../server/mahjong/service.mjs'
+import { serveAudio } from './mahjong-local.mjs'
+import { observeAudio, verifyAudioClip, classifyAudioFailure } from './lib/mahjong-audio-check.mjs'
 import { join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 import { build } from 'vite'
 import { makeTestVault, TEST_PASSPHRASE } from '../src/vault/testVault.ts'
-import { decryptJson } from '../src/vault/crypto.ts'
+import { decryptJson, encryptJson } from '../src/vault/crypto.ts'
 import { decode } from '../src/shiguang/mahjong/room.ts'
 import { terminals } from '../src/shiguang/mahjong/rules.ts'
 
-const origin='https://table.test'
+const live=process.argv.includes('--realtime')
+const forceNativeAudio=process.argv.includes('--native-audio')
+const allowUnverifiedAudio=process.argv.includes('--allow-unverified-audio')
+const audioHttpHits=[]
+// A real loopback document gives the WebSocket the same network scope as
+// its opener. Native media playback also requires HTTP Range (206) support so
+// voice-reel offsets seek cleanly instead of starting at 0s.
+const pageServer=createServer((req,res)=>{
+  const pathname=new URL(req.url||'/','http://127.0.0.1').pathname
+  const clip=files.get(pathname)
+  if(clip&&pathname.endsWith('.mp3')&&(req.method==='GET'||req.method==='HEAD')){
+    const status=serveAudio(req,res,clip)
+    audioHttpHits.push({path:pathname,method:req.method,range:req.headers.range??null,status})
+    return
+  }
+  if(pathname!=='/'||(req.method!=='GET'&&req.method!=='HEAD')){res.writeHead(404);res.end();return}
+  const body=files.get('/index.html')
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':body.length})
+  res.end(req.method==='HEAD'?undefined:body)
+})
+pageServer.listen(0,'127.0.0.1')
+await once(pageServer,'listening')
+pageServer.unref()
+const origin='http://127.0.0.1:'+pageServer.address().port
+const ticketKey=randomBytes(32).toString('hex')
+let authoritative=null,version=0
+const service=live?createService({origins:[origin],ticketKey,store:{
+  read:()=>null,save(next){authoritative=next;version++},
+}}):null
+const issuer={}
+if(service){
+  const local=createRequire(import.meta.url)
+  const env={MAHJONG_TICKET_KEY:ticketKey,STS_GATE:'fixture',COS_SECRET_ID:'test',COS_SECRET_KEY:'test',STS_RESOURCE:'test'}
+  runInNewContext(readFileSync('scf/sts-issuer/index.js','utf8'),{
+    exports:issuer,require:n=>n.startsWith('node:')?local(n):{},process:{env},Buffer,
+  })
+  service.server.listen(0,'127.0.0.1')
+  await once(service.server,'listening')
+  service.server.unref()
+}
+const wsURL=service?'ws://127.0.0.1:'+service.server.address().port+'/mahjong':''
 const vault=await makeTestVault()
+// A new device and a device with a conflicting local choice must both use
+// the outfit saved by the couple. Exercise the complete vault-to-table path.
+const manifest=await decryptJson(vault.dek,vault.file.manifest)
+manifest.sharedHome={furniture:{},care:[],outfit:{value:'starlight',updatedAt:1}}
+vault.file.manifest=await encryptJson(vault.dek,manifest)
 const buildResult=await build({envFile:false,publicDir:false,logLevel:'error',define:{
   'import.meta.env.VITE_COS_BUCKET':'"fixture"','import.meta.env.VITE_COS_REGION':'"local"',
-  'import.meta.env.VITE_STS_ISSUER_URL':JSON.stringify(origin+'/ticket'),
+  'import.meta.env.VITE_STS_ISSUER_URL':JSON.stringify('https://table.test/ticket'),
+  'import.meta.env.VITE_MAHJONG_WS_URL':JSON.stringify(wsURL),
 },build:{write:false}})
 const files=new Map([buildResult].flat().flatMap(c=>c.output.map(a=>['/'+a.fileName,Buffer.from(a.code??a.source)])))
 const engine=process.argv.includes('--webkit')?webkit:chromium
 const browser=await engine.launch(engine===chromium&&!existsSync(chromium.executablePath())?{channel:'chrome'}:{})
 const errors=[]
-let encrypted='',version=0,conflicts=0,cut=false,lost=false
+let encrypted='',conflicts=0,cut=false,lost=false
 const etag=()=>'"v'+version+'"'
-const room=async()=>decode(await decryptJson(vault.dek,encrypted))
+const room=async()=>live?authoritative:decode(await decryptJson(vault.dek,encrypted))
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
 const press=(p,name)=>button(p,name).click()
 const wait=async p=>{
@@ -31,24 +85,45 @@ const wait=async p=>{
     a.effect?.target?.closest('.mj-game') && a.effect.getComputedTiming().endTime<1800).map(a=>a.finished)))
 }
 const shot=async(p,id)=>{
-  if(process.env.MAHJONG_SCREENSHOTS)await p.screenshot({path:join(process.env.MAHJONG_SCREENSHOTS,engine.name()+'-'+id+'.png'),scale:'css'})
+  if(process.env.MAHJONG_SCREENSHOTS)await p.screenshot({path:join(process.env.MAHJONG_SCREENSHOTS,engine.name()+(live?'-ws-':'-')+id+'.png'),scale:'css'})
 }
 
 async function client(phone){
   const p=await browser.newPage({locale:'zh-CN',serviceWorkers:'block',hasTouch:true,isMobile:phone,
     viewport:phone?{width:390,height:844}:{width:1366,height:850}})
   p.setDefaultTimeout(11000)
+  if(phone)await p.addInitScript(()=>localStorage.setItem('shiguang.petOutfit','cozy'))
+  await p.addInitScript(observeAudio,forceNativeAudio)
+  if(live)await p.addInitScript(()=>{
+    window.WebSocket=class extends WebSocket{
+      constructor(...args){super(...args);window.tableSocket=this}
+    }
+  })
+  if(process.env.MJ_DIAG){
+    p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,135))})
+    p.on('websocket',ws=>{console.log('socket opening');ws.on('close',()=>console.log('socket closed'))})
+  }
   p.on('pageerror',e=>errors.push(e.message))
   await p.route(/^https?:\/\//,async r=>{
     const req=r.request(),u=new URL(req.url()),path=u.pathname,method=req.method()
     const send=(status,body,type='application/json')=>r.fulfill({status,body,contentType:type,headers:{
-      'access-control-allow-origin':origin,'access-control-allow-methods':'GET,PUT,OPTIONS',
+      'access-control-allow-origin':origin,'access-control-allow-methods':'GET,PUT,POST,OPTIONS',
       'access-control-allow-headers':req.headers()['access-control-request-headers']||'*',
       'access-control-expose-headers':'etag',etag:etag(),
     }})
     if(method==='OPTIONS')return send(204,'')
+    if(u.href==='https://table.test/ticket'&&method==='POST'){
+      const body=req.postDataJSON()
+      if(body.action==='mahjong'){
+        if(!live||cut)return send(503,'{}')
+        const out=await issuer.main_handler({body:{...body,gate:'fixture'}})
+        if(process.env.MJ_DIAG)console.log('ticket',out.statusCode)
+        return send(out.statusCode,out.body)
+      }
+      return send(200,JSON.stringify({secretId:'test',secretKey:'test',sessionToken:'mock',expiredTime:Date.now()/1000+3600}))
+    }
+    if(u.origin===origin&&(method==='GET'||method==='HEAD')&&(path==='/'||path.endsWith('.mp3')))return r.continue()
     if(u.origin===origin){
-      if(path==='/ticket'&&method==='POST')return send(200,JSON.stringify({secretId:'test',secretKey:'test',sessionToken:'mock',expiredTime:Date.now()/1000+3600}))
       if(path==='/vault/vault.json')return send(200,JSON.stringify(vault.file))
       if(path.startsWith('/vault/blobs/')){
         const bytes=await vault.fetchBytes(path.slice(7))
@@ -56,7 +131,7 @@ async function client(phone){
       }
       if(/^\/(?:darkroom\/)?fonts\/[\w-]+\.woff2$/.test(path))return r.fulfill({path:'public'+path})
       const file=files.get(path==='/'?'/index.html':path)
-      if(file)return send(200,file,path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html')
+      if(file)return send(200,file,path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.mp3')?'audio/mpeg':'text/html')
       return send(404,'')
     }
     if(u.origin!=='https://fixture.cos.local.myqcloud.com')return r.abort()
@@ -65,6 +140,7 @@ async function client(phone){
       if(method==='PUT')errors.push('unexpected cloud write')
       return r.abort()
     }
+    if(live){errors.push('WS table touched legacy COS');return r.abort()}
     if(cut&&phone)return r.abort('internetdisconnected')
     if(method==='GET'){
       // WebKit's route.fulfill refuses 304. Exercise the equivalent 200
@@ -96,7 +172,10 @@ async function client(phone){
   await wait(p)
   await shot(p,phone?'mobile-entry':'entry')
   assert.equal(await button(p,'找不同').count(),1)
-  if(!phone)await press(p,'像素小屋')
+  if(!phone){
+    await press(p,'像素小屋')
+    assert.equal(await p.getByTestId('room-placed-couple').getAttribute('data-outfit'),'starlight')
+  }
   await press(phone?p:p.getByTestId('pixel-room-modal'),'双人麻将')
   await p.getByTestId('mj-lobby').waitFor()
   return p
@@ -112,6 +191,15 @@ async function dealNext(players,hand,guest,draws=[]){
   const target=wanted.map(t=>t===null?pool.pop():t).concat(pool)
   const values=[]
   for(let i=135;i>0;i--){const j=deck.indexOf(target[i]);assert.ok(j<=i);values.push(j);[deck[i],deck[j]]=[deck[j],deck[i]]}
+  if(live){
+    // Fixture shuffle for this isolated referee only. Do not replace ID or ticket entropy.
+    const random=Object.getPrototypeOf(crypto).getRandomValues.bind(crypto)
+    crypto.getRandomValues=arr=>{
+      if(arr instanceof Uint32Array&&arr.length===160){arr.set(values);return arr}
+      return random(arr)
+    }
+    return
+  }
   await Promise.all(players.map(p=>p.evaluate(a=>{
     const source=window.qaOriginal??=window.crypto.getRandomValues.bind(window.crypto)
     window.crypto.getRandomValues=arr=>{
@@ -160,6 +248,9 @@ const checkFit=async p=>{
   })
   assert.deepEqual(result,[])
 }
+let audioStatus='pending'
+let audioSummary=''
+
 try{
   const [a,b]=await Promise.all([client(false),client(true)])
   const both=[a,b]
@@ -173,6 +264,73 @@ try{
   const skip=async()=>{await onBoth(p=>press(p,'原手不换'));await onBoth(p=>turn(p,'discard'))}
   await onBoth(wait)
   await shot(a,'lobby');await shot(b,'mobile-lobby')
+  await press(b,'牌桌声音')
+  await wait(b)
+  await shot(b,'sound')
+  const voiceChecks=[
+    {actor:'男生',clip:'bamboo',call:'杠',offset:2},
+    {actor:'男生',clip:'bamboo',call:'自摸',offset:6},
+    {actor:'男生',clip:'bamboo',call:'抢杠胡',offset:8},
+    {actor:'女生',clip:'jade',call:'碰',offset:0},
+    {actor:'女生',clip:'jade',call:'胡了',offset:4},
+    {actor:'女生',clip:'jade',call:'补杠',offset:14},
+    {actor:'男生',clip:'bamboo',call:'大牌接炮',offset:10},
+    {actor:'女生',clip:'jade',call:'大牌自摸',offset:12},
+  ]
+  const verifiedClips=[]
+  let currentActor=''
+  for(const check of voiceChecks){
+    if(currentActor!==check.actor){
+      await press(b,check.actor)
+      currentActor=check.actor
+    }
+    const minId=await b.evaluate(()=>window.__mjAudio.nextId())
+    await press(b,check.call)
+    const res=await verifyAudioClip(b,{
+      minId,
+      clip:check.clip,
+      offset:check.offset,
+      loop:false,
+      minDuration:12,
+      maxDuration:18,
+      minAdvance:0.18,
+    })
+    if(res.ok){
+      verifiedClips.push(`${check.call}@${check.offset}s(${res.offset}s+${res.advance}s)`)
+      continue
+    }
+    const diag=await b.evaluate(()=>window.__mjAudio.diagnose())
+    if(res.fatal){
+      throw new Error(`Audio verification failed on ${check.call}@${check.offset}s: ${res.reason} | ${JSON.stringify(diag)}`)
+    }
+    const classified=classifyAudioFailure(diag,audioHttpHits,check.clip)
+    if(!classified.envBlocked){
+      throw new Error(`Audio verification failed on ${check.call}@${check.offset}s: ${classified.reason}`)
+    }
+    // Wait for nativeMixer's timeout/error handler to surface degraded status in SoundPanel.
+    await b.locator('[data-audio-issue]').waitFor({timeout:5500})
+    const uiIssue=await b.locator('[data-audio-issue]').getAttribute('data-audio-issue')
+    audioStatus='unverified-media-env'
+    audioSummary=`${engine.name()} (${diag.mode}): ${classified.reason}; SoundPanel surfaced data-audio-issue=${uiIssue}`
+    console.warn('[AUDIO UNVERIFIED - MEDIA ENV]',audioSummary,'— continuing mahjong gameplay verification.')
+    break
+  }
+  if(audioStatus==='pending'){
+    const songs=[]
+    for (const [clip,title] of [['riverside','月下闲局'],['lanterns','竹影摇灯'],['riverside','月下闲局']]){
+      const minId=songs.length?await b.evaluate(()=>window.__mjAudio.nextId()):0
+      if(songs.length)await press(b,'下一首配乐')
+      await b.locator('.mj-now-playing').getByText('《'+title+'》',{exact:true}).waitFor()
+      const check=await verifyAudioClip(b,{clip,minId,loop:false,minDuration:107,maxDuration:109,minAdvance:.35})
+      if(!check.ok)throw Error('Playback failed for '+title+' '+JSON.stringify(await b.evaluate(()=>window.__mjAudio.diagnose())))
+      songs.push(title+' '+check.duration+'s')
+    }
+    assert.equal(await b.locator('[data-audio-issue]').count(),0,'no audio error notice should appear when playback succeeds')
+    audioStatus='verified'
+    audioSummary=`${engine.name()} (${await b.evaluate(()=>window.__mjAudio.diagnose().mode)}): ${songs.join(' → ')}, ${verifiedClips.join(', ')}`
+    console.log('Audio verified:',audioSummary)
+  }
+  await press(b,'关闭')
   await press(b,'新手教程')
   await wait(b);await shot(b,'mobile-learn')
   await press(b,'碰东风')
@@ -209,6 +367,12 @@ try{
     assert.equal(await p.getByTestId('mj-opponent').locator('.mj-cap use:not([href="#mj-back"])').count(),0)
   }
   await shot(a,'exchange')
+  for(const p of both){
+    for(const id of ['mj-sitter-near','mj-sitter-far','mj-table-cat'])assert.equal(await p.getByTestId(id).count(),1,id)
+    for(const id of ['mj-sitter-near','mj-sitter-far'])assert.equal(await p.getByTestId(id).getAttribute('data-outfit'),'starlight')
+  }
+  assert.equal(await b.evaluate(()=>localStorage.getItem('shiguang.petOutfit')),'cozy')
+  console.log('Shared wardrobe reached both seats on both devices without replacing local preferences')
   for(const name of ['七万','八万','九万'])await handButton(a,name).click()
   for(const name of ['一万','二万','三万'])await handButton(b,name).click()
   await wait(b);await shot(b,'mobile-swap')
@@ -258,7 +422,8 @@ try{
       await button(b,'补杠 五筒').waitFor()
       await wait(b);await shot(b,'restored')
       cut=true
-      await press(b,'补杠 五筒')
+      if(live)await b.evaluate(()=>window.tableSocket.close())
+      else await press(b,'补杠 五筒')
       await b.getByText(/牌局已暂停/).waitFor()
       assert.equal((await room()).match.round.phase,'discard')
       cut=false
@@ -267,16 +432,38 @@ try{
       lost=true
       await press(b,'补杠 五筒')
       await button(a,'抢杠胡 +2').waitFor()
+      await turn(b,'rob')
+      for (const p of both) {
+        assert.equal(await p.locator('.mj-sitter[data-mood=kong],.mj-cat-perch[data-cat-state=cheer],.mj-callout').count(),0,
+          'No celebration before the rob decision')
+      }
+      await b.getByText('补杠待确认',{exact:true}).waitFor()
       await press(a,'玩法与番型')
       await a.locator('.mj-now').getByText(/守方再次胡牌，固定加 2 分/).waitFor()
       await press(a,'关闭')
+      const robVoiceMinId=await a.evaluate(()=>window.__mjAudio.nextId())
       await press(a,'抢杠胡 +2')
+      if(audioStatus==='verified'){
+        const robVoice=await verifyAudioClip(a,{
+          minId:robVoiceMinId,
+          clip:'jade',
+          offset:8,
+          loop:false,
+          minDuration:12,
+          maxDuration:18,
+          minAdvance:0.18,
+        })
+        if(!robVoice.ok){
+          const diag=await a.evaluate(()=>window.__mjAudio.diagnose())
+          throw new Error('Rob-kong voice cue failed verification: '+JSON.stringify({robVoice,diag}))
+        }
+      }
       await onBoth(p=>p.getByTestId('mj-end').waitFor())
       await a.getByTestId('mj-ledger').getByText(/3 \+ 2 = 5 分/).waitFor()
       const r=(await room()).match.round
       assert.equal(r.wins[1].source,'抢杠')
       assert.ok(!r.payments.some(x=>x.label==='补杠'))
-      console.log('Reload, disconnected write, lost acknowledgement, robbing an added kong passed')
+      console.log('Reload, reconnect and robbing an added kong passed',live?'WebSocket':'COS with lost ACK','voice',audioStatus)
     }else{
       for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[640,360]]){
         await c.setViewportSize({width,height});await c.waitForTimeout(210)
@@ -323,9 +510,15 @@ try{
   await press(b,'锁上')
   await b.getByTestId('unlock-panel').waitFor()
   assert.deepEqual(errors,[])
-  console.log(engine.name(),'four hands, two chase tokens, 6 sizes, replay, records and lock passed',{version,conflicts})
+  console.log('GAMEPLAY_STATUS=passed')
+  console.log(`AUDIO_STATUS=${audioStatus} ${audioSummary}`)
+  console.log(engine.name(),'four hands, two chase tokens, 6 sizes, replay, records and lock passed',{version,conflicts,forceNativeAudio,audioStatus})
+  if(audioStatus!=='verified'&&!allowUnverifiedAudio){
+    console.error('[AUDIO UNVERIFIED] Gameplay passed, but real audio playback could NOT be verified in this media environment. Re-run on a media-capable browser or pass --allow-unverified-audio for gameplay-only exit 0.')
+    process.exitCode=2
+  }
 } catch(e){
   for(const [i,ctx] of browser.contexts().entries())if(ctx.pages()[0])await shot(ctx.pages()[0],'error-'+i)
   console.log('Page errors',errors)
   throw e
-} finally { await browser.close() }
+} finally { await browser.close(); if(service)await service.close(); pageServer?.close() }

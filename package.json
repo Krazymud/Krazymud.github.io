@@ -9,6 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "mahjong:build": "node scripts/mahjong-service.mjs",
+    "mahjong:demo": "node --import tsx scripts/mahjong-demo.mjs --live",
+    "mahjong:serve": "node --import tsx server/mahjong/start.mjs",
     "vault": "tsx scripts/vault.ts",
     "vault:rekey": "tsx scripts/vault-rekey.ts",
     "audio": "tsx scripts/audio.ts",
@@ -42,6 +45,7 @@
     "typescript": "~6.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.3",
+    "ws": "8.23.4",
     "yaml": "^2.9.1"
   },
   "overrides": {

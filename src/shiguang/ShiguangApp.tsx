@@ -65,7 +65,7 @@ function useInteractionNotice() {
 export function ShiguangApp({ justUnsealed = false }: { justUnsealed?: boolean }) {
   const { activeTab, setActiveTab, setMusicPlaying, roomOpen } = usePet()
   const { tokenError, unsynced, syncing, retrySync, lock } = useDarkroomVault()
-  const player = usePianoPlayer()
+  const player = usePianoPlayer(activeTab === 'mahjong')
   const inStudio = activeTab === 'story'
   useInteractionNotice()
 

@@ -5,6 +5,30 @@ const name = prefix + shell.version
 const extras = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png', '/fonts/shiguang-cover.woff2']
 
+// Native media needs byte seeks to reach each spoken call in a voice reel.
+// Cache only complete files. Build single-range responses from the cached
+// bytes rather than returning the entire reel starting at "碰" on every seek.
+async function cachedSound(response, range) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim())
+  if (!match || !(match[1] || match[2])) return response
+  const audio = await response.blob()
+  const total = audio.size
+  const first = match[1] ? Number(match[1]) : Math.max(total - Number(match[2]), 0)
+  const last = match[1] && match[2] ? Math.min(Number(match[2]), total - 1) : total - 1
+  if (first > last) return new Response(null, {
+    status: 416, headers: { 'Content-Range': 'bytes */' + total },
+  })
+  return new Response(audio.slice(first, last + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': 'audio/mpeg',
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(last - first + 1),
+      'Content-Range': 'bytes ' + first + '-' + last + '/' + total,
+    },
+  })
+}
+
 // Never cache a stale patch, error page or partial image under a valid game URL.
 async function cacheFrame(cache, path) {
   const response = await fetch(path, {
@@ -28,6 +52,11 @@ self.addEventListener('install', event => {
     // Missing optional art must not prevent installation of the rest of the site.
     await Promise.allSettled([
       ...extras.map(path => cache.add(path)),
+      ...shell.sounds.map(async path => {
+        const response = await fetch(path, { redirect:'error', signal:AbortSignal.timeout(12000) })
+        if (response.status === 200 && /audio\/mpeg|octet-stream/i.test(response.headers.get('content-type') || ''))
+          await cache.put(path, response)
+      }),
       ...Object.keys(shell.frame).map(path => cacheFrame(cache, path)),
     ])
   })())
@@ -52,10 +81,12 @@ self.addEventListener('fetch', event => {
     return
   }
   const frame = Object.hasOwn(shell.frame, url.pathname)
-  if (url.search || (!frame && !shell.assets.includes(url.pathname) && !extras.includes(url.pathname))) return
+  const sound = shell.sounds.includes(url.pathname)
+  if (url.search || (!frame && !shell.assets.includes(url.pathname) && !sound && !extras.includes(url.pathname))) return
   event.respondWith((async () => {
     const cache = await caches.open(name)
-    const existing = await cache.match(frame ? url.pathname : req)
+    const existing = await cache.match(frame || sound ? url.pathname : req)
+    if (existing && sound && req.headers.has('range')) return cachedSound(existing, req.headers.get('range'))
     if (existing) return existing
     if (frame) return cacheFrame(cache, url.pathname)
     return fetch(req)

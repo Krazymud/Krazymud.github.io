@@ -204,6 +204,8 @@ Online presence is opt-in. Two encrypted records under `vault/live/` are overwri
 
 ### Two-player mahjong
 
+For the optional authoritative WebSocket service, see [实时牌桌部署与验收](mahjong-realtime.md). The following applies to builds without `VITE_MAHJONG_WS_URL` and to the original table accessed through the archive link.
+
 Opening the mahjong lobby uses the existing STS ticket to read a separate encrypted object at `vault/live/mahjong-v1.json`. The two seats share one table, the active or most recent match, and up to 12 score summaries. Keep this object out of the public site, static caches and scheduled backups. Do not expire it with presence data. The browser needs GET and PUT, conditional headers and access to the response ETag. No new function is required for this transport.
 
 The game is for two trusted players. Each browser validates the moves and displays only the permitted hand, but both clients have the shared vault key. Clearing browser storage changes the local seat ID. Return on the original device to resume or explicitly close a stranded table before opening a new one. Practice and pass-and-play share one encrypted local slot. The standalone demo has a separate local slot and no cloud access.

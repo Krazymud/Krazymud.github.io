@@ -3,9 +3,11 @@ import { choices, isTurn, publicWaits, revealed, totals, type Match, type Move, 
 import { face, nameOf, other, scoreHint, suit, tileName, type Pair, type Seat, type Tile } from './rules'
 import { swapSuggestion } from './strategy'
 import { Piece } from './Tiles'
-import { usePushTile, useTableMotion, type useClack } from './motion'
+import { usePushTile, useTableMotion } from './motion'
+import { confirmedKongSeat } from './tablePresence'
+import { FarTableStage, NearTableSitter } from './TableCompanions'
 
-type Tap=ReturnType<typeof useClack>['tap']
+type Tap=(weight?:number,delay?:number)=>void
 type Names=Pair<string>
 type CssVars=CSSProperties&Record<string,string|number>
 
@@ -19,7 +21,7 @@ function Rack({r,side,far,inspect,select,selected,arriving}:{
     <div className="mj-meld" key={j} aria-label={m.kind==='pong'?'碰牌':'杠牌'}>
       {m.tiles.map((tile,i)=>{
         const hidden=m.kind==='concealed'&&mask
-        return <span key={tile} className={'mj-slot'+(i===3?' fourth':'')} data-zone="group"
+        return <span key={hidden?'k'+j+'-'+i:tile} className={'mj-slot'+(i===3?' fourth':'')} data-zone="group"
           data-place={hidden?'k'+j+'-'+i:tile} title={hidden?'暗杠':tileName(tile)}>
           <span className="mj-shadow"/><Piece f={hidden?null:face(tile)}/>
         </span>
@@ -108,9 +110,9 @@ function Exchange({r,seat,selected}:{r:Round;seat:Seat;selected:Tile[]}){
 }
 
 function Callout({g}:{g:Match}){
-  const r=g.round, move=g.steps.at(-1)?.move
-  const title=move?.type==='pong'?'碰':move?.type==='kong'&&r.phase!=='rob'?'杠':
-    move?.type==='hu'?'胡':move?.type==='chase'?'追':move?.type==='pass'&&r.afterKong?'杠':''
+  const move=g.steps.at(-1)?.move
+  const title=move?.type==='pong'?'碰':confirmedKongSeat(g)!==null?'杠':
+    move?.type==='hu'?'胡':move?.type==='chase'?'追':''
   return title?<div key={g.revision} className="mj-callout" aria-hidden="true">{title}</div>:null
 }
 function PlayerLine({g,who,local,names}:{g:Match;who:Seat;local:boolean;names:Names}){
@@ -149,9 +151,10 @@ function Turn({g,seat,names,selected,choose,act,disabled,details}:{
   const offered=r.offered
   let title='',sub=''
   if(!mine){
-    title='等'+otherName+(r.phase==='swap'?'选牌':r.phase==='chase'?'决定是否追胡':'出牌')
+    title='等'+otherName+(r.phase==='swap'?'选牌':r.phase==='chase'?'决定是否追胡':r.phase==='rob'?'决定是否抢杠胡':'出牌')
     sub=r.phase==='swap'?'双方确认前，选择保密':r.prompt
-    if(waiting.length)sub='听 '+waiting.map(w=>nameOf(w.face)).join('、')
+    if(r.phase==='rob')sub='补杠待确认'
+    else if(waiting.length)sub='听 '+waiting.map(w=>nameOf(w.face)).join('、')
   }else if(swap){
     title='换三张　'+selected.length+' / 3'
     sub='选同一门三张。任一人不换，双方都不换'
@@ -193,8 +196,8 @@ function Turn({g,seat,names,selected,choose,act,disabled,details}:{
   </div>
 }
 
-export function Board({g,seat,names,act,disabled,tap,details}:{
-  g:Match;seat:Seat;names:Names;act:(m:Move)=>void;disabled:boolean;tap:Tap;details:()=>void
+export function Board({g,seat,names,act,disabled,tap,details,sharedOutfit}:{
+  g:Match;seat:Seat;names:Names;act:(m:Move)=>void;disabled:boolean;tap:Tap;details:()=>void;sharedOutfit?:string|null
 }){
   const board=useRef<HTMLDivElement>(null)
   const [selected,set]=useState<Tile[]>([])
@@ -204,7 +207,7 @@ export function Board({g,seat,names,act,disabled,tap,details}:{
   // Preserve the selection if the partner chose their exchange first.
   const key=[g.id,g.past.length,seat,swap?'swap':g.revision].join('/')
   useLayoutEffect(()=>{set([]);say('')},[key])
-  const markPosition=useTableMotion(board,g,tap)
+  const markPosition=useTableMotion(board,g)
   const onClickCapture=usePushTile(board,myTurn&&r.phase==='discard'&&!disabled,key,markPosition,
     tile=>act({type:'discard',tile}))
   const select=(t:Tile)=>{
@@ -222,7 +225,8 @@ export function Board({g,seat,names,act,disabled,tap,details}:{
   const enemy=other(seat)
   const arriving=!swap&&!r.players[0].river.length&&!r.players[1].river.length?r.swaps[enemy]??[]:[]
   return <div ref={board} className="mj-board" data-testid="mj-board" data-phase={r.phase} onClickCapture={onClickCapture}>
-    <div className="mj-away">
+    <div className="mj-away mj-away-seated">
+      <FarTableStage g={g} seat={seat} names={names} sharedOutfit={sharedOutfit}/>
       <Rack r={r} side={enemy} far inspect={false} selected={[]} arriving={[]}/>
       <PlayerLine g={g} who={enemy} names={names} local={false}/>
     </div>
@@ -242,7 +246,10 @@ export function Board({g,seat,names,act,disabled,tap,details}:{
       {tip&&<button className="mj-tip" role="status" onClick={()=>say('')}>{tip}</button>}
     </div>
     <div className="mj-self">
-      <PlayerLine g={g} who={seat} names={names} local/>
+      <div className="mj-near-seat">
+        <NearTableSitter g={g} seat={seat} names={names} selectedCount={selected.length} sharedOutfit={sharedOutfit}/>
+        <PlayerLine g={g} who={seat} names={names} local/>
+      </div>
       <Turn g={g} seat={seat} names={names} selected={selected} choose={t=>{set(t);say(t.length?'':'这手适合保留，仍可自行选牌')}}
         disabled={disabled} act={act} details={details}/>
       <Rack r={r} side={seat} far={false} inspect={false} selected={selected} arriving={arriving}

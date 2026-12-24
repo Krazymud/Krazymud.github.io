@@ -1,73 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Match } from './engine'
-
-// Short, damped ceramic resonances above a wood contact sound. No downloads
-// or looping sources; unlocking audio always requires a gesture on this page.
-export function useClack(){
-  const [enabled,set]=useState(()=>{try{return localStorage.getItem('mj.sound')!=='off'}catch{return true}})
-  const context=useRef<AudioContext|null>(null)
-  const on=useRef(enabled)
-  on.current=enabled
-  useEffect(()=>{
-    return ()=>{void context.current?.close().catch(()=>{});context.current=null}
-  },[])
-  function unlock(force=false){
-    if(!on.current&&!force)return
-    try{
-      const ctx=context.current??=new AudioContext()
-      if(ctx.state==='suspended')void ctx.resume().catch(()=>{})
-    }catch{ /* Visual feedback remains available. */ }
-  }
-  function tap(weight=1,delay=0){
-    const ctx=context.current
-    if(!on.current||!ctx||ctx.state!=='running')return
-    const at=ctx.currentTime+delay
-    // A short, high-passed contact transient, followed by the tile resonances.
-    const noise=ctx.createBuffer(1,Math.round(ctx.sampleRate*.016),ctx.sampleRate)
-    const pcm=noise.getChannelData(0)
-    let prev=0
-    for(let i=0;i<pcm.length;i++){
-      const v=Math.random()-.5
-      pcm[i]=(v-prev)*weight*.17*Math.exp(-i*5/pcm.length)
-      prev=v
-    }
-    const hit=ctx.createBufferSource()
-    hit.buffer=noise
-    hit.connect(ctx.destination)
-    hit.start(at)
-    for(const [freq,volume,duration] of [[286,.055,.052],[1120,.049,.023],[2190,.032,.036],[3316,.025,.029],[560,.017,.07]]){
-      const o=ctx.createOscillator(),gain=ctx.createGain()
-      o.frequency.value=freq*(.96+Math.random()*.08)
-      o.type='sine'
-      gain.gain.setValueAtTime(volume*weight,at)
-      gain.gain.exponentialRampToValueAtTime(.0001,at+duration)
-      o.connect(gain).connect(ctx.destination)
-      o.start(at);o.stop(at+duration+.01)
-    }
-  }
-  function toggle(){
-    if(!enabled)unlock(true)
-    on.current=!enabled;set(!enabled)
-    try{localStorage.setItem('mj.sound',enabled?'off':'on')}catch{ /* optional */ }
-    if(!enabled)tap()
-  }
-  function ending(){
-    const ctx=context.current
-    if(!on.current||!ctx||ctx.state!=='running')return
-    tap(1.2,.04);tap(.6,.12)
-    for(const [i,note] of [523.25,659.26,783.99,1046.5].entries()){
-      const start=ctx.currentTime+.18+i*.103
-      const sound=ctx.createOscillator(),gain=ctx.createGain()
-      sound.frequency.value=note
-      gain.gain.setValueAtTime(.0001,start)
-      gain.gain.exponentialRampToValueAtTime(.038,start+.009)
-      gain.gain.exponentialRampToValueAtTime(.0001,start+1.12)
-      sound.connect(gain).connect(ctx.destination)
-      sound.start(start);sound.stop(start+1.14)
-    }
-  }
-  return {enabled,unlock,tap,toggle,ending}
-}
 
 type Spot={x:number;y:number;w:number;zone:string}
 function location(el:HTMLElement):Spot{
@@ -77,7 +9,7 @@ function location(el:HTMLElement):Spot{
 
 // Follow the same physical copy across racks, rivers and melds. Back-facing
 // tiles have no identity in the DOM: a remote discard starts from the far rack.
-export function useTableMotion(board:RefObject<HTMLElement|null>,g:Match,tap:ReturnType<typeof useClack>['tap']){
+export function useTableMotion(board:RefObject<HTMLElement|null>,g:Match){
   const previous=useRef<{id:string;n:number;map:Map<string,Spot>}|null>(null)
   const round=g.past.length
   useLayoutEffect(()=>{
@@ -97,7 +29,7 @@ export function useTableMotion(board:RefObject<HTMLElement|null>,g:Match,tap:Ret
     const deck=root.querySelector<HTMLElement>('[data-stack="'+stack+'"]')?.getBoundingClientRect()
     const far=root.querySelector<HTMLElement>('.mj-rack.far')?.getBoundingClientRect()
     const flying:Animation[]=[]
-    let deal=0,clack=0,drop=false
+    let deal=0,clack=0
     for(const el of elements){
       const id=el.dataset.place!,b=map.get(id)!
       let a=fresh?null:saved.map.get(id)
@@ -125,7 +57,6 @@ export function useTableMotion(board:RefObject<HTMLElement|null>,g:Match,tap:Ret
       const duration=slide?230:fresh?370:b.zone==='river'?340:420
       const delay=fresh?(deal++%14)*26:reveal?deal++*23:a.zone==='deck'?235:b.zone==='group'&&!slide?clack++*36:0
       const flip=(a.zone==='back'||a.zone==='deck')&&b.zone!=='back'
-      if(b.zone==='river'&&!slide)drop=true
       const frames:Keyframe[]=[]
       const sign=dx>0?1:-1
       const height=slide?0:Math.min(80,d*.22+15)
@@ -155,11 +86,6 @@ export function useTableMotion(board:RefObject<HTMLElement|null>,g:Match,tap:Ret
         flying[flying.length-1].onfinish=()=>{el.style.zIndex='';el.style.pointerEvents=''}
       }
     }
-    if(fresh)for(let i=0;i<7;i++)tap(.28,.29+i*.056)
-    else if(g.steps.at(-1)?.move.type==='hu'){tap(.96,.13);tap(.55,.33);tap(.47,.48)}
-    else if(drop){tap(.95,.27);tap(.27,.31)}
-    else if(clack){tap(.9,.31);tap(.78,.36);tap(.4,.4)}
-    else if(flying.length)tap(.65,.43)
     return ()=>{
       for(const a of flying)a.cancel()
       for(const el of elements){el.style.zIndex='';el.style.pointerEvents=''}
