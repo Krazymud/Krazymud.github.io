@@ -38,6 +38,7 @@ const server = createServer(async (req, res) => {
       const pages = /^\/assets\/(jade|lanterns|drop)-/.test(path)
       return end(200, bundleFiles.get(path), pages ? 'audio/mp3' : 'audio/mpeg')
     }
+    if (path.endsWith('.webp')) return end(200, bundleFiles.get(path), 'image/webp')
     return end(200, bundleFiles.get(path), path.endsWith('.css') ? 'text/css' : 'application/javascript')
   }
   if (frameFiles.has(path)) {
@@ -139,6 +140,15 @@ try {
   await ctx.setOffline(true)
   await page.reload({waitUntil:'domcontentloaded'})
   await page.getByTestId('home-view').waitFor()
+  const scenes=urls.filter(url=>url.includes('/assets/mj-scenes-') && url.endsWith('.webp'))
+  assert.equal(scenes.length,1)
+  await page.evaluate(paths=>Promise.all(paths.map(async path=>{
+    const img=new Image()
+    img.src=path
+    await img.decode()
+    if(!img.naturalWidth || !img.naturalHeight) throw Error('Unusable scenery atlas')
+  })),scenes)
+  console.log('Offline mahjong scenery atlas passed')
   const voice = urls.find(url => url.includes('/jade-') && url.endsWith('.mp3'))
   assert.ok(voice)
   const bytes = bundleFiles.get(new URL(voice).pathname)

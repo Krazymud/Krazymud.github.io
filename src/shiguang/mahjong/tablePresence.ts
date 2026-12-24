@@ -1,6 +1,8 @@
 import { isTurn, type Match, type Move } from './engine'
+import { opponentByName, type OpponentId } from './opponents'
 import { other, type Seat } from './rules'
 import { PET_OUTFITS, type PetOutfit } from '../pet/sprites'
+import { dealtInSeat } from './tableInteractions'
 
 export const PET_OUTFIT_STORAGE_KEY = 'shiguang.petOutfit'
 
@@ -19,8 +21,9 @@ export type SeatMood =
   | 'kong'
   | 'chase'
   | 'win'
+  | 'gun'
 
-export type CatState = 'rest' | 'peek' | 'nap' | 'cheer'
+export type CatState = 'rest' | 'peek' | 'nap' | 'cheer' | 'firefly' | 'purr'
 
 export interface SeatPresence {
   kind: CharacterKind
@@ -30,8 +33,10 @@ export interface SeatPresence {
   actionKey: string
   /** True when this seat already won the first hand and is guarding in a chase. */
   guarding: boolean
-  /** True when the seat is named "阿竹" (local practice partner). */
+  /** True when the seat is a local practice partner (阿竹 / 阿桃 / 老周 / 十三姨 / 小狸). */
   practicePartner: boolean
+  /** Matched practice opponent ID, or null for couple seats. */
+  opponent: OpponentId | null
 }
 
 export interface CatReaction {
@@ -86,6 +91,7 @@ interface PublicSeatSnapshot {
   lastStepSeat: Seat | null
   lastMoveType: Move['type'] | null
   confirmedKongBy: Seat | null
+  dealtIn: Seat | null
   isWhoTurn: boolean
   chaseActive: boolean
 }
@@ -115,6 +121,7 @@ function extractPublicSnapshot(g: Match, who: Seat): PublicSeatSnapshot {
     lastStepSeat: lastStep ? lastStep.seat : null,
     lastMoveType: lastStep ? lastStep.move.type : null,
     confirmedKongBy: confirmedKongSeat(g),
+    dealtIn: dealtInSeat(g),
     isWhoTurn: isTurn(r, who),
     chaseActive: r.chaseTurns !== null,
   }
@@ -134,16 +141,20 @@ export function deriveSeatPresence(
   const pub = extractPublicSnapshot(g, who)
   const kind = characterForSeat(who)
   const isLocal = who === viewerSeat
-  const practicePartner = !isLocal && displayName === '阿竹'
+  const matchedOpponent = !isLocal ? opponentByName(displayName)?.id ?? null : null
+  const practicePartner = matchedOpponent !== null
   const guarding = pub.whoWon && (pub.phase === 'chase' || pub.chaseActive)
 
   let mood: SeatMood = 'watch'
   let actionKey = `${who}-idle`
 
-  // 1. Immediate celebration if this seat just won the round / first win.
+  // 1. Immediate celebration if this seat just won, or chagrin if this seat just dealt into a ron/rob.
   if (pub.lastStepSeat === who && pub.lastMoveType === 'hu') {
     mood = 'win'
     actionKey = `${who}-win-${pub.revision}`
+  } else if (pub.dealtIn === who) {
+    mood = 'gun'
+    actionKey = `${who}-gun-${pub.revision}`
   } else if (pub.phase === 'swap') {
     if (pub.whoSwapped) {
       mood = 'ready'
@@ -196,6 +207,7 @@ export function deriveSeatPresence(
     actionKey,
     guarding,
     practicePartner,
+    opponent: matchedOpponent,
   }
 }
 

@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from './Art'
 import { HandView } from './Board'
-import { record, replay, totals, type Match, type RecordHand, type Round, type Step } from './engine'
+import { canDecideTie, publicWaits, record, replay, totals, type Match, type RecordHand, type Round, type Step } from './engine'
 import { face, nameOf, other, tileName, type Pair, type Seat } from './rules'
 import { summarize, type Summary } from './room'
 import { Piece, Sample } from './Tiles'
 import { ScoreLedger } from './Scoring'
+
+type CssVars=CSSProperties&Record<string,string|number>
 
 const seats=[0,1] as const
 type Names=Pair<string>
@@ -46,7 +48,7 @@ function stepName(step:Step|undefined,names:Names){
   const m=step.move
   const act=m.type==='swap'?m.tiles.length?'选换 '+m.tiles.map(tileName).join('、'):'保留原手':
     m.type==='discard'?'打 '+tileName(m.tile):m.type==='kong'?'杠 '+nameOf(m.face):
-    ({pong:'碰',pass:'过',hu:'胡',chase:'用签追胡',settle:'收桌',next:'下一局'})[m.type]
+    ({pong:'碰',pass:'过',hu:'胡',chase:'用签追胡',settle:'收桌',next:'下一局',decider:'加赛决胜'})[m.type]
   return names[step.seat]+' · '+act
 }
 
@@ -81,8 +83,8 @@ function Review({hand,names}:{hand:RecordHand;names:Names}){
 }
 export function Records({hands,names}:{hands:RecordHand[];names:Names}){
   const [index,pick]=useState(hands.length-1)
-  return <><div className="mj-tabs">{hands.map((_,i)=>
-    <button key={i} aria-pressed={i===index} onClick={()=>pick(i)}>第{i+1}局</button>)}</div>
+  return <><div className="mj-tabs">{hands.map((h,i)=>
+    <button key={i} aria-pressed={i===index} onClick={()=>pick(i)}>{h.suddenDeath?'决胜局':'第'+(i+1)+'局'}</button>)}</div>
     <Review key={index} hand={hands[index]} names={names}/></>
 }
 
@@ -100,11 +102,12 @@ export function History({items,names}:{items:Summary[];names:Names}){
   </div>
 }
 
-export function Settlement({game,names,seat,ready,home,review,busy,rematch}:{
-  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void
+export function Settlement({game,names,seat,ready,home,review,busy,rematch,decider,scale=1}:{
+  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void;decider?:()=>void;scale?:number
 }){
   const r=game.round, done=r.phase==='done'
   const points=totals(game)
+  const tieBreak=canDecideTie(game)
   const who=points[0]===points[1]?'平分秋色':names[points[0]>points[1]?0:1]+'获胜'
   const stats=summarize(game)
   const log=[...game.past,record(game)]
@@ -112,24 +115,77 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch}:{
   // that scored it, not a later hand from the chase.
   const first=useMemo(()=>r.chaseTurns===null?null:replay(record(game)).find(row=>row.phase==='chase'),[game,r.chaseTurns])
   const wait=r.ready[seat]
-  return <section className="mj-end" data-testid="mj-end">
+  const lastWin=r.wins.at(-1)??null
+  const hasWin=lastWin!==null
+  const settleKey=`${game.id}:${log.length}:${game.revision}`
+  const [skippedKey,setSkippedKey]=useState<string|null>(null)
+  const [animating,setAnimating]=useState(scale>0)
+  const effectiveScale=skippedKey===settleKey?0:scale
+  const animate=effectiveScale>0
+  const drawWaits=useMemo(()=>hasWin?null:seats.map(i=>publicWaits(r,i)),[hasWin,r])
+  useEffect(()=>{
+    if(effectiveScale<=0){
+      setAnimating(false)
+      return
+    }
+    setAnimating(true)
+    const duration=Math.round((hasWin?1280:920)*effectiveScale)
+    const id=window.setTimeout(()=>setAnimating(false),duration)
+    return ()=>window.clearTimeout(id)
+  },[settleKey,effectiveScale,hasWin])
+  const skipAnimation=()=>{
+    setSkippedKey(settleKey)
+    setAnimating(false)
+  }
+  const winSeats=new Set(r.wins.map(w=>w.seat))
+  return <section className={'mj-end'+(animate?' mj-end-animated':' mj-end-static')+(r.suddenDeath?' is-decider':'')} data-testid="mj-end"
+    data-settle-kind={hasWin?'win':'draw'}
+    data-sudden-death={r.suddenDeath?'true':undefined}
+    style={{'--motion-scale':effectiveScale} as CssVars}>
     <div className="mj-settle">
       <div className="mj-settle-body" role="region" tabIndex={0} aria-label="本局得分明细">
-        <div className="mj-kicker">{done?'四 局 终 场':'第 '+log.length+' 局 · '+r.finish}</div>
-        <h2>{done?who:r.wins.at(-1)?.patterns[0]??'流局'}</h2>
-        <div className="mj-scores">{seats.map(i=><div key={i} className={points[i]>points[other(i)]?'leader':''}>
+        <div className="mj-settle-top">
+          <div className="mj-kicker">{r.suddenDeath?'平 分 决 胜 局':done?'四 局 终 场':'第 '+log.length+' 局 · '+r.finish}</div>
+          {animating&&<button type="button" className="mj-skip-settle" onClick={skipAnimation}>跳过动画</button>}
+        </div>
+        <h2>{done?who:lastWin?.patterns[0]??'流局'}</h2>
+        {hasWin?<div className="mj-pattern-ribbon" data-testid="mj-patterns" aria-label="本局胡牌牌型">
+          {r.suddenDeath&&<span className="mj-pattern-chip decider" style={{'--step-i':0} as CssVars}>一锤定音</span>}
+          <span className="mj-pattern-chip accent" style={{'--step-i':r.suddenDeath?1:0} as CssVars}>{names[lastWin.seat]} · {lastWin.source}</span>
+          {lastWin.patterns.map((name,i)=><span key={name} className="mj-pattern-chip" style={{'--step-i':i+(r.suddenDeath?2:1)} as CssVars}>{name}</span>)}
+          <span className="mj-pattern-chip gold" style={{'--step-i':lastWin.patterns.length+(r.suddenDeath?2:1)} as CssVars}>+{lastWin.points} 分</span>
+        </div>:<div className="mj-pattern-ribbon draw" data-testid="mj-draw-reveal">
+          <span className="mj-pattern-chip" style={{'--step-i':0} as CssVars}>{r.suddenDeath?'决胜亮牌':'流局亮牌'}</span>
+          <span className="mj-pattern-chip quiet" style={{'--step-i':1} as CssVars}>{r.payments.length?'杠分照常计入':'双方 0 分'}</span>
+        </div>}
+        {tieBreak&&decider&&<p className="mj-tie-note" data-testid="mj-tie-note">
+          {wait?'已发起决胜加赛，等待对方确认。':r.ready[other(seat)]?`${names[other(seat)]}邀你加赛决胜局（重发牌、不追胡，先胡者胜）`:'四局总分相同，可选择加赛一局决胜局（重发牌、不追胡，先胡者胜）。'}
+        </p>}
+        <div className="mj-scores">{seats.map(i=><div key={i} className={(points[i]>points[other(i)]?'leader ':'')+(animate&&r.points[i]>0?'mj-score-bump':'')}>
           <span>{names[i]} · 总分</span><strong>{points[i]}</strong><small>本局 +{r.points[i]}</small></div>)}</div>
-        {r.payments.length?<ScoreLedger round={r} names={names}/>:<p>没人胡，也没人开杠，这一局双方都得 0 分。</p>}
-        {seats.map(i=><section key={i} className="mj-hand-readout"><strong>{names[i]}</strong>
-          <HandView round={first&&r.wins[0].seat===i&&r.wins[1]?.seat!==i?first:r} side={i}/></section>)}
-        {done&&<><h3>四局战报</h3><div className="mj-rounds">
-          {log.map((row,i)=><span key={i}>第{i+1}局<b>{row.points[0]} ∶ {row.points[1]}</b></span>)}</div>
+        {r.payments.length?<ScoreLedger round={r} names={names} animate={animate}/>:<p>没人胡，也没人开杠，这一局双方都得 0 分。</p>}
+        {seats.map(i=>{
+          const handRound=first&&r.wins[0].seat===i&&r.wins[1]?.seat!==i?first:r
+          const reveal=animate?(winSeats.has(i)?'win':'draw'):'static'
+          const waitList=drawWaits?.[i]??[]
+          return <section key={i} className={'mj-hand-readout'+(winSeats.has(i)?' is-winner':'')}>
+            <div className="mj-hand-owner">
+              <strong>{names[i]}</strong>
+              {!hasWin&&<small className="mj-draw-tag">{waitList.length?'听 '+waitList.slice(0,3).map(w=>nameOf(w.face)).join('、')+(waitList.length>3?'…':''):'未听牌'}</small>}
+            </div>
+            <HandView round={handRound} side={i} reveal={reveal} scale={effectiveScale}/>
+          </section>
+        })}
+        {done&&<><h3>{log.length>4?'五局战报（含决胜局）':'四局战报'}</h3><div className={'mj-rounds'+(log.length>4?' five':'')}>
+          {log.map((row,i)=><span key={i}>{row.suddenDeath?'决胜局':'第'+(i+1)+'局'}<b>{row.points[0]} ∶ {row.points[1]}</b></span>)}</div>
           <p>自摸 {stats.self.join(' ∶ ')}　点炮 {stats.guns.join(' ∶ ')}　大牌 {stats.big.join(' ∶ ')}</p></>}
       </div>
       <div className="mj-line-buttons">
         <button className="mj-btn quiet" onClick={home}>回大厅</button>
         <button className="mj-btn jade" onClick={review}>双视角复盘</button>
-        {done?<button className="mj-btn gold" disabled={busy} onClick={rematch}>再来一场</button>:
+        {tieBreak&&decider&&<button className="mj-btn red" disabled={busy||wait} onClick={decider}>
+          {wait?'等对方确认':r.ready[other(seat)]?'接受决胜加赛':'加赛决胜局'}</button>}
+        {done?<button className={'mj-btn '+(tieBreak&&decider?'quiet':'gold')} disabled={busy} onClick={rematch}>再来一场</button>:
           <button className="mj-btn gold" disabled={busy||wait} onClick={ready}>{wait?'等对方准备':'准备下一局'}</button>}
       </div>
     </div>

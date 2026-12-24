@@ -43,7 +43,7 @@ async function serve(route) {
   }
   if (/^\/(?:darkroom\/)?fonts\/[\w-]+\.woff2$/.test(path)) return route.fulfill({ path: 'public' + path })
   if (!assets.has(path)) return route.fulfill({ status: 404 })
-  const contentType = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html'
+  const contentType = path.endsWith('.webp') ? 'image/webp' : path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html'
   return route.fulfill({ body: assets.get(path), contentType })
 }
 

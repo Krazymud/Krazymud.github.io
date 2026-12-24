@@ -1,7 +1,9 @@
 import { memo, type CSSProperties, type ReactNode } from 'react'
 import { allFaces, nameOf, rank, suit, type Face } from './rules'
 
-const blue='#142f52', green='#006753', red='#ba3029', milk='#fff4d2', brass='#dbb670'
+import type { TileBack } from './tableStyle'
+
+const blue='#122c4c', green='#00644f', red='#b6261c', milk='#fff4d2'
 const repeat=(n:number,draw:(i:number)=>ReactNode)=>Array.from({length:n},(_,i)=><g key={i}>{draw(i)}</g>)
 
 // Lettering is drawn with brush-shaped paths, so the faces are the same on
@@ -79,20 +81,54 @@ function Honor({f}:{f:Face}){
     fontWeight="bold" fill={f===32?green:blue} stroke={f===32?green:blue} strokeWidth="1">{char}</text>
 }
 
-export function TileSymbols(){
+// Each back is one stamped die. The same die is used on hidden hands,
+// turning tiles, the opening fan and the detail picker.
+export function BackArt({back}:{back:TileBack}){
+  return <g stroke="url(#mj-foil)" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" fill="none">
+    <rect x="4" y="4" width="64" height="90" rx="7" strokeWidth="1.1"/>
+    <path d="M18 8H54Q54 18 64 18V80Q54 80 54 90H18Q18 80 8 80V18Q18 18 18 8Z"/>
+    <path d="M22 15H30L36 10L42 15H50M22 83H30L36 88L42 83H50" strokeWidth="1"/>
+    <path fill="url(#mj-foil)" stroke="none" d="M36 14l3 3-3 3-3-3ZM36 78l3 3-3 3-3-3Z"/>
+    <g transform="translate(36 49)">
+      <circle r="22.5" strokeWidth=".88"/>
+      {back==='jade'?<>
+        {repeat(8,i=><path d="M0 -20Q-8 -14 0 -6Q8 -14 0 -20ZM0 -16V-10" transform={'rotate('+i*45+')'}/>)}
+        <circle r="4"/><circle r="1.35" fill="url(#mj-foil)"/>
+      </>:back==='bamboo'?<>
+        <path strokeWidth="2.6" d="M-9 18L-5 5M-4 2L1 -11M2 -14L4 -19M-7 3L-1 5M-2 -14L5 -11"/>
+        <path d="M-5 5Q-13 3 -17 -9M-1 -7Q6 -14 16 -11M-4 4Q5 3 12 11"/>
+        <path fill="url(#mj-foil)" stroke="none" d="M-16 -8Q-6 -6 -7 1Q-12 -1 -16 -8M-13 0Q-19 2 -17 12L-12 4ZM4 -10Q12 -10 16 -3Q9 -3 4 -10M4 -9Q10 -4 6 1Q3 -3 4 -9M6 5Q6 15 2 18Q0 12 6 5M9 7Q16 4 19 8L14 10Z"/>
+      </>:back==='amber'?<>
+        {repeat(5,i=><path d="M0 -4C-12 -9 -8 -21 0 -17C8 -21 12 -9 0 -4ZM0 -5L-2 -11M0 -5L2 -11" transform={'rotate('+i*72+')'}/>)}
+        <circle r="2.8"/>
+      </>:<>
+        <path d="M-19 -4H-9C1 -4 -4 -14 -10 -10M-14 -12H-4C-1 -21 14 -19 10 -10C18 -12 20 -4 13 -4H3"/>
+        {[0,4,8,12].map((y,i)=><path key={i} transform={'translate(0 '+y+')'} d={i===3?'M-12 1Q-5 -4 1 2T12 1':'M-18 1Q-8 -4 1 2T18 1'}/>)}
+      </>}
+    </g>
+    <path d="M16 22L23 24L15 30ZM56 22L49 24L57 30ZM16 76L23 74L15 68ZM56 76L49 74L57 68Z" fill="url(#mj-foil)" stroke="none"/>
+  </g>
+}
+
+export function TileSymbols({back='jade'}:{back?:TileBack}){
   return <svg width="0" height="0" aria-hidden="true" className="mj-defs">
     <defs>
+      <linearGradient id="mj-gold" x1="0" x2="1" y2=".3"><stop stopColor="#c2964b"/><stop offset=".5" stopColor="#fff0bb"/><stop offset="1" stopColor="#a16b3c"/></linearGradient>
+      <linearGradient id="mj-bronze" x1="0" y1="0" x2="1" y2="1">
+        <stop stopColor="#fff3bb"/><stop offset=".09" stopColor="#9c6028"/>
+        <stop offset=".18" stopColor="#f5ce83"/><stop offset=".26" stopColor="#fff2b8"/>
+        <stop offset=".38" stopColor="#b57535"/><stop offset=".46" stopColor="#efc57e"/>
+        <stop offset=".52" stopColor="#a7662c"/><stop offset="1" stopColor="#684626"/>
+      </linearGradient>
+      <linearGradient id="mj-foil" gradientUnits="userSpaceOnUse" x1="0" y1="-12" x2="62" y2="92">
+        <stop stopColor="#ffefb4"/><stop offset=".28" stopColor="#edc183"/>
+        <stop offset=".54" stopColor="#fff1b4"/><stop offset=".85" stopColor="#dba662"/><stop offset="1" stopColor="#f7db94"/>
+      </linearGradient>
       {allFaces.map(f=><symbol id={'mj-t'+f} key={f} viewBox="0 0 72 98">
         {suit(f)===0?<Wan n={rank(f)}/>:suit(f)===1?<Coins n={rank(f)}/>:suit(f)===2?<Bamboo n={rank(f)}/>:<Honor f={f}/>}
       </symbol>)}
       <symbol id="mj-back" viewBox="0 0 72 98">
-        <g stroke={brass} strokeWidth="1.5" fill="none">
-          <rect x="5" y="5" width="62" height="88" rx="6"/>
-          <path d="M20 9H52Q52 20 63 20V78Q52 78 52 89H20Q20 78 9 78V20Q20 20 20 9Z"/>
-          <circle cx="36" cy="49" r="20"/>
-          <g transform="translate(36 49)">{repeat(4,i=><path transform={'rotate('+i*90+')'} d="M0 -28L4 -24L0 -20L-4 -24Z M0 -16L9 -7V-3L0 6L-9 -3V-7Z"/>)}</g>
-          <path d="M29 15H43M29 83H43"/>
-        </g>
+        <BackArt back={back}/>
       </symbol>
     </defs>
   </svg>
@@ -101,7 +137,7 @@ export function TileSymbols(){
 export const Piece=memo(function Piece({f,small=false,style}:{f:Face|null;small?:boolean;style?:CSSProperties}){
   const icon=f===null?'#mj-back':'#mj-t'+f
   return <span className={'mj-piece'+(small?' mj-flat':'')+(f===null?' is-back':'')} style={style} aria-hidden="true">
-    {!small&&<><span className="mj-edge"/><span className="mj-side"/><span className="mj-side right"/>
+    {!small&&<><span className="mj-crown"/><span className="mj-edge"/><span className="mj-side"/><span className="mj-side right"/>
       <span className="mj-reverse"><svg><use href="#mj-back"/></svg></span></>}
     <span className="mj-cap"><svg><use href={icon}/></svg></span>
   </span>

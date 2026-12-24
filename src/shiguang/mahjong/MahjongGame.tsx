@@ -1,8 +1,11 @@
 import { Component, useEffect, useState } from 'react'
 import type { TableChannel } from '../../vault/tableChannel'
-import { Felt, Hero, Icon, Landscape } from './Art'
-import { Board } from './Board'
-import { record, type Match } from './engine'
+import { Felt, Hero, Icon } from './Art'
+import { Brocade } from './Brocade'
+import { Board, type BoardFeel } from './Board'
+import { chaseInsight, record, type Match } from './engine'
+import { useTableFeel } from './motion'
+import { OPPONENTS, opponentById, readOpponent, saveOpponent, type OpponentId } from './opponents'
 import { useTableAudio } from './tableAudio'
 import { SoundPanel } from './SoundPanel'
 import { Guide } from './Guide'
@@ -11,34 +14,47 @@ import { complete, type LocalMode } from './room'
 import { other, type Pair, type Seat } from './rules'
 import { TileSymbols } from './Tiles'
 import { useTable, type TableModel } from './useTable'
+import { LookPanel, Panorama, TableTrim } from './Scenery'
+import { useTableStyle } from './tableStyle'
 import './mahjong.css'
 import './guide.css'
+import './scenery.css'
 
 interface Props {
   io: TableChannel
   preferred: Seat
   network: boolean
   sharedOutfit?: string | null
+  catLevel?: number
   back?: () => void
   lock?: () => void
 }
 
-type Panel='audio'|'learn'|'rules'|'rivers'|'records'|'history'|'leave'|'close'|LocalMode
-const titles:Record<Panel,string>={audio:'牌桌声音',learn:'正宗场指南',rules:'正宗场指南',rivers:'牌河',records:'双视角复盘',history:'双人战报',
+type Panel='style'|'audio'|'learn'|'rules'|'rivers'|'records'|'history'|'leave'|'close'|LocalMode
+const titles:Record<Panel,string>={style:'牌桌外观',audio:'牌桌声音',learn:'正宗场指南',rules:'正宗场指南',rivers:'牌河',records:'双视角复盘',history:'双人战报',
   leave:'暂时离桌',close:'收起牌桌',pass:'开始同机轮打',practice:'开始陪练'}
 const pairNames:Pair<string>=['女生','男生']
-function seatNames(practice:boolean,me:Seat):Pair<string>{
+function seatNames(practice:boolean,me:Seat,opponent?:OpponentId):Pair<string>{
   if(!practice)return pairNames
-  return me===0?['我','阿竹']:['阿竹','我']
+  const partner=opponentById(opponent).name
+  return me===0?['我',partner]:[partner,'我']
 }
-function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;offline:boolean}){
+function TableLobby({model,open,offline,partner,pickPartner}:{
+  model:TableModel;open:(p:Panel)=>void;offline:boolean;partner:OpponentId;pickPartner:(id:OpponentId)=>void
+}){
   const {local,room,mySeat,status,preferred,send,busy}=model
   const inProgress=room&&room.state!=='closed'&&!complete(room)
   const online=status==='online'
+  const activePartner=opponentById(partner)
   const onLocal=(mode:LocalMode)=>{
     if(local&&local.game.round.phase!=='done')open(mode)
-    else model.newLocal(mode)
+    else model.newLocal(mode,mode==='practice'?partner:undefined)
   }
+  const resumeLabel=local
+    ? (local.game.round.phase==='done'?'上桌战报':'继续本机牌局')+' · '+
+      (local.mode==='pass'?'轮打':opponentById(local.opponent).name)+
+      (local.game.round.suddenDeath?' 决胜局':' 第 '+(local.game.past.length+1)+' 局')
+    : ''
   return <main className="mj-lobby" data-testid="mj-lobby">
     <div className="mj-lobby-stage">
       <Hero/>
@@ -63,11 +79,22 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
             </>}
           </>}
           <div className="mj-line-buttons">
-            <button className="mj-btn jade" disabled={!model.restored} onClick={()=>onLocal('practice')}>与阿竹练习</button>
+            <button className="mj-btn jade" disabled={!model.restored} onClick={()=>onLocal('practice')}>与{activePartner.name}练习</button>
             <button className="mj-btn quiet" disabled={!model.restored} onClick={()=>onLocal('pass')}>同机轮打</button>
           </div>
+          <div className="mj-opponents" role="group" aria-label="选择陪练对手" data-testid="mj-opponents">
+            <div className="mj-opponent-row">
+              {OPPONENTS.map(op=><button key={op.id} type="button" className="mj-op-chip"
+                aria-pressed={op.id===partner}
+                onClick={()=>pickPartner(op.id)}>
+                <i style={{background:op.accent}} aria-hidden="true">{op.badge}</i>
+                <span>{op.name}</span>
+              </button>)}
+            </div>
+            <small className="mj-op-desc">{activePartner.tag} · {activePartner.summary}</small>
+          </div>
           {local&&<button className="mj-resume" onClick={model.resumeLocal}>
-            {local.game.round.phase==='done'?'上桌战报':'继续本机牌局'} · {local.mode==='pass'?'轮打':'陪练'}第 {local.game.past.length+1} 局 <Icon name="next"/></button>}
+            {resumeLabel} <Icon name="next"/></button>}
         </div>
         <p className="mj-lobby-note">{offline?'离线试玩 · 仅存本机':online?
           inProgress?'同一牌桌会自动同步，两人各用一台设备。':'由'+pairNames[preferred]+'席开桌，对方从另一台设备入座。':
@@ -82,13 +109,14 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
   </main>
 }
 
-function MatchView({m,g,names,tap,open,sharedOutfit}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];open:(p:Panel)=>void;sharedOutfit?:string|null}){
+function MatchView({m,g,names,tap,onProp,open,sharedOutfit,catLevel,feel,partner}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];onProp:ReturnType<typeof useTableAudio>['prop'];open:(p:Panel)=>void;sharedOutfit?:string|null;catLevel:number;feel:BoardFeel;partner:OpponentId}){
   const r=g.round
   const disabled=m.busy||m.page==='live'&&m.status!=='online'
   return r.phase==='result'||r.phase==='done'?
     <Settlement game={g} seat={m.seat} names={names} busy={disabled} ready={()=>m.act({type:'next'})}
-      review={()=>open('records')} home={m.home}
-      rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice')}/>:
+      decider={()=>m.act({type:'decider'})}
+      review={()=>open('records')} home={m.home} scale={feel.scale}
+      rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice',m.mode==='practice'?(m.opponent??partner):undefined)}/>:
     m.cover?<div className="mj-cover" data-testid="mj-cover">
       <div className="mj-seal">席</div>
       <p className="mj-kicker">同 机 轮 打</p>
@@ -96,14 +124,19 @@ function MatchView({m,g,names,tap,open,sharedOutfit}:{m:TableModel;g:Match;names
       <p>牌已盖好，请另一位暂时移开视线。</p>
       <button className="mj-btn gold" onClick={()=>m.shield(false)}>我是{names[m.seat]}，看牌</button>
     </div>:
-    <Board g={g} seat={m.seat} names={names} act={m.act} disabled={disabled} tap={tap} details={()=>open('rivers')} sharedOutfit={sharedOutfit}/>
+    <Board g={g} seat={m.seat} names={names} act={m.act} disabled={disabled} tap={tap} onProp={onProp} details={()=>open('rivers')} sharedOutfit={sharedOutfit} catLevel={catLevel} feel={feel}/>
 }
 
-function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
+function Game({io,network,preferred,sharedOutfit,catLevel,back,lock}:Props){
   const m=useTable(io,network,preferred)
-  const sfx=useTableAudio(m.game)
+  const look=useTableStyle()
+  const feel=useTableFeel()
+  const sfx=useTableAudio(m.game,look.scene.id,look.back)
+  const effectiveCatLevel=catLevel??(network?1:2)
+  const [partner,setPartner]=useState<OpponentId>(readOpponent)
+  const pickPartner=(id:OpponentId)=>{setPartner(id);saveOpponent(id)}
   const [panel,setPanel]=useState<Panel|null>(null)
-  const names=seatNames(m.mode==='practice',m.seat)
+  const names=seatNames(m.mode==='practice',m.seat,m.opponent??partner)
   const close=()=>{setPanel(null);m.pause(false)}
   const open=(id:Panel)=>{setPanel(id);m.pause(true)}
   const {game:g,room}=m
@@ -120,29 +153,45 @@ function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
     else open('leave')
   }
   const live=m.page==='live'||inLobby&&network
-  return <div className={'mj-game'+(g?' in-play':'')} data-testid="mahjong-game"
+  const playing=g&&!m.cover&&g.round.phase!=='result'&&g.round.phase!=='done'
+  const boardFeel:BoardFeel={pace:feel.feel.pace,haptics:feel.feel.haptics,scale:feel.scale}
+  const chase=g&&playing?chaseInsight(g):null
+  const chaseMood=chase?(g?.round.chaseTurns===null?'decide':chase.finalCycle?'final':'active'):undefined
+  const suddenDeath=Boolean(g?.round.suddenDeath)
+  return <div className={'mj-game'+(g?' in-play':'')+(playing?' at-table':'')+(inLobby?' in-lobby':'')} data-testid="mahjong-game"
+    data-scene={look.scene.id} data-back={look.back} data-weather={look.preferences.motion?'on':'off'}
+    data-pace={feel.scale===0?'instant':feel.feel.pace}
+    data-chase={chaseMood}
+    data-sudden-death={suddenDeath?'true':undefined}
     onPointerDownCapture={e=>{if(e.pointerType==='mouse')sfx.unlock()}}
     onPointerUpCapture={e=>{if(e.pointerType!=='mouse')sfx.unlock()}}
     onKeyDownCapture={()=>sfx.unlock()}>
-    <TileSymbols/>
-    <div className="mj-rail" aria-hidden="true"><i/><i/><i/><i/></div>
-    <div className="mj-surface"><Felt/><Landscape/></div>
+    <TileSymbols back={look.back}/>
+    <Panorama scene={look.scene.id} motion={look.preferences.motion}/>
+    <div className="mj-furnishing" aria-hidden="true">
+      <TableTrim/>
+      <div className="mj-surface"><Felt/><Brocade scene={look.scene.id}/><div className="mj-wash"/></div>
+    </div>
     <header className="mj-top">
       {(!inLobby||back)&&<button type="button" className="mj-ico" aria-label={inLobby?'返回拾光':'返回麻将大厅'} onClick={leave}>
         <Icon name="back"/></button>}
       <div className="mj-label"><strong>{inLobby?'拾光':'双人麻将'}</strong><small>{g?'正宗场':'雀  室'}</small></div>
-      {g&&<span className="mj-hand-no">第 {g.past.length+1} / 4 局</span>}
+      {g&&<span className={'mj-hand-no'+(suddenDeath?' is-decider':'')}>{suddenDeath?'决 胜 局':`第 ${g.past.length+1} / 4 局`}</span>}
       <span className="mj-space"/>
       {live&&<button className={'mj-status '+m.status} onClick={()=>void m.refresh()} disabled={m.busy} aria-label="刷新牌桌">
         <i/>{m.busy?'保存中':({online:'在线',offline:'重连',loading:'连接中',unavailable:'离线'})[m.status]}</button>}
+      <button type="button" className="mj-ico mj-change-view" aria-label="牌桌外观"
+        title={'牌桌外观 · '+look.scene.name} onClick={()=>open('style')}>
+        <Icon name="view"/><span>{look.scene.name}</span>
+      </button>
       <button type="button" className="mj-ico" aria-label="牌桌声音" title="配乐、报牌与音效" onClick={()=>open('audio')}><Icon name={Object.values(sfx.levels).some(Boolean)?'sound':'mute'}/></button>
       {!inLobby&&<button type="button" className="mj-ico" aria-label="玩法与番型" title="查规则、番型和计分" onClick={()=>open('rules')}><Icon name="book"/></button>}
       {lock&&<button type="button" className="mj-ico" aria-label="锁上" onClick={lock}><Icon name="lock"/></button>}
     </header>
     {m.alert&&<div role="alert" className="mj-alert">{m.alert}</div>}
     {m.page==='live'&&m.status!=='online'&&<button className="mj-alert retry" onClick={()=>void m.refresh()}>暂时离线，牌局已暂停 · 重试连接</button>}
-    {inLobby?<TableLobby model={m} open={open} offline={!network}/>:
-      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap} sharedOutfit={sharedOutfit}/>:
+    {inLobby?<TableLobby model={m} open={open} offline={!network} partner={partner} pickPartner={pickPartner}/>:
+      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap} onProp={sfx.prop} sharedOutfit={sharedOutfit} catLevel={effectiveCatLevel} feel={boardFeel} partner={partner}/>:
         <div className="mj-cover" data-testid="mj-invite">
           <div className="mj-seal">邀</div>
           <div className="mj-kicker">正 宗 场</div>
@@ -151,7 +200,7 @@ function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
           <button className="mj-btn quiet" onClick={()=>open('close')}>取消邀请</button>
         </div>}
     {panel&&<Popup title={titles[panel]} close={close}>
-      {panel==='audio'?<SoundPanel mix={sfx}/>:panel==='rules'||panel==='learn'?<Guide start={panel==='learn'?'新手教程':'牌桌规则'}
+      {panel==='style'?<LookPanel look={look} feel={feel}/>:panel==='audio'?<SoundPanel mix={sfx}/>:panel==='rules'||panel==='learn'?<Guide start={panel==='learn'?'新手教程':'牌桌规则'}
         round={m.cover?undefined:g?.round} seat={m.seat}/>:panel==='history'?<History items={room?.history??[]} names={pairNames}/>:
         panel==='rivers'&&g?<Rivers r={g.round} names={names} seat={m.seat}/>:
         panel==='records'&&g?<Records hands={[...g.past,record(g)]} names={names}/>:
@@ -166,7 +215,7 @@ function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
         </>:panel==='pass'||panel==='practice'?<>
           <p>本机还有未打完的对局。重新开局将替换这份进度，联机牌桌不受影响。</p>
           <div className="mj-line-buttons"><button className="mj-btn" onClick={close}>取消</button>
-            <button className="mj-btn gold" onClick={()=>{close();m.newLocal(panel)}}>重新开局</button></div>
+            <button className="mj-btn gold" onClick={()=>{close();m.newLocal(panel,panel==='practice'?partner:undefined)}}>重新开局</button></div>
         </>:null}
     </Popup>}
   </div>

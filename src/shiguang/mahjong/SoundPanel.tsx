@@ -4,8 +4,9 @@ import type { Seat } from './rules'
 
 const rows:[Bus,string,string][]=[
   ['music','牌桌配乐',''],
+  ['ambience','场景环境音',''],
   ['voice','中文报牌','随座位切换，大牌有专属语气'],
-  ['effects','牌桌音效','摸打、碰杠、胡牌和猫叫'],
+  ['effects','牌桌音效','摸打材质、碰杠、互动和猫叫'],
 ]
 const extras=[
   {label:'补杠',call:'杠',added:true},
@@ -32,7 +33,7 @@ export function SoundPanel({mix}:{mix:ReturnType<typeof useTableAudio>}){
         {bus==='music'?<div className="mj-now-playing">
           <span aria-live="polite">《{mix.track.title}》</span>
           <button type="button" aria-label="下一首配乐" disabled={!mix.levels.music} onClick={mix.nextTrack}>下一首</button>
-        </div>:<small>{note}</small>}
+        </div>:bus==='ambience'?<small>{mix.ambienceLabel}</small>:<small>{note}</small>}
       </div>
       <button role="switch" aria-checked={!!mix.levels[bus]} aria-label={label}
         onClick={()=>mix.toggle(bus)}>{mix.levels[bus]?'开':'关'}</button>

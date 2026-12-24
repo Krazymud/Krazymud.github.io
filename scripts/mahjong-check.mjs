@@ -94,7 +94,7 @@ async function client(phone){
       }
       if(/^\/(?:darkroom\/)?fonts\/[\w-]+\.woff2$/.test(path))return r.fulfill({path:'public'+path})
       const file=files.get(path==='/'?'/index.html':path)
-      if(file)return send(200,file,path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.mp3')?'audio/mpeg':'text/html')
+      if(file)return send(200,file,path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.mp3')?'audio/mpeg':path.endsWith('.webp')?'image/webp':'text/html')
       return send(404,'')
     }
     if(u.origin!=='https://fixture.cos.local.myqcloud.com')return r.abort()
@@ -173,11 +173,31 @@ async function push(p,name){
   const rect=await tile.boundingBox()
   const x=rect.x+rect.width/2, y=rect.y+rect.height/2
   const revision=version
+  // Long-press magnification loupe opens and closes without committing a discard.
+  await p.mouse.move(x,y);await p.mouse.down()
+  await p.getByTestId('mj-loupe').waitFor()
+  await p.getByTestId('mj-loupe').getByText(name,{exact:true}).waitFor()
+  await wait(p)
+  await shot(p,'loupe')
+  await p.mouse.up()
+  await p.getByTestId('mj-loupe').waitFor({state:'hidden'})
+  assert.equal(version,revision,'long-press loupe must not discard')
+  // Horizontal scrub across neighboring tiles selects without discarding.
   await p.mouse.move(x,y);await p.mouse.down()
   await p.mouse.move(x-48,y-12,{steps:5});await p.mouse.up()
   await wait(p)
   assert.equal(version,revision,'sliding over neighboring tiles must not discard')
   assert.equal(await tile.getAttribute('aria-pressed'),'false')
+  // Drag into the felt and pull back to recall safely.
+  await p.mouse.move(x,y);await p.mouse.down()
+  await p.mouse.move(board.x+board.width*.39,board.y+board.height*.74,{steps:10})
+  assert.equal(await p.getByTestId('mj-board').getAttribute('data-push'),'release')
+  await p.mouse.move(x,y,{steps:8})
+  assert.equal(await p.getByTestId('mj-board').getAttribute('data-push'),'recall')
+  await p.mouse.up()
+  await wait(p)
+  assert.equal(version,revision,'pulling a dragged tile back must recall safely')
+  // Push into the felt and release to discard.
   await p.mouse.move(x,y);await p.mouse.down()
   await p.mouse.move(board.x+board.width*.39,board.y+board.height*.74,{steps:12})
   assert.equal(await p.getByTestId('mj-board').getAttribute('data-push'),'release')
@@ -194,6 +214,10 @@ const checkFit=async p=>{
       if(el.matches('button')&&!el.disabled&&!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))issues.push(el.className+' '+el.innerText+' covered by '+document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.className)
       if(el.matches('.mj-top button,.mj-action-list button,.mj-settle .mj-btn')&&el.scrollWidth>el.clientWidth+1)issues.push(el.innerText+' overflow')
     }
+    const edge=root.querySelector('.mj-rack.near .mj-edge')
+    if(edge&&edge.getBoundingClientRect().height<1)issues.push('flat tile edge')
+    const top=[...root.querySelectorAll('.mj-top button')].map(e=>e.getBoundingClientRect())
+    if(top.some((r,i)=>i && top[i-1].right>r.left+.1))issues.push('top controls overlap')
     const sheet=root.querySelector('.mj-settle-body')
     if(sheet&&(sheet.scrollWidth>sheet.clientWidth+1||sheet.clientHeight<120))issues.push('score sheet overflow')
     if(root.scrollWidth>innerWidth+1)issues.push('screen overflow')
@@ -317,6 +341,21 @@ try{
   await press(b,'关闭')
   assert.equal(version,0,'reading the guide must not open or change a table')
   console.log('Tutorial, sample arithmetic, separate kong points, cap and catalogue passed')
+  const appearance=async (p,scene,back)=>{
+    await press(p,'牌桌外观')
+    await press(p,scene)
+    if(back)await press(p,back)
+    await press(p,'关闭')
+  }
+  for(const [width,height] of [[320,568],[390,844],[640,360]]){
+    await b.setViewportSize({width,height})
+    await wait(b)
+    await checkFit(b)
+  }
+  await b.setViewportSize({width:390,height:844})
+  await appearance(a,'江南雨夜')
+  await appearance(b,'雪夜围炉','青瓷')
+  assert.equal(version,0,'table preferences must stay on device')
   await press(a,'开桌邀请对方')
   await a.getByTestId('mj-invite').waitFor()
   const dragons=[31,31,31,32,32,32,33,33,33,14,14,6,7,8]
@@ -336,6 +375,23 @@ try{
   console.log('Shared wardrobe reached both seats on both devices without replacing local preferences')
   for(const name of ['七万','八万','九万'])await handButton(a,name).click()
   for(const name of ['一万','二万','三万'])await handButton(b,name).click()
+  const appearanceVersion=version
+  await press(b,'牌桌外观')
+  await press(b,'霓虹天台')
+  await press(b,'琥珀')
+  await press(b,'快速')
+  await press(b,'关闭')
+  await wait(b)
+  assert.equal(await b.getByTestId('mahjong-game').getAttribute('data-back'),'amber')
+  assert.equal(await b.getByTestId('mahjong-game').getAttribute('data-pace'),'fast')
+  assert.equal(await a.getByTestId('mahjong-game').getAttribute('data-scene'),'river')
+  assert.equal(await a.getByTestId('mahjong-game').getAttribute('data-pace'),'standard')
+  assert.equal(await b.getByTestId('mj-hand').locator('[aria-pressed=true]').count(),3)
+  assert.equal(await b.locator('.mj-walls [data-height]').evaluateAll(piles=>
+    piles.reduce((n,pile)=>n+Number(pile.dataset.height),0)),109)
+  assert.equal(version,appearanceVersion,'appearance must not send a move')
+  await checkFit(b)
+  console.log('Device-only scenes, back choices, selection and live wall passed')
   await wait(b);await shot(b,'mobile-swap')
   await onBoth(p=>press(p,'确认换牌'))
   await button(a,'自摸 +16').waitFor()

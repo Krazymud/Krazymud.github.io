@@ -2,7 +2,7 @@
 // No public vault responses, COS requests, tokens or user text pass through this cache.
 const prefix = 'shiguang-shell-'
 const name = prefix + shell.version
-const extras = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
+const extras = [...shell.scenery, '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png', '/fonts/shiguang-cover.woff2']
 
 // Native media needs byte seeks to reach each spoken call in a voice reel.

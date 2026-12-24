@@ -1,4 +1,4 @@
-import { createMatch, HANDS, newId, play, record, totals, type Match, type Move, type Step } from './engine'
+import { canDecideTie, createMatch, HANDS, newId, play, record, totals, type Match, type Move, type Step } from './engine'
 import { other, type Seat, type Pair } from './rules'
 import type { TableChannel } from '../../vault/tableChannel'
 
@@ -52,21 +52,25 @@ function valid(ok:unknown):asserts ok {
 }
 export function unpack(raw:unknown):Match{
   const x=raw as ReturnType<typeof pack>
-  valid(x&&typeof x.id==='string'&&(x.first===0||x.first===1)&&Array.isArray(x.rounds)&&x.rounds.length<=HANDS&&x.rounds.length>0)
+  valid(x&&typeof x.id==='string'&&(x.first===0||x.first===1)&&Array.isArray(x.rounds)&&x.rounds.length<=HANDS+1&&x.rounds.length>0)
   let g=createMatch(x.first,x.rounds[0].deck,x.id)
   for(const [i,r] of x.rounds.entries()){
     valid(Array.isArray(r.deck)&&Array.isArray(r.steps)&&r.steps.length<=300)
     if(i){
-      g=play(g,0,{type:'next'})
-      g=play(g,1,{type:'next'},r.deck)
+      const advance:Move={type:i===HANDS?'decider':'next'}
+      g=play(g,0,advance)
+      g=play(g,1,advance,r.deck)
     }
     for(const {seat,move} of r.steps as Step[]){
-      valid((seat===0||seat===1)&&move.type!=='next')
+      valid((seat===0||seat===1)&&move.type!=='next'&&move.type!=='decider')
       g=play(g,seat,move)
     }
   }
   valid(Array.isArray(x.ready)&&x.ready.length===2&&x.ready.every(v=>typeof v==='boolean')&&!(x.ready[0]&&x.ready[1]))
-  if(x.ready[0]||x.ready[1])g=play(g,x.ready[0]?0:1,{type:'next'})
+  if(x.ready[0]||x.ready[1]){
+    const voter:Seat=x.ready[0]?0:1
+    g=play(g,voter,{type:canDecideTie(g)?'decider':'next'})
+  }
   return g
 }
 
@@ -113,7 +117,10 @@ export function apply(room:Table|null,device:string,request:Request,op=newId()):
   if(request.type==='close')return {...next,match:null,state:'closed'}
   if(request.type!=='play'||!room.match||who===null)throw Error('请在原设备上继续')
   const match=play(room.match,who,request.move)
-  if(match.round.phase==='done')next.history=[summarize(match),...room.history].slice(0,12)
+  if(match.round.phase==='done'){
+    const entry=summarize(match)
+    next.history=[entry,...room.history.filter(item=>item.id!==match.id)].slice(0,12)
+  }
   return {...next,match}
 }
 
@@ -135,6 +142,7 @@ export function missingVote(before:Table|null,after:Table|null,device:string):Mo
     return {type:'swap',tiles:a.swaps[seat]}
   }
   if(a.phase==='result'&&a.ready[seat]&&!a.ready[op]&&!b.ready[seat]&&b.ready[op])return {type:'next'}
+  if(canDecideTie(before.match)&&canDecideTie(after.match)&&a.ready[seat]&&!a.ready[op]&&!b.ready[seat]&&b.ready[op])return {type:'decider'}
   return null
 }
 
@@ -142,7 +150,7 @@ function compatible(before:Table|null,latest:Table|null,req:Request){
   if(!latest||latest.id!==before?.id ||req.type!=='play')return false
   const m=latest.match,prev=before.match
   if(!m||!prev||m.past.length!==prev.past.length)return false
-  return (req.move.type==='swap'&&m.round.phase==='swap')||(req.move.type==='next'&&m.round.phase==='result')
+  return (req.move.type==='swap'&&m.round.phase==='swap')||(req.move.type==='next'&&m.round.phase==='result')||(req.move.type==='decider'&&canDecideTie(m))
 }
 
 // Only independent simultaneous decisions are re-applied. If a response was

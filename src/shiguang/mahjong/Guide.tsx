@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { choices, isTurn, type Round } from './engine'
 import { catalogue, examples, guideFans, lesson, outsider, practiceFaces, practiceWaits,
   rateText, scoreExample, waitNames, type Example } from './lessons'
+import { OPPONENTS } from './opponents'
 import { GUARD_WIN, KONG_POINTS, LIMIT, nameOf, type Face, type Seat } from './rules'
 import { ScoreMath } from './Scoring'
 import { Piece, Sample } from './Tiles'
@@ -140,13 +141,13 @@ function Lesson({open,progress}:{open:(tab:Tab)=>void;progress:ReturnType<typeof
 function Basics({open}:{open:(tab:Tab)=>void}){
   return <div className="mj-basics">
     <h3>一场打四局，最后比总分</h3>
-    <p>两个人轮流坐庄，各当两次庄家。谁得分就给谁加分，对方不用扣分。四局总分高的人赢，同分就平手。</p>
+    <p>两个人轮流坐庄，各当两次庄家。谁得分就给谁加分，对方不用扣分。四局总分高的人赢；若四局打完恰好平分，双方可以选择加赛一局<strong>决胜局</strong>。</p>
     <div className="mj-key-rule">能碰、能杠，不能吃。不用定缺，胡牌时万、筒、条三门都有也行。</div>
     <h3>第一局怎么打？</h3>
     <ol className="mj-sequence">
       <li><strong>认牌。</strong>万、筒、条各有一到九，叫数牌。东南西北中发白叫字牌。每种四张，共 136 张。</li>
       <li><strong>选换牌。</strong>庄家 14 张，另一人 13 张。第一次玩可以点「原手不换」，两边都保留原牌。都想换，就各选同一门的三张互换，比如一万、五万、八万。换牌时七种字牌算一门。</li>
-      <li><strong>摸一张，打一张。</strong>庄家先打。之后轮流摸打，系统帮你摸。点手牌先看提示，再点同一张或按出牌。也能推到桌心，看到「松手出牌」再松手。</li>
+      <li><strong>摸一张，打一张。</strong>庄家先打。之后轮流摸打，系统帮你摸。轻点、横向滑选或长按放大看牌，再点同一张、按出牌或向上推入桌心出牌（拖回原位可撤回）。</li>
       <li><strong>凑齐就胡。</strong>顺子、刻子、杠各算一组。凑齐四组，再配两张相同的牌做「将」就能胡。七对、十三幺另有胡法。这桌 0 番也能胡。</li>
     </ol>
     <details><summary>怎么认顺子、刻子和将？</summary>
@@ -174,7 +175,8 @@ function Basics({open}:{open:(tab:Tab)=>void}){
     </details>
     <details><summary>先胡就结束吗？六巡追胡怎么玩？</summary>
       <p><b>先记分。</b>第一个胡的人先拿分，取下胡进来的那张，亮出其余手牌，成为守方。对方可以「收桌」结束这一局，或花一枚追胡签继续打。每人四局合计只有一枚，用不完也不带到下一场。</p>
-      <p><b>再打六巡。</b>一巡就是两人各行动一次。追方先摸，双方最多各出六次牌。碰后出牌也算一次，杠后补摸不多占一次。守方的手牌一直公开，也可以换想胡的牌。</p>
+      <p><b>六盏灯逐巡熄灭。</b>一巡就是两人各行动一次。追方先摸，桌面上方会亮起六盏追胡灯，每走完一巡熄灭一盏，到第六巡最后一盏灯亮红提示「最后一巡」。碰后出牌算一次，杠后补摸不多占一次。守方的手牌一直公开，也可以换想胡的牌。</p>
+      <p><b>公开分差提示。</b>追胡抉择与进行期间，牌桌只根据公开总分自动算出追平和反超所需分数，方便判断冲大牌还是稳收桌。</p>
       <p><b>谁先再胡就结束。</b>追方照常算分，守方再胡固定加 {GUARD_WIN} 分。之前的胡分和杠分都保留，两人都没再胡就不再加胡分。</p>
       <div className="mj-chase-example">
         <strong>假设对方先得 3 分，你还没得分</strong>
@@ -184,13 +186,21 @@ function Basics({open}:{open:(tab:Tab)=>void}){
         <small>例子中双方都没有额外杠分。</small>
       </div>
     </details>
+    <details><summary>四局打完平分怎么办？决胜局怎么打？</summary>
+      <p><b>自愿加赛。</b>四局终场若双方总分相同，结算页会出现「加赛决胜局」按钮。联机需双方确认，本机陪练或轮打点一下即可开局；也可以直接「平分秋色」结束。</p>
+      <p><b>先胡者胜。</b>决胜局重新洗牌发牌，可正常换三张、碰杠。<b>决胜局不再追胡</b>，无论之前有没有剩追胡签，先胡牌的一方立即获胜并终场结算。</p>
+    </details>
     <details><summary>什么时候流局？哪些情况不能追？</summary>
-      <p>牌墙摸空后不能再碰或杠。最后打出的牌仍能接炮。没人胡，叫「流局」，已得的杠分保留。</p>
-      <p>庄家还没打出第一张就起手胡，按自摸算分，直接结算。首胡时牌墙已空，或另一方已用过追胡签，也不能追。</p>
+      <p>牌墙摸空后不能再碰或杠。最后打出的牌仍能接炮。没人胡，叫「流局」，双方亮出残手对照听牌，已得的杠分保留。</p>
+      <p>庄家还没打出第一张就起手胡，按自摸算分，直接结算。首胡时牌墙已空、另一方已用过追胡签，或处于平分决胜局，都不能追胡。</p>
+    </details>
+    <details><summary>五位个性陪练有什么区别？会偷看我的牌吗？</summary>
+      <p>大厅可以选择五位风格各异的陪练，全部严格只依据公开牌河、明副露与当前分差做决策，<b>绝不偷看你的暗牌或牌墙</b>：</p>
+      {OPPONENTS.map(op=><p key={op.id}><b>{op.name}（{op.tag}）</b>：{op.summary}。</p>)}
     </details>
     <details><summary>两台设备怎么开桌？离开后能接着打吗？</summary>
       <p>联机时，一人在主站点「开桌邀请对方」，另一人在自己的设备上进「双人麻将」点邀请。离桌后用原设备、原浏览器回来就能继续。清除浏览器数据会丢失座位标识。</p>
-      <p>「同机轮打」共用一台设备，看到换手提示再交给对方。「与阿竹练习」由电脑陪你打。两种玩法共用一个本机存档位。</p>
+      <p>「同机轮打」共用一台设备，看到换手提示再交给对方。「练习模式」由你选中的陪练陪打。两种玩法共用一个本机存档位。</p>
     </details>
     <button className="mj-advance" onClick={()=>open('新手教程')}>跟着示例牌打一次</button>
   </div>
@@ -255,7 +265,7 @@ function Scoring({open}:{open:(tab:Tab)=>void}){
     <details><summary>哪些能一起算？</summary>
       <p>碰碰胡可以和混一色一起算，清一色可以和七对一起算。七对、碰碰胡、平胡若有多种拆法，按这个先后顺序只选一项。</p>
       <p>四张一样称为一根，每根再翻一次。龙七对按七对加根计分。开杠时拿的杠分和胡牌时的根可以同时拿。</p>
-      <p>杠上花、杠上炮、抢杠胡和海底的加番，一次只算一种。直接拿满的牌型不会再叠加。追胡时，守方再次胡牌固定加 {GUARD_WIN} 分。</p>
+      <p>杠上花、杠上炮、抢杠胡和海底的加番，一次只算一种。直接拿满的牌型不会再叠加。追胡时，守方再次胡牌固定加 {GUARD_WIN} 分。平分决胜局不追胡，先胡即胜。</p>
     </details>
     <button className="mj-advance" onClick={()=>open('番型图鉴')}>查每种牌能翻几倍</button>
   </>
@@ -263,14 +273,16 @@ function Scoring({open}:{open:(tab:Tab)=>void}){
 
 function actionTip(r:Round,canKong:boolean){
   switch(r.phase){
-    case 'swap':return '选三张同一门的牌和对方换。不想拆开好牌，可以点「原手不换」。'
+    case 'swap':return r.suddenDeath?'决胜局不追胡、先胡者胜。选三张同一门互换，或点「原手不换」直接开局。':
+      '选三张同一门的牌和对方换。不想拆开好牌，可以点「原手不换」。'
     case 'chase':return '收桌就按当前得分结束这一局。用签后你先摸，最多各出六次牌。你胡了正常算分，对方再胡固定加 '+GUARD_WIN+' 分。'
     case 'reply':return canKong?'碰完要直接打牌。明杠先得 '+KONG_POINTS.明杠+' 分，还会从牌尾补一张。':
       '点「碰」把三张相同的牌摆出来，再打一张。点「过」就自己摸。'
     case 'discard':
       if(canKong)return '杠后从牌尾补一张。暗杠加 '+KONG_POINTS.暗杠+' 分，补杠加 '+KONG_POINTS.补杠+' 分，补杠时对方有机会抢杠胡。'
       if(r.drawn===null&&r.players[r.actor].melds.length)return '刚碰完，不用再摸。选一张不想留的牌，再点一次打出去。'
-      return '轮到你出牌。轻点手牌先看提示，再点一次打出去。看到「听」时，后面列出的牌都能让你胡。'
+      return r.suddenDeath?'决胜局不追胡，先胡即胜。轻点、滑选或长按放大看牌，再打出。':
+        '轮到你出牌。轻点手牌先看提示，再点一次打出去。看到「听」时，后面列出的牌都能让你胡。'
     default:return ''
   }
 }

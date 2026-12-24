@@ -68,14 +68,17 @@ export function observeAudio(disableWebAudio) {
           const e=tracked.get(this)
           e.maxReadyState=Math.max(this.readyState,e.maxReadyState)
           if(ev.type==='error'){e.error='media-'+this.error?.code;return}
+          // WebKit may emit its only playing event while a reused reel is
+          // still muted for the seek. Remember the event, but only measure
+          // from the first audible position after it, never during the seek.
+          if(ev.type==='playing')e.started=true
+          if(!e.started)return
           if(this.readyState<2||this.paused||this.seeking||this.muted||this.volume<=0)return
-          if(ev.type==='playing'){
-            e.offset??=this.currentTime
-            e.duration=this.duration
-          }
+          e.offset??=this.currentTime
+          e.duration=this.duration
           if(ev.type==='timeupdate'&&e.offset!==undefined)e.advance=Math.max(e.advance,this.currentTime-e.offset)
         }
-        for(const type of ['loadedmetadata','canplay','playing','timeupdate','error'])this.addEventListener(type,sample)
+        for(const type of ['loadedmetadata','canplay','playing','seeked','volumechange','timeupdate','error'])this.addEventListener(type,sample)
       }
       tracked.set(this,event)
       const result=play.call(this)

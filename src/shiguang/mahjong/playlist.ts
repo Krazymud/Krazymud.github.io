@@ -31,13 +31,20 @@ export function musicPlayer(ctx:AudioContext, destination:AudioNode,
   let pending:Promise<AudioBuffer>|null=null
   let warm:Promise<AudioBuffer>|null=null
   let timer:number|undefined
-  let enabled=false,disposed=false,offset=0,from=0
+  let enabled=false,disposed=false,offset=0,from=0,tempo=1
 
+  function applyTempo(node:AudioBufferSourceNode,rate:number){
+    if(!node.playbackRate)return
+    try{
+      if(typeof node.playbackRate.setTargetAtTime==='function')node.playbackRate.setTargetAtTime(rate,ctx.currentTime,.22)
+      else node.playbackRate.value=rate
+    }catch{ /* Ignore playbackRate quirks. */ }
+  }
   function stop(remember:boolean){
     window.clearTimeout(timer)
     pending=null
     if(current){
-      if(remember)offset=Math.max(0,ctx.currentTime-from)
+      if(remember)offset=Math.max(0,(ctx.currentTime-from)*tempo)
       current.onended=null
       current.stop()
       current.disconnect(destination)
@@ -65,9 +72,10 @@ export function musicPlayer(ctx:AudioContext, destination:AudioNode,
       if(offset>=data.duration)offset=0
       const source=ctx.createBufferSource()
       source.buffer=data
+      if(tempo!==1&&source.playbackRate)source.playbackRate.value=tempo
       source.connect(destination)
       source.onended=()=>{if(current===source)advance()}
-      from=ctx.currentTime-offset
+      from=ctx.currentTime-offset/tempo
       source.start(0,offset)
       current=source
       pending=null
@@ -77,7 +85,7 @@ export function musicPlayer(ctx:AudioContext, destination:AudioNode,
         const promise=load(queue.next)
         warm=promise
         void promise.catch(()=>{if(warm===promise)warm=null})
-      },Math.max(0,(data.duration-offset-5)*1000))
+      },Math.max(0,((data.duration-offset)/tempo-5)*1000))
     }).catch(()=>{
       if(pending===request)advance(true)
     })
@@ -88,6 +96,11 @@ export function musicPlayer(ctx:AudioContext, destination:AudioNode,
       enabled=on
       if(on)start()
       else{stop(true);warm=null}
+    },
+    setTempo(rate:number){
+      if(disposed||tempo===rate)return
+      tempo=rate
+      if(current)applyTempo(current,rate)
     },
     next(){advance()},
     dispose(){disposed=true;stop(false);warm=null},

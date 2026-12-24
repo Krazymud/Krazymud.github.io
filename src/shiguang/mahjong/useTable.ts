@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TableChannel } from '../../vault/tableChannel'
-import { createMatch, isTurn, newId, play, type Match, type Move } from './engine'
+import { canDecideTie, createMatch, isTurn, newId, play, type Match, type Move } from './engine'
+import { DEFAULT_OPPONENT, isOpponentId, opponentById, type OpponentId } from './opponents'
 import { decide } from './strategy'
 import { complete, empty, missingVote, pack, readTable, seatAt, transact, unpack, type LocalMode, type Request, type Snapshot } from './room'
 import { other, type Seat } from './rules'
 
-type Local = {mode:LocalMode;game:Match}
+type Local = {mode:LocalMode;game:Match;opponent?:OpponentId}
 type Page = 'lobby'|'local'|'live'
 
 function deviceId(){
@@ -44,8 +45,10 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
     let active=true
     io.loadLocal().then(value=>{
       if(!value||!active)return
-      const {mode,game}=value as {mode:LocalMode;game:unknown}
-      if(mode==='pass'||mode==='practice')setLocal({mode,game:unpack(game)})
+      const {mode,game,opponent}=value as {mode:LocalMode;game:unknown;opponent?:unknown}
+      if(mode==='pass'||mode==='practice'){
+        setLocal({mode,game:unpack(game),opponent:mode==='practice'?(isOpponentId(opponent)?opponent:DEFAULT_OPPONENT):undefined})
+      }
     }).catch(()=>{if(active)report('无法读取本机牌局，可重新开桌。')})
       .finally(()=>{if(active)setRestored(true)})
     return ()=>{active=false}
@@ -133,28 +136,32 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
     }
   },[connected,device,io,setSnap,snapshot,status])
 
-  const save=useCallback((mode:LocalMode,g:Match)=>{
-    setLocal({mode,game:g})
-    void io.saveLocal({mode,game:pack(g)}).catch(()=>report('此设备不能保存进度，离开前请留意。'))
+  const save=useCallback((mode:LocalMode,g:Match,opponent?:OpponentId)=>{
+    const partner=mode==='practice'?(opponent??DEFAULT_OPPONENT):undefined
+    setLocal({mode,game:g,opponent:partner})
+    void io.saveLocal({mode,game:pack(g),opponent:partner}).catch(()=>report('此设备不能保存进度，离开前请留意。'))
   },[io])
-  const enter=(mode:LocalMode,g:Match)=>{
+  const enter=(mode:LocalMode,g:Match,opponent?:OpponentId)=>{
     setPage('local');pause(false);report('')
     // A resumed practice hand belongs to the original human, even if the
     // site profile has since changed.
     setViewSeat(mode==='practice'?(g.past[0]?.dealer??g.round.dealer):g.round.actor)
     shield(mode==='pass'&&g.round.phase!=='done')
-    save(mode,g)
+    save(mode,g,opponent)
   }
 
-  const localMove=useCallback((g:Match,mode:LocalMode,s:Seat,move:Move)=>{
+  const localMove=useCallback((g:Match,mode:LocalMode,s:Seat,move:Move,opponent?:OpponentId)=>{
     let next=play(g,s,move)
+    if(move.type==='decider'&&canDecideTie(next)){
+      next=play(next,other(s),move)
+    }
     if(mode==='pass'){
       if(move.type==='next')next=play(next,other(s),move)
-      if((move.type==='next'||s!==next.round.actor)&&!['done','result'].includes(next.round.phase)){
+      if((move.type==='next'||move.type==='decider'||s!==next.round.actor)&&!['done','result'].includes(next.round.phase)){
         shield(true);setViewSeat(next.round.actor)
       }
     }
-    save(mode,next)
+    save(mode,next,opponent)
   },[save])
 
   useEffect(()=>{
@@ -162,22 +169,27 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
     const g=local.game
     const bot=other(viewSeat)
     if(!isTurn(g.round,bot)||isTurn(g.round,viewSeat))return
+    const partner=local.opponent??DEFAULT_OPPONENT
+    const profile=opponentById(partner)
     const timer=window.setTimeout(()=>{
-      localMove(g,'practice',bot,decide(g,bot))
-    },g.round.phase==='swap'||g.round.phase==='result'?360:850)
+      localMove(g,'practice',bot,decide(g,bot,partner),partner)
+    },g.round.phase==='swap'||g.round.phase==='result'?360:profile.thinkMs)
     return ()=>window.clearTimeout(timer)
   },[page,local,viewSeat,localMove,paused])
 
   const act=(move:Move)=>{
-    if(!game||busy||paused||cover||!isTurn(game.round,seat))return
+    if(!game||busy||paused||cover)return
+    const tieMove=move.type==='decider'&&canDecideTie(game)&&!game.round.ready[seat]
+    if(!tieMove&&!isTurn(game.round,seat))return
     if(online){
       if(status==='online')void send({type:'play',move})
-    }else if(local&&local.game===game)localMove(game,local.mode,seat,move)
+    }else if(local&&local.game===game)localMove(game,local.mode,seat,move,local.opponent)
   }
   return {page,mode,game,room,seat,mySeat,preferred,alert,busy,paused,pause,cover,shield,act,home,send,
     status:connected?status:'unavailable' as const,restored,local,refresh,
-    newLocal:(mode:LocalMode)=>enter(mode,createMatch(mode==='practice'?preferred:0)),
-    resumeLocal:()=>{if(local)enter(local.mode,local.game)},
+    opponent:local?.mode==='practice'?(local.opponent??DEFAULT_OPPONENT):undefined,
+    newLocal:(mode:LocalMode,opponent?:OpponentId)=>enter(mode,createMatch(mode==='practice'?preferred:0),opponent),
+    resumeLocal:()=>{if(local)enter(local.mode,local.game,local.opponent)},
     resume:()=>{report('');setPage('live')},
   }
 }

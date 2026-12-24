@@ -1,15 +1,74 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { choices, isTurn, publicWaits, revealed, totals, type Match, type Move, type Round } from './engine'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { chaseInsight, choices, isTurn, publicWaits, revealed, totals, type ChaseInsight, type Match, type Move, type Round } from './engine'
 import { face, nameOf, other, scoreHint, suit, tileName, type Pair, type Seat, type Tile } from './rules'
 import { swapSuggestion } from './strategy'
 import { Piece } from './Tiles'
-import { usePushTile, useTableMotion } from './motion'
+import { haptic, useHandGestures, useTableMotion, type MotionPace } from './motion'
 import { confirmedKongSeat } from './tablePresence'
-import { FarTableStage, NearTableSitter } from './TableCompanions'
+import type { PropSound } from './tableAmbience'
+import { deriveTableEasterEgg, propMeta, TABLE_PROPS, type TableEasterEgg, type TableProp } from './tableInteractions'
+import { FarTableStage, NearTableSitter, type ActivePropBeat } from './TableCompanions'
 
 type Tap=(weight?:number,delay?:number)=>void
 type Names=Pair<string>
 type CssVars=CSSProperties&Record<string,string|number>
+export type BoardFeel={pace:MotionPace;haptics:boolean;scale:number}
+const defaultFeel:BoardFeel={pace:'standard',haptics:true,scale:1}
+const suitLabels=['万子','筒子','条子','字牌'] as const
+
+const SHUFFLE_SEEDS=Array.from({length:14},(_,i)=>{
+  const angle=(i/14)*Math.PI*2
+  const swirl=angle+1.15+(i%2===0?.32:-.28)
+  const r1=18+(i%3)*12
+  const r2=62+(i%4)*14
+  const wallSide=i%4
+  const wx=wallSide===1?126:wallSide===3?-126:((i-6.5)*14)
+  const wy=wallSide===0?-86:wallSide===2?86:((i-6.5)*9)
+  return {
+    sx:Math.round(Math.cos(angle)*r2)+'px',
+    sy:Math.round(Math.sin(angle)*r2*.62)+'px',
+    sr:Math.round(((i*47)%70)-35)+'deg',
+    mx:Math.round(Math.cos(swirl)*r1)+'px',
+    my:Math.round(Math.sin(swirl)*r1*.64)+'px',
+    mr:Math.round(((i*29)%54)-27)+'deg',
+    tx:Math.round(wx)+'px',
+    ty:Math.round(wy)+'px',
+    tr:(wallSide%2===0?0:90)+'deg',
+    delay:(i%7)*18,
+  }
+})
+
+function OpeningRitual({scale}:{scale:number}){
+  return <div className="mj-ritual" data-testid="mj-ritual" aria-hidden="true"
+    style={{'--ritual-ms':Math.round(520*scale)+'ms'} as CssVars}>
+    {SHUFFLE_SEEDS.map((s,i)=><span key={i} className="mj-shuffle-tile" style={{
+      '--sx':s.sx,'--sy':s.sy,'--sr':s.sr,
+      '--mx':s.mx,'--my':s.my,'--mr':s.mr,
+      '--tx':s.tx,'--ty':s.ty,'--tr':s.tr,
+      '--sd':Math.round(s.delay*scale)+'ms',
+    } as CssVars}><Piece f={null} small/></span>)}
+  </div>
+}
+
+function TileLoupe({r,seat,tile,swap,selected}:{r:Round;seat:Seat;tile:Tile;swap:boolean;selected:Tile[]}){
+  const f=face(tile)
+  const note=useMemo(()=>{
+    if(swap)return suitLabels[suit(f)]+(selected.includes(tile)?' · 已加入换牌':' · 轻点加入换牌')
+    if(!isTurn(r,seat)||r.phase!=='discard')return suitLabels[suit(f)]+' · 松手关闭放大'
+    const waits=publicWaits(r,seat,tile)
+    if(!waits.length)return '上推桌心出牌 · 滑向邻牌切换'
+    const names=waits.map(w=>nameOf(w.face)).join('、')
+    const left=waits.reduce((sum,w)=>sum+w.unseen,0)
+    return left?'打出后听 '+names+' · 最多剩 '+left+' 张':'听 '+names+'（已全部现身）'
+  },[r,seat,tile,swap,selected,f])
+  return <div className="mj-loupe" data-testid="mj-loupe" aria-hidden="true">
+    <span className="mj-loupe-tile"><Piece f={f} small/></span>
+    <div className="mj-loupe-copy">
+      <strong>{tileName(tile)}</strong>
+      <span>{note}</span>
+    </div>
+  </div>
+}
 
 function Rack({r,side,far,inspect,select,selected,arriving}:{
   r:Round;side:Seat;far:boolean;inspect:boolean;select?:(t:Tile)=>void;selected:Tile[];arriving:Tile[]
@@ -78,27 +137,47 @@ function River({r,s}:{r:Round;s:Seat}){
   </div>
 }
 
-function Walls({deck,wall}:{deck:Tile[];wall:Tile[]}){
+export function Walls({deck,wall}:{deck:Tile[];wall:Tile[]}){
   const start=wall.length?deck.indexOf(wall[0])-27:109
+  const end=start+wall.length
   return <div className="mj-walls" aria-hidden="true">
     {['east','south','west','north'].map((position,i)=><div className={'mj-wall '+position+(Math.floor(start/28)===i?' live':'')} key={i}>
       {Array.from({length:14},(_,j)=>{
         const index=i*28+j*2
-        const count=Math.max(0,Math.min(start+wall.length,index+2)-Math.max(start,index))
-        return <i key={j} data-stack={index/2} className={count===0?'empty':count===1?'single':''}/>
+        const count=Math.max(0,Math.min(end,index+2)-Math.max(start,index))
+        return <i key={j} data-stack={index/2} data-height={count}
+          data-head={count>0&&Math.floor(start/2)===index/2?'':undefined}
+          data-tail={count>0&&Math.floor((end-1)/2)===index/2?'':undefined}
+          className={count===0?'empty':count===1?'single':''}>{count>0&&<b/>}</i>
       })}
     </div>)}
   </div>
 }
 
-function Medallion({r,seat}:{r:Round;seat:Seat}){
+function Medallion({r,seat,finalCycle}:{r:Round;seat:Seat;finalCycle:boolean}){
   const chasing=r.chaseTurns!==null
   const cycle=Math.min(6,Math.floor(Math.max(0,(r.chaseTurns??0)-(r.phase==='reply'?1:0))/2)+1)
-  return <div className="mj-compass" data-testid="mj-counter">
-    <span className="mj-compass-text">{chasing?'追胡':'余牌'}</span>
+  return <div className={'mj-compass'+(finalCycle?' is-final':'')+(r.suddenDeath?' is-decider':'')} role="img" data-testid="mj-counter"
+    aria-label={chasing?'追胡第'+cycle+'巡，余'+r.wall.length+'张':r.suddenDeath?'决胜局，余牌'+r.wall.length+'张':'余牌'+r.wall.length+'张'}>
+    <span className="mj-compass-text">{chasing?(finalCycle?'末巡':'追胡'):r.suddenDeath?'决胜':'余牌'}</span>
     <b>{chasing?cycle:r.wall.length}</b>
     <small>{chasing?'/ 六巡':'张'}</small>
     <i className={r.actor===seat?'south':'north'}/>
+  </div>
+}
+function ChaseLanterns({info}:{info:ChaseInsight}){
+  return <div className={'mj-chase-lamps'+(info.finalCycle?' is-final':'')} data-testid="mj-chase-lamps" role="status"
+    aria-label={`六巡追胡第 ${info.cycle} 巡，${info.summary}`}>
+    <span className="mj-lamp-row" aria-hidden="true">
+      {Array.from({length:6},(_,i)=>{
+        const state=i<info.spent?'out':i===info.spent?(info.finalCycle?'current final':'current'):'lit'
+        return <i key={i} className={'mj-lamp '+state} data-lamp={state}/>
+      })}
+    </span>
+    <span className="mj-lamp-note">
+      <strong>{info.finalCycle?'最后一巡':`第 ${info.cycle} / 6 巡`}</strong>
+      <small>{info.shortHint}</small>
+    </span>
   </div>
 }
 function Exchange({r,seat,selected}:{r:Round;seat:Seat;selected:Tile[]}){
@@ -124,7 +203,8 @@ function PlayerLine({g,who,local,names}:{g:Match;who:Seat;local:boolean;names:Na
     <strong>{names[who]}</strong>
     {local&&names[who]!=='我'&&<small>我</small>}
     <b>{totals(g)[who]}<small> 分</small></b>
-    <span className={'mj-token'+(g.used[who]?' used':'')} title={g.used[who]?'已用追胡签':'还有一枚追胡签'}>追</span>
+    {r.suddenDeath?<span className="mj-token decider" title="决胜局不再追胡，先胡者胜">决</span>:
+      <span className={'mj-token'+(g.used[who]?' used':'')} title={g.used[who]?'已用追胡签':'还有一枚追胡签'}>追</span>}
     {guard?<span className="mj-shout">守方 · {guard.source} {tileName(guard.tile)} +{guard.points}</span>:
       r.chaseTurns!==null?<span className="mj-shout">追方</span>:waiting?<span className="mj-shout">已选好</span>:null}
   </div>
@@ -157,17 +237,18 @@ function Turn({g,seat,names,selected,choose,act,disabled,details}:{
     else if(waiting.length)sub='听 '+waiting.map(w=>nameOf(w.face)).join('、')
   }else if(swap){
     title='换三张　'+selected.length+' / 3'
-    sub='选同一门三张。任一人不换，双方都不换'
+    sub='选同一门三张，一人不换则都不换'
   }else if(r.phase==='chase'){
     const win=r.wins[0]
+    const info=chaseInsight(g)
     title=otherName+'已胡 · '+win.points+' 分'
-    sub='收桌就结算，追胡最多各出 6 次'
+    sub=info?info.summary:'收桌就结算，追胡最多各出 6 次'
   }else if(r.phase==='reply'||r.phase==='rob'){
     title=r.phase==='rob'?'对方补杠 · 可抢杠胡':otherName+'打出 '+tileName(offered!)
     sub=c?.hu?scoreHint(c.hu):c?.kongs.length?'碰后出牌，明杠后补摸':'碰后直接出牌，过就自己摸'
   }else{
     title=c?.hu?'可以自摸':r.drawn!==null?'摸到 '+tileName(r.drawn):'轮到你出牌'
-    sub=tip||(c?.hu?scoreHint(c.hu):!r.players[seat].river.length?'点选或推到桌心出牌':r.prompt)
+    sub=tip||(c?.hu?scoreHint(c.hu):!r.players[seat].river.length?'点选、滑选或推到桌心出牌':r.prompt)
   }
   const btn=(text:string,move:Move,theme='',locked=false)=>
     <button type="button" key={text} className={'mj-btn '+theme} onClick={()=>act(move)} disabled={disabled||locked}>{text}</button>
@@ -196,74 +277,220 @@ function Turn({g,seat,names,selected,choose,act,disabled,details}:{
   </div>
 }
 
-export function Board({g,seat,names,act,disabled,tap,details,sharedOutfit}:{
-  g:Match;seat:Seat;names:Names;act:(m:Move)=>void;disabled:boolean;tap:Tap;details:()=>void;sharedOutfit?:string|null
+function PropStage({prop}:{prop:ActivePropBeat}){
+  const meta=propMeta(prop.kind)
+  return <div key={prop.key} className={'mj-prop-stage is-'+prop.kind} data-testid="mj-prop-stage" data-prop={prop.kind} aria-hidden="true">
+    {prop.kind==='tea'&&<div className="mj-prop-tea">
+      <span className="mj-tea-steam"><i/><i/><i/></span>
+      <span className="mj-tea-cup"><i className="mj-tea-liquid"/></span>
+      <span className="mj-tea-saucer"/>
+    </div>}
+    {prop.kind==='knock'&&<div className="mj-prop-knock">
+      <i className="mj-knock-ring r1"/><i className="mj-knock-ring r2"/><i className="mj-knock-ring r3"/>
+      <span className="mj-knock-tag">叩叩叩</span>
+    </div>}
+    {prop.kind==='peanut'&&<div className="mj-prop-peanut">
+      <span className="mj-peanut-shell"/>
+      <span className="mj-peanut-shadow"/>
+    </div>}
+    {prop.kind==='face'&&<div className="mj-prop-face">
+      <span className="mj-face-badge">
+        <i className="mj-face-wink"/>
+        <i className="mj-face-tongue"/>
+      </span>
+      <span className="mj-face-sparkle"/>
+    </div>}
+    <span className="mj-prop-caption">{meta.selfNote}</span>
+  </div>
+}
+
+function EasterEggStage({egg}:{egg:TableEasterEgg}){
+  return <div key={egg.key} className={'mj-easter-stage is-'+egg.kind} data-testid="mj-easter-egg" data-egg={egg.kind} aria-hidden="true">
+    {egg.kind==='firefly'&&<span className="mj-field-fireflies"><i/><i/><i/></span>}
+    {egg.kind==='steam-heart'&&<span className="mj-steam-heart">♡</span>}
+    <span className="mj-easter-pill">{egg.text}</span>
+  </div>
+}
+
+export function Board({g,seat,names,act,disabled,tap,onProp,details,sharedOutfit,catLevel=1,feel=defaultFeel}:{
+  g:Match;seat:Seat;names:Names;act:(m:Move)=>void;disabled:boolean;tap:Tap;onProp?:(kind:PropSound)=>void;details:()=>void;sharedOutfit?:string|null;catLevel?:number;feel?:BoardFeel
 }){
   const board=useRef<HTMLDivElement>(null)
   const [selected,set]=useState<Tile[]>([])
+  const [preview,setPreview]=useState<Tile|null>(null)
   const [tip,say]=useState('')
+  const [trayOpen,setTrayOpen]=useState(false)
+  const [activeProp,setActiveProp]=useState<ActivePropBeat|null>(null)
+  const [easterEgg,setEasterEgg]=useState<TableEasterEgg|null>(null)
+  const propSeq=useRef(0)
+  const propCooldownUntil=useRef(0)
+  const propTimer=useRef<number|null>(null)
+  const eggTimer=useRef<number|null>(null)
+  const prevMatch=useRef<{id:string;round:number;rev:number;wins:number}|null>(null)
   const r=g.round,swap=r.phase==='swap'
   const myTurn=isTurn(r,seat)
   // Preserve the selection if the partner chose their exchange first.
   const key=[g.id,g.past.length,seat,swap?'swap':g.revision].join('/')
-  useLayoutEffect(()=>{set([]);say('')},[key])
-  const markPosition=useTableMotion(board,g)
-  const onClickCapture=usePushTile(board,myTurn&&r.phase==='discard'&&!disabled,key,markPosition,
-    tile=>act({type:'discard',tile}))
+  useLayoutEffect(()=>{set([]);setPreview(null);say('')},[key])
+  useEffect(()=>()=>{
+    if(propTimer.current!==null)window.clearTimeout(propTimer.current)
+    if(eggTimer.current!==null)window.clearTimeout(eggTimer.current)
+  },[])
+  useEffect(()=>{
+    if(g.revision===0){
+      setEasterEgg(null)
+      return
+    }
+    const egg=deriveTableEasterEgg(g)
+    if(!egg)return
+    setEasterEgg(egg)
+    if(eggTimer.current!==null)window.clearTimeout(eggTimer.current)
+    eggTimer.current=window.setTimeout(()=>{
+      setEasterEgg(cur=>cur?.key===egg.key?null:cur)
+    },3400)
+  },[g.id,g.revision])
+  const fireProp=(kind:TableProp)=>{
+    const now=Date.now()
+    setTrayOpen(false)
+    if(now<propCooldownUntil.current)return
+    propCooldownUntil.current=now+1100
+    propSeq.current+=1
+    const beat:ActivePropBeat={kind,key:`${kind}-${propSeq.current}`}
+    setActiveProp(beat)
+    onProp?.(kind)
+    haptic(kind==='knock'?'call':'tick',feel.haptics)
+    if(propTimer.current!==null)window.clearTimeout(propTimer.current)
+    propTimer.current=window.setTimeout(()=>{
+      setActiveProp(cur=>cur?.key===beat.key?null:cur)
+    },2200)
+  }
+  const petCat=()=>{
+    onProp?.('pet')
+    haptic('tick',feel.haptics)
+  }
+  const motion=useTableMotion(board,g,feel.scale)
+  const gestureMode=disabled?'idle':myTurn&&r.phase==='discard'?'discard':myTurn&&swap?'swap':'idle'
+  const onClickCapture=useHandGestures({
+    board,
+    mode:gestureMode,
+    turnKey:key,
+    haptics:feel.haptics,
+    scale:feel.scale,
+    markPosition:motion.markPosition,
+    onPreview:setPreview,
+    onScrubSelect:tile=>{
+      say('')
+      set(tile===null?[]:[tile])
+    },
+    onDiscard:tile=>act({type:'discard',tile}),
+    onInteract:motion.skip,
+  })
+  useEffect(()=>{
+    const prev=prevMatch.current
+    prevMatch.current={id:g.id,round:g.past.length,rev:g.revision,wins:r.wins.length}
+    if(!prev||prev.id!==g.id||prev.round!==g.past.length||g.revision<=prev.rev)return
+    if(r.wins.length>prev.wins){
+      haptic('win',feel.haptics)
+      return
+    }
+    const last=g.steps.at(-1)?.move
+    if(confirmedKongSeat(g)!==null||last?.type==='pong'||last?.type==='chase'){
+      haptic('call',feel.haptics)
+    }
+  },[g,r.wins.length,feel.haptics])
   const select=(t:Tile)=>{
     if(disabled)return
+    motion.skip()
     say('')
     if(swap){
       if(selected.includes(t))set(selected.filter(x=>x!==t))
       else if(selected.length&&suit(face(selected[0]))!==suit(face(t)))say('换出的三张要同一门，先取消已选牌')
       else if(selected.length>=3)say('已选三张，点选中的牌可以取消')
       else set([...selected,t])
-    }else if(selected[0]===t){act({type:'discard',tile:t});return}
-    else set([t])
+      haptic('tick',feel.haptics)
+    }else if(selected[0]===t){
+      haptic('drop',feel.haptics)
+      act({type:'discard',tile:t})
+      return
+    }else{
+      set([t])
+      haptic('tick',feel.haptics)
+    }
     tap(.49)
   }
   const enemy=other(seat)
   const arriving=!swap&&!r.players[0].river.length&&!r.players[1].river.length?r.swaps[enemy]??[]:[]
-  return <div ref={board} className="mj-board" data-testid="mj-board" data-phase={r.phase} onClickCapture={onClickCapture}>
+  const actClean=(m:Move)=>{motion.skip();act(m)}
+  const chase=chaseInsight(g)
+  const chaseMode=chase?(r.chaseTurns===null?'decide':chase.finalCycle?'final':'active'):undefined
+  return <div ref={board} className="mj-board" data-testid="mj-board" data-phase={r.phase}
+    data-pace={feel.scale===0?'instant':feel.pace}
+    data-chase={chaseMode}
+    data-sudden-death={r.suddenDeath?'true':undefined}
+    style={{'--motion-scale':feel.scale} as CssVars}
+    onClickCapture={onClickCapture}>
     <div className="mj-away mj-away-seated">
-      <FarTableStage g={g} seat={seat} names={names} sharedOutfit={sharedOutfit}/>
+      <FarTableStage g={g} seat={seat} names={names} sharedOutfit={sharedOutfit} catLevel={catLevel}
+        activeProp={activeProp} easterEgg={easterEgg} onPetCat={petCat}/>
       <Rack r={r} side={enemy} far inspect={false} selected={[]} arriving={[]}/>
       <PlayerLine g={g} who={enemy} names={names} local={false}/>
     </div>
     <div className="mj-field">
       <Walls wall={r.wall} deck={g.deck}/>
+      {motion.ritualKey&&<OpeningRitual key={motion.ritualKey} scale={feel.scale}/>}
+      {chase&&r.chaseTurns!==null&&<ChaseLanterns info={chase}/>}
       <div className="mj-carpet" role="group" aria-label="牌河">
         <River r={r} s={enemy}/>
         <div className="mj-center">
-          {swap?<span className="mj-latest">四局轮庄</span>:<button className="mj-river-open" onClick={details}>看牌河</button>}
-          <Medallion r={r} seat={seat}/>
-          <span className="mj-latest">{r.wins[0]?'首胡 '+tileName(r.wins[0].tile):swap?'换三张':r.prompt.startsWith('保留')?'原手开局':r.prompt.startsWith('换牌完成')?'换牌完成':r.prompt}</span>
+          {swap?<span className="mj-latest">{r.suddenDeath?'先胡者胜':'四局轮庄'}</span>:<button className="mj-river-open" onClick={details}>看牌河</button>}
+          <Medallion r={r} seat={seat} finalCycle={Boolean(chase?.finalCycle)}/>
+          <span className="mj-latest">{r.wins[0]?'首胡 '+tileName(r.wins[0].tile):r.suddenDeath?'决胜 · 先胡胜':swap?'换三张':r.prompt.startsWith('保留')?'原手开局':r.prompt.startsWith('换牌完成')?'换牌完成':r.prompt}{r.chaseTurns!==null&&<small className="mj-chase-wall">余 {r.wall.length} 张</small>}</span>
         </div>
         {swap?<Exchange r={r} seat={seat} selected={selected}/>:<River r={r} s={seat}/>}
       </div>
-      <Callout g={g}/>
+      {feel.scale>0&&<Callout g={g}/>}
+      {activeProp&&<PropStage prop={activeProp}/>}
+      {easterEgg&&<EasterEggStage egg={easterEgg}/>}
       <div className="mj-drop-note" aria-hidden="true"/>
+      {preview!==null&&<TileLoupe r={r} seat={seat} tile={preview} swap={swap} selected={selected}/>}
+      {motion.animating&&<button type="button" className="mj-skip-anim" onClick={motion.skip}>跳过动画</button>}
       {tip&&<button className="mj-tip" role="status" onClick={()=>say('')}>{tip}</button>}
     </div>
     <div className="mj-self">
       <div className="mj-near-seat">
-        <NearTableSitter g={g} seat={seat} names={names} selectedCount={selected.length} sharedOutfit={sharedOutfit}/>
+        <NearTableSitter g={g} seat={seat} names={names} selectedCount={selected.length} sharedOutfit={sharedOutfit} activeProp={activeProp}/>
         <PlayerLine g={g} who={seat} names={names} local/>
+        <div className="mj-prop-dock">
+          <button type="button" className="mj-prop-trigger" aria-expanded={trayOpen} aria-label="牌桌互动"
+            title="倒茶、敲桌、扔花生、做鬼脸" onClick={()=>setTrayOpen(v=>!v)}>
+            <i aria-hidden="true">茶</i><span>互动</span>
+          </button>
+          {trayOpen&&<div className="mj-prop-tray" role="group" aria-label="牌桌互动道具" data-testid="mj-prop-tray">
+            {TABLE_PROPS.map(item=><button key={item.id} type="button" className="mj-prop-btn"
+              onClick={()=>fireProp(item.id)}>
+              <i aria-hidden="true">{item.icon}</i><span>{item.label}</span>
+            </button>)}
+          </div>}
+        </div>
       </div>
-      <Turn g={g} seat={seat} names={names} selected={selected} choose={t=>{set(t);say(t.length?'':'这手适合保留，仍可自行选牌')}}
-        disabled={disabled} act={act} details={details}/>
+      <Turn g={g} seat={seat} names={names} selected={selected} choose={t=>{motion.skip();set(t);say(t.length?'':'这手适合保留，仍可自行选牌')}}
+        disabled={disabled} act={actClean} details={details}/>
       <Rack r={r} side={seat} far={false} inspect={false} selected={selected} arriving={arriving}
         select={myTurn&&(swap||r.phase==='discard')?select:undefined}/>
     </div>
   </div>
 }
 
-export function HandView({round,side}:{round:Round;side:Seat}){
+export function HandView({round,side,reveal='static',scale=1}:{round:Round;side:Seat;reveal?:'win'|'draw'|'static';scale?:number}){
   const p=round.players[side]
   const win=round.chaseTurns===null?round.wins[0]:round.wins[1]
-  return <div className="mj-mini-rack">
-    {p.melds.map((m,i)=><span className="mj-mini-group" key={i}>{m.tiles.map(t=><Piece key={t} f={face(t)} small/>)}</span>)}
-    {p.hand.map(t=><Piece key={t} f={face(t)} small/>)}
-    {win?.seat===side&&<span className="mj-win-tile"><Piece f={face(win.tile)} small/></span>}
+  const animated=reveal!=='static'&&scale>0
+  const base=p.melds.reduce((sum,m)=>sum+m.tiles.length,0)
+  return <div className={'mj-mini-rack'+(animated?' mj-reveal-'+reveal:'')}>
+    {p.melds.map((m,i)=><span className="mj-mini-group" key={i}>{m.tiles.map((t,j)=>
+      <Piece key={t} f={face(t)} small style={animated?{'--reveal-i':i*3+j} as CssVars:undefined}/>)}</span>)}
+    {p.hand.map((t,i)=><Piece key={t} f={face(t)} small style={animated?{'--reveal-i':base+i} as CssVars:undefined}/>)}
+    {win?.seat===side&&<span className={'mj-win-tile'+(animated?' mj-win-drop':'')}
+      style={animated?{'--reveal-i':base+p.hand.length+2} as CssVars:undefined}><Piece f={face(win.tile)} small/></span>}
   </div>
 }

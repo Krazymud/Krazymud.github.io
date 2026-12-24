@@ -14,7 +14,10 @@ export function Felt(){
     let n=329
     for(let i=0;i<192*192;i++){
       n=(Math.imul(n,1664525)+1013904223)>>>0
-      const v=(n>>24)+124+((i+Math.floor(i/192))%3===0?13:0)
+      const x=i%192,y=Math.floor(i/192)
+      // Broken twill: short fibres cross in alternating directions.
+      const strand=((x+y)%4<2?Math.cos(x*Math.PI/2):Math.sin(y*Math.PI/2))*32
+      const v=122+(n>>>24)*.47-60+strand+11*Math.sin((x-y)*Math.PI/12)
       pixels.data.set([v,v,v,255],i*4)
     }
     ctx.putImageData(pixels,0,0)
@@ -45,7 +48,6 @@ export function Landscape(){
       <linearGradient id="mj-hills" x1="0" x2="0" y1="0" y2="1">
         <stop stopColor="#d2ce93" stopOpacity=".27"/><stop offset="1" stopColor="#c3ba84" stopOpacity="0"/>
       </linearGradient>
-      <linearGradient id="mj-gold" x1="0" x2="1" y2=".3"><stop stopColor="#c2964b"/><stop offset=".5" stopColor="#fff0bb"/><stop offset="1" stopColor="#a16b3c"/></linearGradient>
       <pattern id="mj-tides" width="52" height="28" patternUnits="userSpaceOnUse">
         {[25,21,17,13,9,5].map(r=><path key={r} d={'M'+(26-r)+' 28a'+r+' '+r+' 0 0 1 '+(2*r)+' 0'} stroke="#d8ca8a" strokeWidth=".65" fill="none"/>)}
       </pattern>
@@ -76,7 +78,7 @@ export function Landscape(){
 
 export function Hero(){
   return <div aria-hidden="true" className="mj-hero">
-    <div className="mj-aureole"/>
+    <div className="mj-plinth"><i/></div>
     <div className="mj-hero-back"><Piece f={null}/><Piece f={null}/><Piece f={null}/></div>
     <div className="mj-hero-fan"><Piece f={18}/><Piece f={31}/><Piece f={9}/></div>
     <svg className="mj-cord" viewBox="0 0 230 96">
@@ -95,6 +97,7 @@ export function Hero(){
 
 const paths={
   learn:'M3 5h18v12H3zM10 8.5v5l5-2.5zM8 21h8m-4-4v4',
+ view:'M3 20V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v15H3ZM3 16l5-5 4 4 3-3 6 6M16 8a1.5 1.5 0 1 0 0 .1',
  back:'M15 5l-7 7 7 7M8 12h12',sound:'M3 9v6h4l5 4V5L7 9H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
  mute:'M3 9v6h4l5 4V5L7 9H3Zm13 1 5 5m0-5-5 5',
  book:'M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',

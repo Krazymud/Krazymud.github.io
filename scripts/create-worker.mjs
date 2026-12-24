@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 export async function createWorker(dir) {
   const html = await readFile(join(dir, 'index.html'), 'utf8')
   const entries = await readdir(join(dir, 'assets'))
+  const scenery = entries.filter(n=>/^mj-scenes-[\w-]+\.webp$/.test(n)).sort().map(n=>'/assets/'+n)
   const sounds = entries.filter(n => /^(?:riverside|lanterns|jade|bamboo|pong|kong|hu|mew|draw|drop)-[\w-]+\.mp3$/.test(n)).sort().map(n => '/assets/' + n)
   const assets = entries.filter(n => /^[\w.-]+\.(?:js|css)$/.test(n)).sort().map(n => '/assets/' + n)
   if (!assets.some(n => n.endsWith('.js') && html.includes(n))) throw new Error('Missing app entry script')
@@ -20,8 +21,8 @@ export async function createWorker(dir) {
     frame['/frame/' + file] = 'sha256-' + createHash('sha256').update(bytes).digest('base64')
   }
   const worker = await readFile(new URL('./offline-worker.js', import.meta.url), 'utf8')
-  const version = createHash('sha256').update(html + JSON.stringify(assets) + JSON.stringify(sounds) + JSON.stringify(frame) + worker).digest('hex').slice(0, 16)
-  const header = 'const shell=' + JSON.stringify({ html, assets, sounds, frame, version }) + '\n'
+  const version = createHash('sha256').update(html + JSON.stringify(assets) + JSON.stringify(scenery) + JSON.stringify(sounds) + JSON.stringify(frame) + worker).digest('hex').slice(0, 16)
+  const header = 'const shell=' + JSON.stringify({ html, assets, scenery, sounds, frame, version }) + '\n'
   await writeFile(join(dir, 'sw.js'), header + worker)
   await copyFile(join(dir, 'index.html'), join(dir, '404.html'))
 }

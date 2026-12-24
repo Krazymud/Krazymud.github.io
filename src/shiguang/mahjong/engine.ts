@@ -7,7 +7,7 @@ export type Move =
   | {type:'swap'; tiles: Tile[]}
   | {type:'discard'; tile: Tile}
   | {type:'kong'; face: Face}
-  | {type:'pong' | 'pass' | 'hu' | 'chase' | 'settle' | 'next'}
+  | {type:'pong' | 'pass' | 'hu' | 'chase' | 'settle' | 'next' | 'decider'}
 export type Phase = 'swap'|'discard'|'reply'|'rob'|'chase'|'result'|'done'
 export interface Player {
   hand: Tile[]
@@ -24,6 +24,7 @@ export interface Round {
   dealer: Seat
   actor: Seat
   phase: Phase
+  suddenDeath: boolean
   wall: Tile[]
   players: Pair<Player>
   swaps: Pair<Tile[] | null>
@@ -47,6 +48,7 @@ export interface RecordHand {
   points: Pair<number>
   wins: Win[]
   finish: string
+  suddenDeath?: boolean
 }
 export interface Match {
   id: string
@@ -79,31 +81,80 @@ export function newId():string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
 }
 
-function deal(deck:Tile[],dealer:Seat):Round{
+function deal(deck:Tile[],dealer:Seat,suddenDeath=false):Round{
   if(deck.length!==136 || new Set(deck).size!==136 || deck.some(t=>!Number.isInteger(t)||t<0||t>=136))throw Error('牌墙无效')
   const player=():Player=>({hand:[],melds:[],river:[]})
   const players:Pair<Player>=[player(),player()]
   for(let i=0;i<27;i++)players[i%2===0?dealer:other(dealer)].hand.push(deck[i])
   for(const p of players)sortTiles(p.hand)
   return {
-    dealer,actor:dealer,phase:'swap',wall:deck.slice(27),players,swaps:[null,null],ready:[false,false],
+    dealer,actor:dealer,phase:'swap',suddenDeath,wall:deck.slice(27),players,swaps:[null,null],ready:[false,false],
     drawn:null,offered:null,afterKong:false,wins:[],chaseTurns:null,points:[0,0],payments:[],
-    finish:'',prompt:'选择三张同类牌，或保留原手',
+    finish:'',prompt:suddenDeath?'决胜局 · 不追胡，先胡者胜':'选择三张同类牌，或保留原手',
   }
 }
-export function createMatch(dealer:Seat=0, deck=shuffled(), id=newId()):Match{
-  return {id,revision:0,round:deal(deck,dealer),deck,steps:[],past:[],used:[false,false]}
+export function createMatch(dealer:Seat=0, deck=shuffled(), id=newId(), suddenDeath=false):Match{
+  return {id,revision:0,round:deal(deck,dealer,suddenDeath),deck,steps:[],past:[],used:[false,false]}
 }
 
 export function totals(match:Match):Pair<number>{
   const [a,b]=match.round.points
   return match.past.reduce<Pair<number>>((s,h)=>[s[0]+h.points[0],s[1]+h.points[1]],[a,b])
 }
+export function canDecideTie(match:Match):boolean{
+  if(match.round.phase!=='done'||match.round.suddenDeath||match.past.length!==HANDS-1)return false
+  const [a,b]=totals(match)
+  return a===b
+}
+export interface ChaseInsight {
+  guard: Seat
+  chaser: Seat
+  roundGap: number
+  matchGap: number
+  tieNeed: number
+  leadNeed: number
+  cycle: number
+  spent: number
+  finalCycle: boolean
+  summary: string
+  shortHint: string
+}
+export function chaseInsight(match:Match):ChaseInsight|null{
+  const r=match.round
+  if(!r.wins.length||(r.phase!=='chase'&&r.chaseTurns===null))return null
+  const guard=r.wins[0].seat, chaser=other(guard)
+  const roundGap=r.points[guard]-r.points[chaser]
+  const total=totals(match)
+  const matchGap=total[guard]-total[chaser]
+  const tieNeed=Math.max(0,matchGap)
+  const leadNeed=Math.max(1,matchGap+1)
+  const rawStep=r.chaseTurns===null?0:Math.max(0,r.chaseTurns-(r.phase==='reply'?1:0))
+  const spent=r.chaseTurns===null?0:Math.min(5,Math.floor(rawStep/2))
+  const cycle=r.chaseTurns===null?0:Math.min(6,spent+1)
+  const finalCycle=r.chaseTurns!==null&&cycle===6
+  let summary='', shortHint=''
+  if(matchGap>16){
+    summary=`总分落后 ${matchGap} 分 · 需大牌封顶(16分)配杠分追近`
+    shortHint=`差${matchGap}分 · 冲满贯`
+  }else if(matchGap>0){
+    summary=matchGap===16
+      ? '总分差 16 分 · 胡满贯(16分)追平，配杠分反超'
+      : `总分差 ${matchGap} 分 · 胡 ${matchGap} 分追平，胡 ${matchGap+1} 分反超`
+    shortHint=`${matchGap}分平 · ${matchGap+1<=16?`${matchGap+1}分超`:'满贯+杠超'}`
+  }else if(matchGap===0){
+    summary='总分已平 · 任意胡牌即可反超'
+    shortHint='总分平 · 胡即反超'
+  }else{
+    summary=`总分领先 ${-matchGap} 分 · 注意守方再胡 +${GUARD_WIN} 分`
+    shortHint=`领先${-matchGap}分 · 守方再胡+${GUARD_WIN}`
+  }
+  return {guard,chaser,roundGap,matchGap,tieNeed,leadNeed,cycle,spent,finalCycle,summary,shortHint}
+}
 export function record(match:Match):RecordHand{
-  const {deck,steps,round:{points,dealer,wins,finish}}=match
+  const {deck,steps,round:{points,dealer,wins,finish,suddenDeath}}=match
   const priorUsed:Pair<boolean>=[...match.used]
   if(match.round.chaseTurns!==null)priorUsed[other(wins[0].seat)]=false
-  return {deck,steps,points,dealer,wins,finish,priorUsed}
+  return suddenDeath?{deck,steps,points,dealer,wins,finish,priorUsed,suddenDeath}:{deck,steps,points,dealer,wins,finish,priorUsed}
 }
 export function exchangeOK(p:Player,tiles:Tile[]){
   return !tiles.length || (tiles.length===3 && new Set(tiles).size===3 &&
@@ -174,7 +225,7 @@ function payKong(r:Round,seat:Seat,label:keyof typeof KONG_POINTS){
 }
 function finish(game:Match,reason:string){
   const r=game.round
-  r.phase=game.past.length===HANDS-1?'done':'result'
+  r.phase=r.suddenDeath||game.past.length>=HANDS-1?'done':'result'
   r.finish=reason
   r.prompt=reason
   r.drawn=r.offered=null
@@ -185,7 +236,9 @@ function draw(game:Match,tail=false) {
   const r=game.round
   r.offered=null
   if(r.chaseTurns===CHASE_TURNS||r.wall.length===0){
-    finish(game,r.chaseTurns===CHASE_TURNS?'六巡已尽':r.wins.length?'牌墙已尽':'流局')
+    const reason=r.chaseTurns===CHASE_TURNS?'六巡已尽':r.wins.length?'牌墙已尽':
+      r.suddenDeath?(r.points[0]===r.points[1]?'决胜流局':'决胜定局'):'流局'
+    finish(game,reason)
     return
   }
   const tile=tail?r.wall.pop()!:r.wall.shift()!
@@ -248,6 +301,7 @@ function win(game:Match,value:Value){
   r.payments.push({seat,points:value.points,label:value.patterns.join(' · '),winIndex:r.wins.length-1})
   r.offered=r.drawn=null
   r.afterKong=false
+  if(r.suddenDeath)return finish(game,firstDeal?'决胜起手胡':'决胜胡牌')
   if(r.wins.length===2)return finish(game,seat===r.wins[0].seat?'守方再胡':'追胡成功')
   if(game.used[other(seat)]||!r.wall.length||firstDeal)return finish(game,firstDeal?'起手胡':'首胡结算')
   r.actor=other(seat)
@@ -269,15 +323,28 @@ function swap(r:Round,s:Seat,tiles:Tile[]){
     }
   }else r.swaps=[[],[]]
   r.actor=r.dealer;r.phase='discard'
-  r.prompt=exchanged?'换牌完成，庄家先打':'保留原手，庄家先打'
+  r.prompt=r.suddenDeath?(exchanged?'决胜换牌完成，先胡者胜':'决胜原手开局，先胡者胜'):
+    exchanged?'换牌完成，庄家先打':'保留原手，庄家先打'
 }
 
 // Reject stale taps and illegal calls before changing any state. The active
 // deck and actions also form a bounded replay for this four-hand match.
 export function play(previous:Match, seat:Seat, move:Move, nextDeck?:Tile[]):Match{
-  if(!isTurn(previous.round,seat))throw Error('还没有轮到你')
+  const tieVote=move.type==='decider'&&canDecideTie(previous)&&!previous.round.ready[seat]
+  if(!tieVote&&!isTurn(previous.round,seat))throw Error('还没有轮到你')
   const g={...previous,revision:previous.revision+1,round:structuredClone(previous.round),used:[...previous.used] as Pair<boolean>}
   const r=g.round,p=r.players[seat],{type}=move
+  if(tieVote){
+    r.ready[seat]=true
+    r.actor=other(seat)
+    if(r.ready.every(Boolean)){
+      g.past=[...g.past,record(previous)]
+      g.deck=nextDeck??shuffled()
+      g.round=deal(g.deck,other(r.dealer),true)
+      g.steps=[]
+    }
+    return g
+  }
   if(type==='next'&&r.phase==='result'){
     r.ready[seat]=true
     r.actor=other(seat)
@@ -330,7 +397,7 @@ export function publicWaits(r:Round,who:Seat,discard?:Tile){
 }
 
 export function replay(hand:RecordHand):Round[]{
-  let g=createMatch(hand.dealer,hand.deck,'review')
+  let g=createMatch(hand.dealer,hand.deck,'review',Boolean(hand.suddenDeath))
   g.used=hand.priorUsed
   const rows=[g.round]
   for(const step of hand.steps){
