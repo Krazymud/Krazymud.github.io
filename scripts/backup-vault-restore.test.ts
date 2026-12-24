@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -40,17 +41,33 @@ async function fixture(fault = '') {
   }
   files.set('vault/vault.json', Buffer.from(JSON.stringify(file)))
   const keys = [...files.keys()]
-  const tag = '"synthetic"'
+  const tag = (key: string) => fault === 'incremental' && key !== 'vault/blobs/thumb.bin'
+    ? createHash('md5').update(files.get(key)!).digest('hex') : 'synthetic'
+  const calls = new Map<string, number>()
+  const delays: number[] = []
   let reads = 0
-  const mock: typeof fetch = async input => {
+  const mock: typeof fetch = async (input, init) => {
     const url = new URL(String(input))
     const key = url.pathname.slice(1)
+    const n = (calls.get(key) ?? 0) + 1
+    calls.set(key, n)
+    if (!init?.signal || init.redirect !== 'error') throw new Error('Unbounded request')
+    if (key === 'vault/blobs/full-a.bin') {
+      if (fault === 'busy' && n === 1) return new Response(null, { status: 503 })
+      if (fault === 'busy' && n === 2) return new Response(null, { status: 429 })
+      if (fault === 'connection' && n === 1) throw new Error('Network unavailable')
+      if (fault === 'stream' && n === 1) {
+        return new Response(new ReadableStream({ start(c) { c.error(new Error('Disconnected')) } }))
+      }
+      if (fault === 'forbidden') return new Response(null, { status: 403 })
+      if (fault === 'timeout') throw new Error('Private input and URL')
+    }
     if (!key) {
       const marker = url.searchParams.get('marker')
       if (marker && marker !== keys[2]) throw new Error('Unexpected marker')
       const page = marker ? keys.slice(3) : keys.slice(0, 3)
       const more = !marker || fault === 'stalled'
-      const entries = page.map(name => `<Contents><Key>${name}</Key><Size>${files.get(name)!.length}</Size><ETag>&quot;synthetic&quot;</ETag></Contents>`).join('')
+      const entries = page.map(name => `<Contents><Key>${name}</Key><Size>${files.get(name)!.length}</Size><ETag>&quot;${tag(name)}&quot;</ETag></Contents>`).join('')
       const xml = `<ListBucketResult>${entries}<IsTruncated>${more}</IsTruncated><NextMarker>${keys[2]}</NextMarker></ListBucketResult>`
       return new Response(fault === 'escape' ? xml.replace('full-a', '../../outside') : xml)
     }
@@ -60,12 +77,56 @@ async function fixture(fault = '') {
       if (fault === 'missing') return new Response(null, { status: 404 })
       if (fault === 'invalid') bytes = Buffer.from('{}')
       if (fault === 'changed' && reads === 2) bytes = Buffer.from(bytes.toString().replace('"version":1', '"version":2'))
+      if (fault === 'concurrent' && reads === 2) {
+        // A writer publishes a new manifest and changes the next listing.
+        files.set('vault/vault.json', Buffer.concat([bytes, Buffer.from('\n')]))
+        files.set('vault/blobs/note.bin', Buffer.from(await encryptBytes(dek, Buffer.from('newer note'))))
+        return new Response(new Uint8Array(files.get(key)!), { headers: { ETag: '"next"' } })
+      }
     } else if (fault === 'short') bytes = bytes.subarray(1)
-    return new Response(new Uint8Array(bytes), { headers: { ETag: fault === 'etag' && key.endsWith('.bin') ? '"other"' : tag } })
+    return new Response(new Uint8Array(bytes), { headers: { ETag: fault === 'etag' && key.endsWith('.bin') ? '"other"' : '"' + tag(key) + '"' } })
   }
-  const source = { bucket: 'fake', region: 'fake', creds: { secretId: 'fake', secretKey: 'fake' }, fetch: mock }
-  return { dir, root, run: (prune = true, requireVault = false) => backupVaultFromCos({ prune, requireVault }, { source, root }) }
+  const source = { bucket: 'fake', region: 'fake', creds: { secretId: 'fake', secretKey: 'fake' }, fetch: mock,
+    wait: async (ms: number) => { delays.push(ms) } }
+  return { dir, root, calls, delays, files, run: (prune = true, requireVault = false) => backupVaultFromCos({ prune, requireVault }, { source, root }) }
 }
+
+it.each(['busy', 'connection', 'stream'])('retries a %s error without restarting the listing', async fault => {
+  const { calls, delays, run } = await fixture(fault)
+  await run(false, true)
+  expect(delays).toEqual(fault === 'busy' ? [1000, 2000] : [1000])
+  expect(calls.get('')).toBe(2)
+  expect(calls.get('vault/vault.json')).toBe(2)
+})
+
+it.each(['forbidden', 'timeout', 'etag'])('bounds %s failures and keeps the prior backup intact', async fault => {
+  const { root, run, delays, dir } = await fixture(fault)
+  await writeFile(path.join(root, 'vault.json'), 'previous')
+  await expect(run(false, true)).rejects.toThrow(fault === 'forbidden' ? /403/ : fault === 'timeout' ? /three attempts/ : /incomplete/)
+  expect(delays).toEqual(fault === 'forbidden' ? [] : fault === 'timeout' ? [1000, 2000] : [3000, 6000])
+  expect(await readFile(path.join(root, 'vault.json'), 'utf8')).toBe('previous')
+  expect(await readdir(dir)).toEqual(['empty'])
+})
+
+it('discards an interrupted snapshot and republishes only the complete newer version', async () => {
+  const { root, calls, delays, files, run } = await fixture('concurrent')
+  await run(false, true)
+  expect(calls.get('')).toBe(4)
+  expect(delays).toEqual([3000])
+  for (const [key, bytes] of files) expect(await readFile(path.join(root, key.slice(6)))).toEqual(bytes)
+})
+
+it('reuses exact matches only and rechecks same-size changes and opaque tags', async () => {
+  const { root, calls, files, run } = await fixture('incremental')
+  await run(false, true)
+  const old = files.get('vault/blobs/note.bin')!
+  await writeFile(path.join(root, 'blobs/note.bin'), Buffer.alloc(old.length))
+  await run(false, true)
+  expect(calls.get('vault/blobs/full-a.bin')).toBe(1)
+  expect(calls.get('vault/blobs/note.bin')).toBe(2)
+  expect(calls.get('vault/blobs/thumb.bin')).toBe(2)
+  expect(await readFile(path.join(root, 'blobs/note.bin'))).toEqual(old)
+})
 
 it('fails a scheduled backup if the authority is missing but supports manual pre-migration checks', async () => {
   const { run } = await fixture('missing')

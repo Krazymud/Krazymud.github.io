@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { cp, lstat, mkdir, mkdtemp, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { signedCosRequest, type CosCreds } from '../src/vault/cosAuth.ts'
@@ -59,16 +62,45 @@ export function parseListObjectsXml(xml: string, objects?: ObjectInfo[]): ListPa
   return { keys, truncated: flags[0][1].toLowerCase() === 'true', nextMarker: nextMarker || undefined }
 }
 
-type Source = { bucket: string; region: string; creds: CosCreds; fetch: typeof fetch }
+type Source = {
+  bucket: string; region: string; creds: CosCreds; fetch: typeof fetch
+  wait?: (ms: number) => Promise<void>
+}
+
+// A new object version invalidates the entire listing. Transport errors only
+// need a fresh signed request for the same object.
+class SnapshotChanged extends Error {}
+class PermanentHttpError extends Error {}
 
 async function get(source: Source, key: string, query?: Record<string, string>) {
   const { bucket, region, creds } = source
-  const { url, headers } = await signedCosRequest({ method: 'GET', bucket, region, key, creds, query })
-  const response = await source.fetch(url, { method: 'GET', headers, redirect: 'error' })
-  if (response.status !== 200 && !(key && response.status === 404)) {
-    throw new Error(`COS GET failed: ${response.status}`)
+  for (let attempt = 0; ; attempt++) {
+    const { url, headers } = await signedCosRequest({ method: 'GET', bucket, region, key, creds, query })
+    try {
+      const response = await source.fetch(url, {
+        method: 'GET', headers, redirect: 'error', signal: AbortSignal.timeout(60_000),
+      })
+      if (response.status === 200 || (key && response.status === 404)) {
+        return { status: response.status, etag: normalizeTag(response.headers.get('etag') ?? ''),
+          bytes: Buffer.from(await response.arrayBuffer()) }
+      }
+      await response.body?.cancel().catch(() => {})
+      const reason = 'COS GET failed: ' + response.status
+      if (response.status < 500 && response.status !== 408 && response.status !== 429) {
+        throw new PermanentHttpError(reason)
+      }
+      throw new Error(reason)
+    } catch (error) {
+      if (error instanceof PermanentHttpError) throw error
+      if (attempt >= 2) {
+        // Never log URLs, signed request headers or remote response bodies.
+        if (error instanceof Error && /^COS GET failed: \d{3}$/.test(error.message)) throw error
+        throw new Error('COS transfer failed after three attempts')
+      }
+      console.warn(`Temporary COS read failure, retry ${attempt + 1}/2`)
+      await (source.wait ?? delay)(1000 * (attempt + 1))
+    }
   }
-  return response
 }
 
 async function listObjects(source: Source) {
@@ -81,7 +113,7 @@ async function listObjects(source: Source) {
     if (marker) query.marker = marker
     const response = await get(source, '', query)
     const entries: ObjectInfo[] = []
-    const page = parseListObjectsXml(await response.text(), entries)
+    const page = parseListObjectsXml(response.bytes.toString('utf8'), entries)
     for (const entry of entries) {
       const { key, size, etag } = entry
       if (!key.startsWith(prefix)) throw new Error('Unexpected COS prefix')
@@ -107,11 +139,24 @@ async function listObjects(source: Source) {
 
 async function download(source: Source, info: ObjectInfo) {
   const response = await get(source, info.key)
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (!response.ok || bytes.length !== info.size || normalizeTag(response.headers.get('etag') ?? '') !== info.etag) {
-    throw new Error('COS object changed or incomplete')
+  if (response.status !== 200 || response.bytes.length !== info.size || response.etag !== info.etag) {
+    throw new SnapshotChanged('COS object changed or incomplete')
   }
-  return bytes
+  return response.bytes
+}
+
+// Only reuse a staged copy whose bytes match the listing. Multipart and
+// opaque tags fall back to a normal download, as do same-size local changes.
+async function matchesStagedFile(file: string, info: ObjectInfo) {
+  if (!/^[a-f0-9]{32}$/i.test(info.etag)) return false
+  const stat = await lstat(file).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+    return null
+  })
+  if (!stat?.isFile() || stat.size !== info.size) return false
+  const digest = createHash('md5')
+  for await (const chunk of createReadStream(file)) digest.update(chunk)
+  return digest.digest('hex') === info.etag.toLowerCase()
 }
 
 function validateVault(bytes: Buffer) {
@@ -132,7 +177,22 @@ function validateVault(bytes: Buffer) {
     || length(file.wrappedKey) !== 60 || length(file.manifest) < 30) throw new Error('Invalid vault envelope')
 }
 
-export async function backupVaultFromCos(options: { prune: boolean; requireVault?: boolean }, target?: { source: Source; root: string }) {
+type BackupOptions = { prune: boolean; requireVault?: boolean }
+type BackupTarget = { source: Source; root: string }
+
+export async function backupVaultFromCos(options: BackupOptions, target?: BackupTarget) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await backupSnapshot(options, target)
+    } catch (error) {
+      if (!(error instanceof SnapshotChanged) || attempt >= 2) throw error
+      console.warn(`COS changed during backup, restarting snapshot ${attempt + 1}/2`)
+      await (target?.source.wait ?? delay)(3000 * (attempt + 1))
+    }
+  }
+}
+
+async function backupSnapshot(options: BackupOptions, target?: BackupTarget) {
   const source = target?.source ?? {
     bucket: mustEnv('COS_BUCKET'), region: mustEnv('COS_REGION'), fetch,
     creds: { secretId: mustEnv('COS_SECRET_ID'), secretKey: mustEnv('COS_SECRET_KEY') },
@@ -146,11 +206,13 @@ export async function backupVaultFromCos(options: { prune: boolean; requireVault
     console.log('skip: remote vault not initialized')
     return
   }
-  const manifest = Buffer.from(await first.arrayBuffer())
+  const manifest = first.bytes
   validateVault(manifest)
   const objects = await listObjects(source)
   const vault = objects.find(entry => entry.key === vaultKey)
-  if (!vault || vault.etag !== normalizeTag(first.headers.get('etag') ?? '')) throw new Error('Vault listing changed')
+  if (!vault || vault.etag !== first.etag || vault.size !== manifest.length) {
+    throw new SnapshotChanged('Vault listing changed')
+  }
 
   const parent = path.dirname(root)
   await mkdir(parent, { recursive: true })
@@ -174,11 +236,17 @@ export async function backupVaultFromCos(options: { prune: boolean; requireVault
     }
     const blobs = path.join(stage, 'blobs')
     await mkdir(blobs, { recursive: true })
+    const local = new Set(await readdir(blobs))
     const names = new Set<string>()
+    let reused = 0
     for (const entry of objects) {
       if (entry === vault) continue
       const name = path.basename(entry.key)
       names.add(name)
+      if (local.has(name) && await matchesStagedFile(path.join(blobs, name), entry)) {
+        reused++
+        continue
+      }
       // Remove a case-insensitive match before writing the exact remote spelling.
       if (process.platform === 'win32') await rm(path.join(blobs, name), { force: true })
       await writeFile(path.join(blobs, name), await download(source, entry))
@@ -201,7 +269,7 @@ export async function backupVaultFromCos(options: { prune: boolean; requireVault
       }
       throw error
     }
-    console.log(`synced ${objects.length} objects`)
+    console.log(`Verified ${objects.length} objects, reused ${reused} unchanged blobs, downloaded ${names.size - reused} blobs`)
   } finally {
     if (!preserve) await rm(temp, { recursive: true, force: true })
   }
