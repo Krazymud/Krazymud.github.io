@@ -31,6 +31,7 @@ jobs:
           VITE_COS_REGION: ${{ vars.VITE_COS_REGION }}
           VITE_STS_ISSUER_URL: ${{ vars.VITE_STS_ISSUER_URL }}
           VITE_MAHJONG_WS_URL: ${{ vars.VITE_MAHJONG_WS_URL }}
+          VITE_RELEASE_SHA: ${{ github.sha }}
         run: npm run build
       - uses: actions/upload-pages-artifact@v5
         with:

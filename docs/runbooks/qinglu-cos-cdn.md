@@ -29,6 +29,7 @@ Create a CAM sub-user or use API keys scoped for GitHub Actions:
 - Domain: custom hostname or Tencent **test domain** during validation.
 - Enable **HTTPS** (managed or uploaded certificate).
 - Cache: set CDN to respect origin `Cache-Control`, or add a rule to **not cache** `index.html` / `404.html` (origin sends `no-cache`).
+- Keep query parameters in the cache key for `/vault/vault.json`. The deployed app requests `?release=<commit>` on the encrypted static snapshot to bypass older one-day caches. The site publisher refreshes the snapshot with `no-cache` before publishing entry pages. Signed requests to the live COS vault use separate URLs.
 
 ## 5. ICP / DNS
 

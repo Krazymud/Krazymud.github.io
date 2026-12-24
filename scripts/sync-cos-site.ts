@@ -44,7 +44,7 @@ function mustEnv(name: string): string {
 export function cacheControl(rel: string): string {
   const ext = path.extname(rel).toLowerCase()
   // SPA + reel-shell HTML must not stick on CDN for a day (stale opening.html broke CTA).
-  if (ext === '.html' || ext === '.webmanifest' || rel === 'sw.js') return 'no-cache'
+  if (ext === '.html' || ext === '.webmanifest' || rel === 'sw.js' || rel === 'vault/vault.json') return 'no-cache'
   if (rel.includes('/reel-shell/') || rel.startsWith('reel-shell/')) {
     if (ext === '.js' || ext === '.css') return 'no-cache'
   }
@@ -93,6 +93,7 @@ export function purgeUrlList(domain: string | undefined): string[] {
   const root = `https://${host}`
   return [
     `${root}/index.html`,
+    `${root}/vault/vault.json`,
     `${root}/404.html`,
     `${root}/reel-shell/index.html`,
     `${root}/reel-shell/opening.html`,
@@ -129,17 +130,19 @@ function isRetryablePut(status: number, body: string): boolean {
 /** Required assets must be available before any entry page refers to them. */
 export function uploadOrder(relPaths: string[]): string[] {
   const rank = (rel: string): number => {
-    if (isHtmlEntry(rel)) return 1
+    if (rel === 'vault/vault.json') return 1
+    if (isHtmlEntry(rel) || rel === 'sw.js') return 2
     if (rel.includes('/assets/') || rel.startsWith('assets/')) return 0
     if (rel.includes('/darkroom/music/') || rel.startsWith('darkroom/music/')) return 0
-    if (rel.startsWith('vault/') || rel.includes('/vault/')) return 3
-    return isOptionalUpload(rel) ? 2 : 0
+    if (rel.startsWith('vault/') || rel.includes('/vault/')) return 4
+    return isOptionalUpload(rel) ? 3 : 0
   }
   return [...relPaths].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
-/** Fonts, vault, and large media must not block publishing a new index.html. */
+/** Optional fonts and media can lag a release. The unlock manifest cannot. */
 export function isOptionalUpload(rel: string): boolean {
+  if (rel === 'vault/vault.json') return false
   const ext = path.posix.extname(rel).toLowerCase()
   if (ext === '.woff' || ext === '.woff2' || ext === '.ttf' || ext === '.otf' || ext === '.bin') return true
   if (ext === '.mp3' || ext === '.mp4' || ext === '.webm' || ext === '.wav') return true
@@ -254,7 +257,8 @@ export async function syncCosSite(distDir: string): Promise<void> {
     const key = `${prefix}/${rel}`
     const body = await readFile(filePath)
     const localMd5 = createHash('md5').update(body).digest('hex')
-    const mustPut = isHtmlEntry(rel)
+    // Also refresh the static manifest's cache metadata on a byte-identical release.
+    const mustPut = isHtmlEntry(rel) || rel === 'vault/vault.json'
     if (!mustPut && (await remoteMatchesLocal(creds, bucket, region, key, body.byteLength, localMd5))) {
       console.log(`skip ${key} (same size & md5)`)
       continue

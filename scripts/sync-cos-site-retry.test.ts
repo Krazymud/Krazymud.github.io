@@ -45,6 +45,27 @@ describe('safe publication', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('refreshes static manifest metadata first and keeps old entry pages on a failed PUT', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'test-site-snapshot-'))
+    const attempted: string[] = []
+    try {
+      for (const name of ['COS_BUCKET', 'COS_REGION', 'COS_SECRET_ID', 'COS_SECRET_KEY']) vi.stubEnv(name, 'test')
+      vi.stubEnv('COS_SITE_PREFIX', 'site')
+      vi.stubGlobal('fetch', async (input: string, options: RequestInit) => {
+        attempted.push([options.method, new URL(input).pathname, new Headers(options.headers).get('cache-control')].join(' '))
+        return new Response('<Code>AccessDenied</Code>', { status: 403 })
+      })
+      await mkdir(path.join(dir, 'vault'))
+      for (const name of ['index.html', '404.html', 'sw.js', 'vault/vault.json']) await writeFile(path.join(dir, name), 'test')
+      await expect(syncCosSite(dir)).rejects.toThrow('AccessDenied')
+      expect(attempted).toEqual(['PUT /site/vault/vault.json no-cache'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('putWithRetries', () => {
@@ -104,6 +125,7 @@ describe('isOptionalUpload', () => {
     expect(isOptionalUpload('reel-shell/font/MaShanZheng-Regular.ttf')).toBe(true)
     expect(isOptionalUpload('reel-shell/font/Allura.woff2')).toBe(true)
     expect(isOptionalUpload('vault/blobs/abc.bin')).toBe(true)
+    expect(isOptionalUpload('vault/vault.json')).toBe(false)
     expect(isOptionalUpload('darkroom/music/satie-gymnopedie-1.mp3')).toBe(true)
     expect(isOptionalUpload('assets/index-abc.js')).toBe(false)
     expect(isOptionalUpload('index.html')).toBe(false)
@@ -122,6 +144,14 @@ describe('contentType', () => {
 })
 
 describe('uploadOrder', () => {
+  it('publishes a fresh unlock snapshot before the service worker or HTML advertises the release', () => {
+    const files = uploadOrder(['index.html', 'sw.js', 'vault/vault.json', 'assets/app.js'])
+    expect(files).toEqual(['assets/app.js','vault/vault.json','index.html','sw.js'])
+    expect(cacheControl('vault/vault.json')).toBe('no-cache')
+    expect(cacheControl('vault/blobs/photo.bin')).toBe('public, max-age=86400')
+    expect(purgeUrlList('erinamae.site')).toContain('https://erinamae.site/vault/vault.json')
+  })
+
   it('uploads radio music with assets before HTML and vault', () => {
     const ordered = uploadOrder([
       'vault/blobs/a.bin',

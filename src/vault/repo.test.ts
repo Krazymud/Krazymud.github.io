@@ -6,7 +6,17 @@ import { makeTestVault, TEST_PASSPHRASE } from './testVault'
 const read = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
 describe('fetchVaultBytes', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('requests the release-specific unlock snapshot without invalidating static media', async () => {
+    vi.stubEnv('VITE_RELEASE_SHA', 'abc123')
+    const fetcher = vi.fn(async () => new Response(new Uint8Array([1])))
+    vi.stubGlobal('fetch', fetcher)
+    await fetchVaultBytes('vault.json')
+    await fetchVaultBytes('blobs/a.bin')
+    expect(fetcher).toHaveBeenCalledWith('/vault/vault.json?release=abc123', { cache: 'no-cache' })
+    expect(fetcher).toHaveBeenCalledWith('/vault/blobs/a.bin', { cache: 'default' })
+  })
 
   it('maps 404 and the HTML fallback page to null', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))

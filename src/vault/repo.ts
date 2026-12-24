@@ -21,7 +21,11 @@ export const fetchVaultBytes: FetchBytes = async (path) => {
   }
   let response: Response
   try {
-    response = await fetch(`${BASE}${path}`, { cache: manifest ? 'no-cache' : 'default' })
+    // The static unlock snapshot can outlive a release in a CDN edge cache.
+    // Scope this query to the public mirror. Signed COS URLs are separate.
+    const release = import.meta.env.VITE_RELEASE_SHA
+    const revision = manifest && release ? '?release=' + encodeURIComponent(release) : ''
+    response = await fetch(`${BASE}${path}${revision}`, { cache: manifest ? 'no-cache' : 'default' })
     if (response.status >= 500) throw new Error(`HTTP ${response.status} for ${path}`)
   } catch (error) {
     const cached = await fallback()
