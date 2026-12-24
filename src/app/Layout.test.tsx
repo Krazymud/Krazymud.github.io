@@ -1,19 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stopAll, unlockAudio } from '../audio/sound'
+import { stopUnseal, unlockAudio } from '../audio/sound'
 import { copy } from '../config/copy'
-import { routes } from './routes'
+import { Layout } from './Layout'
 
 vi.mock('../audio/sound', () => ({
-  play: vi.fn(async () => undefined),
-  stopAll: vi.fn(),
+  playUnseal: vi.fn(async () => undefined),
+  stopUnseal: vi.fn(),
   unlockAudio: vi.fn(),
 }))
 
 function renderHome() {
-  const router = createMemoryRouter(routes, { initialEntries: ['/'] })
-  render(<RouterProvider router={router} />)
+  render(<Layout />)
 }
 
 function setVisibility(state: DocumentVisibilityState) {
@@ -24,7 +22,7 @@ function setVisibility(state: DocumentVisibilityState) {
 describe('Layout', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.mocked(stopAll).mockClear()
+    vi.mocked(stopUnseal).mockClear()
     vi.mocked(unlockAudio).mockReset()
     vi.stubGlobal(
       'fetch',
@@ -39,9 +37,9 @@ describe('Layout', () => {
   it('stops every sound when the page is hidden', () => {
     renderHome()
     setVisibility('visible')
-    expect(stopAll).not.toHaveBeenCalled()
+    expect(stopUnseal).not.toHaveBeenCalled()
     setVisibility('hidden')
-    expect(stopAll).toHaveBeenCalledTimes(1)
+    expect(stopUnseal).toHaveBeenCalledTimes(1)
   })
 
   it('does not float a mute control on the darkroom home', () => {

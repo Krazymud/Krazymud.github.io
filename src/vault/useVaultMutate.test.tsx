@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decryptBytes, decryptJson, type VaultKey } from './crypto'
 import { CosConflictError } from './cosVault'
 import * as cosVault from './cosVault'
-import { GitHubWriteError, SYNC_PENDING } from './github'
 import * as stsTicket from './stsTicket'
-import { GATE_DENIED } from './vaultErrors'
+import { GATE_DENIED, SYNC_PENDING, VaultSyncError } from './vaultErrors'
 import type { FetchBytes } from './repo'
 import { makeTestVault, type TestVault } from './testVault'
 import type { ListContent, VaultFile, VaultManifest } from './types'
@@ -199,8 +198,8 @@ describe('useVaultMutate', () => {
     expect((await committedManifest(putVaultUpdate.mock.calls[1][0])).notes.some(n => n.title === '新笔记')).toBe(true)
   })
 
-  it('shows the token error and keeps the edit pending when GitHub answers 401', async () => {
-    putVaultUpdate.mockRejectedValue(new GitHubWriteError(GATE_DENIED))
+  it('shows the token error and keeps the edit pending when COS answers 401', async () => {
+    putVaultUpdate.mockRejectedValue(new VaultSyncError(GATE_DENIED))
     mount()
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())
@@ -220,7 +219,7 @@ describe('useVaultMutate', () => {
   })
 
   it('shows 还没同步 without a token error for a network failure', async () => {
-    putVaultUpdate.mockRejectedValue(new GitHubWriteError(SYNC_PENDING))
+    putVaultUpdate.mockRejectedValue(new VaultSyncError(SYNC_PENDING))
     mount()
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())
@@ -281,7 +280,7 @@ describe('useVaultMutate', () => {
     expect(await store.loadToken(vault.dek)).toBeNull()
   })
 
-  it('starts from the vault in the repository when a token is saved', async () => {
+  it('starts from the vault in COS when a token is saved', async () => {
     const remoteManifest: VaultManifest = {
       ...manifest,
       notes: [...manifest.notes, { title: '别处写的', date: '2026-10-12', blob: 'remote-note', source: 'web/notes/remote', hash: 'r' }],
@@ -294,7 +293,7 @@ describe('useVaultMutate', () => {
     expect(await screen.findByText('别处写的')).toBeInTheDocument()
   })
 
-  it('retries once against the latest repository vault after a non-fast-forward update', async () => {
+  it('retries once against the latest COS vault after a revision conflict', async () => {
     const remoteManifest: VaultManifest = {
       ...manifest,
       notes: [...manifest.notes, { title: '别处写的', date: '2026-10-12', blob: 'remote-note', source: 'web/notes/remote', hash: 'r' }],
@@ -365,7 +364,7 @@ describe('useVaultMutate', () => {
     expect(remote.tip).toBe('mine2')
   })
 
-  it('gives up after a second non-fast-forward and keeps the edit', async () => {
+  it('gives up after a second revision conflict and keeps the edit', async () => {
     putVaultUpdate.mockRejectedValue(new CosConflictError())
     mount()
     await ready()
@@ -403,7 +402,7 @@ describe('useVaultMutate', () => {
   })
 
   it('hydrates a published list from the site before toggling and uploads only the new blob', async () => {
-    readBlobFile.mockRejectedValue(new GitHubWriteError(SYNC_PENDING))
+    readBlobFile.mockRejectedValue(new VaultSyncError(SYNC_PENDING))
     mount()
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())
@@ -425,7 +424,7 @@ describe('useVaultMutate', () => {
     ])
   })
 
-  it('falls back to GitHub when the site is missing the list blob', async () => {
+  it('falls back to COS when the site is missing the list blob', async () => {
     const original = await vault.fetchBytes('blobs/list-a.bin')
     const siteMiss: FetchBytes = async (path) => (path === 'blobs/list-a.bin' ? null : vault.fetchBytes(path))
     readBlobFile.mockResolvedValue(original!)
@@ -438,9 +437,9 @@ describe('useVaultMutate', () => {
     expect(readBlobFile).toHaveBeenCalledWith(expect.objectContaining({ blobName: 'list-a' }))
   })
 
-  it('does not commit when the list blob cannot be read from the site or GitHub', async () => {
+  it('does not commit when the list blob cannot be read from the site or COS', async () => {
     const siteMiss: FetchBytes = async (path) => (path === 'blobs/list-a.bin' ? null : vault.fetchBytes(path))
-    readBlobFile.mockRejectedValue(new GitHubWriteError(GATE_DENIED))
+    readBlobFile.mockRejectedValue(new VaultSyncError(GATE_DENIED))
     mount({ fetchBytes: siteMiss })
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())
@@ -493,7 +492,7 @@ describe('useVaultMutate', () => {
   })
 
   it('replays a pending edit from an earlier visit once a token is available', async () => {
-    putVaultUpdate.mockRejectedValueOnce(new GitHubWriteError(SYNC_PENDING))
+    putVaultUpdate.mockRejectedValueOnce(new VaultSyncError(SYNC_PENDING))
     const first = mount()
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())
@@ -544,8 +543,8 @@ describe('useVaultMutate', () => {
     expect(screen.queryByText('还没同步')).toBeNull()
   })
 
-  it('falls back to the site vault and rebases before the first commit when the repository read fails', async () => {
-    readVaultFile.mockRejectedValueOnce(new GitHubWriteError(SYNC_PENDING))
+  it('falls back to the site vault and rebases before the first commit when the COS read fails', async () => {
+    readVaultFile.mockRejectedValueOnce(new VaultSyncError(SYNC_PENDING))
     mount()
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())
@@ -558,22 +557,22 @@ describe('useVaultMutate', () => {
     expect(readVaultFile).toHaveBeenCalledTimes(2)
   })
 
-  it('reports a rejected token while loading the repository vault', async () => {
-    readVaultFile.mockRejectedValue(new GitHubWriteError(GATE_DENIED))
+  it('reports a rejected token while loading the COS vault', async () => {
+    readVaultFile.mockRejectedValue(new VaultSyncError(GATE_DENIED))
     mount()
     expect(await screen.findByRole('alert')).toHaveTextContent(GATE_DENIED)
     expect(screen.getByText('晚安')).toBeInTheDocument()
   })
 
   it('reports a bad gate from the STS issuer on hydrate and after saveToken', async () => {
-    fetchStsTicket.mockRejectedValue(new GitHubWriteError(GATE_DENIED))
+    fetchStsTicket.mockRejectedValue(new VaultSyncError(GATE_DENIED))
     mount()
     expect(await screen.findByRole('alert')).toHaveTextContent(GATE_DENIED)
     expect(readVaultFile).not.toHaveBeenCalled()
 
     await store.forgetToken()
     fetchStsTicket.mockClear()
-    fetchStsTicket.mockRejectedValue(new GitHubWriteError(GATE_DENIED))
+    fetchStsTicket.mockRejectedValue(new VaultSyncError(GATE_DENIED))
     fireEvent.click(screen.getByRole('button', { name: '保存令牌' }))
     await waitFor(() => expect(fetchStsTicket).toHaveBeenCalled())
     expect(await screen.findByRole('alert')).toHaveTextContent(GATE_DENIED)
@@ -594,7 +593,7 @@ describe('useVaultMutate', () => {
     expect(putVaultUpdate).not.toHaveBeenCalled()
   })
 
-  it('does not commit when list hydration hits a network TypeError on GitHub and the site misses the blob', async () => {
+  it('does not commit when list hydration hits a network TypeError on COS and the site misses the blob', async () => {
     const siteMiss: FetchBytes = async (path) => (path === 'blobs/list-a.bin' ? null : vault.fetchBytes(path))
     readBlobFile.mockRejectedValue(new TypeError('Failed to fetch'))
     mount({ fetchBytes: siteMiss })
@@ -767,7 +766,7 @@ describe('useVaultMutate', () => {
   })
 
   it('automatically flushes pending local edits when online event fires', async () => {
-    putVaultUpdate.mockRejectedValueOnce(new GitHubWriteError(SYNC_PENDING))
+    putVaultUpdate.mockRejectedValueOnce(new VaultSyncError(SYNC_PENDING))
     mount()
     await ready()
     await waitFor(() => expect(saveButton()).toBeEnabled())

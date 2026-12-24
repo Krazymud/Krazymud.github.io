@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetPrefsCache, setPrefs } from '../prefs/prefs'
-import { play, READY_TIMEOUT_MS, resetSound, setAudioContextFactory, soundUrl, stopAll, unlockAudio } from './sound'
+import { playUnseal, READY_TIMEOUT_MS, resetSound, setAudioContextFactory, stopUnseal, unlockAudio } from './sound'
 
 interface FakeSource {
   buffer: unknown
@@ -46,30 +46,27 @@ describe('sound', () => {
 
   it('stays silent before the first tap', async () => {
     const { factory, sources } = fakeAudio()
-    await play('tap')
+    await playUnseal()
     expect(factory).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
     expect(sources).toHaveLength(0)
   })
 
-  it('creates one context on the first tap, resumes it and fetches every clip', async () => {
+  it('creates one context on the first tap, resumes it and fetches only the unlock cue', async () => {
     const { context, factory } = fakeAudio()
     unlockAudio()
     unlockAudio()
     expect(factory).toHaveBeenCalledTimes(1)
     expect(context.resume).toHaveBeenCalled()
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
-      '/audio/tap.mp3',
-      '/audio/confirm.mp3',
       '/audio/unseal.mp3',
     ])
-    expect(soundUrl('confirm')).toBe('/audio/confirm.mp3')
   })
 
   it('plays a clip after the first tap', async () => {
     const { sources } = fakeAudio()
     unlockAudio()
-    await play('tap')
+    await playUnseal()
     expect(sources).toHaveLength(1)
     expect(sources[0].start).toHaveBeenCalled()
     expect(sources[0].buffer).not.toBeNull()
@@ -80,7 +77,7 @@ describe('sound', () => {
     const { sources } = fakeAudio()
     setPrefs({ muted: true })
     unlockAudio()
-    await play('tap')
+    await playUnseal()
     expect(sources).toHaveLength(0)
   })
 
@@ -95,7 +92,7 @@ describe('sound', () => {
     unlockAudio()
     unlockAudio()
     expect(factory).toHaveBeenCalledTimes(1)
-    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('swallows a clip the server refuses', async () => {
@@ -103,10 +100,10 @@ describe('sound', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
     const { context, sources } = fakeAudio()
     unlockAudio()
-    await expect(play('tap')).resolves.toBeUndefined()
+    await expect(playUnseal()).resolves.toBeUndefined()
     expect(context.decodeAudioData).not.toHaveBeenCalled()
     expect(sources).toHaveLength(0)
-    expect(warn).toHaveBeenCalledWith('[sound]', new Error('tap: HTTP 404'))
+    expect(warn).toHaveBeenCalledWith('[sound]', new Error('unseal: HTTP 404'))
   })
 
   it('swallows a clip that cannot be decoded', async () => {
@@ -115,7 +112,7 @@ describe('sound', () => {
       throw new Error('bad mp3')
     })
     unlockAudio()
-    await expect(play('unseal')).resolves.toBeUndefined()
+    await expect(playUnseal()).resolves.toBeUndefined()
     expect(sources).toHaveLength(0)
     expect(warn).toHaveBeenCalled()
   })
@@ -124,7 +121,7 @@ describe('sound', () => {
     vi.useFakeTimers()
     const { sources } = fakeAudio(() => new Promise(() => {}))
     unlockAudio()
-    const playing = play('confirm')
+    const playing = playUnseal()
     await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS)
     await playing
     expect(sources).toHaveLength(0)
@@ -133,21 +130,21 @@ describe('sound', () => {
   it('restarts a clip instead of layering it', async () => {
     const { sources } = fakeAudio()
     unlockAudio()
-    await play('tap')
-    await play('tap')
+    await playUnseal()
+    await playUnseal()
     expect(sources).toHaveLength(2)
     expect(sources[0].stop).toHaveBeenCalled()
     expect(sources[1].stop).not.toHaveBeenCalled()
   })
 
-  it('stops everything at once', async () => {
+  it('stops the current clip only once, even when hidden repeatedly', async () => {
     const { sources } = fakeAudio()
     unlockAudio()
-    await play('tap')
-    await play('unseal')
-    stopAll()
+    await playUnseal()
+    expect(sources).toHaveLength(1)
+    stopUnseal()
     expect(sources.every((source) => source.stop.mock.calls.length === 1)).toBe(true)
-    stopAll()
+    stopUnseal()
     expect(sources.every((source) => source.stop.mock.calls.length === 1)).toBe(true)
   })
 
@@ -157,7 +154,7 @@ describe('sound', () => {
     resetSound()
     expect(context.close).toHaveBeenCalledTimes(1)
     unlockAudio()
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(6)
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
   })
 
   it('resets a context that cannot be closed', () => {

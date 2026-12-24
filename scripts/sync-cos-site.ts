@@ -26,8 +26,6 @@ const MIME: Record<string, string> = {
   '.wav': 'audio/wav',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
-  '.gltf': 'model/gltf+json',
-  '.glb': 'model/gltf-binary',
   '.txt': 'text/plain; charset=utf-8',
   '.bin': 'application/octet-stream',
 }
@@ -43,11 +41,7 @@ function mustEnv(name: string): string {
 
 export function cacheControl(rel: string): string {
   const ext = path.extname(rel).toLowerCase()
-  // SPA + reel-shell HTML must not stick on CDN for a day (stale opening.html broke CTA).
   if (ext === '.html' || ext === '.webmanifest' || rel === 'sw.js' || rel === 'vault/vault.json') return 'no-cache'
-  if (rel.includes('/reel-shell/') || rel.startsWith('reel-shell/')) {
-    if (ext === '.js' || ext === '.css') return 'no-cache'
-  }
   if (
     rel.startsWith('assets/') ||
     rel.includes(`${path.sep}assets${path.sep}`) ||
@@ -92,22 +86,11 @@ export function purgeUrlList(domain: string | undefined): string[] {
   if (!host) return []
   const root = `https://${host}`
   return [
+    `${root}/`,
     `${root}/index.html`,
+    `${root}/sw.js`,
     `${root}/vault/vault.json`,
     `${root}/404.html`,
-    `${root}/reel-shell/index.html`,
-    `${root}/reel-shell/opening.html`,
-    `${root}/reel-shell/roll-link.js`,
-    `${root}/reel-shell/vault-bridge.js`,
-    `${root}/reel-shell/frame-c.html`,
-    `${root}/reel-shell/frame-e.html`,
-    `${root}/reel-shell/frame-lists.html`,
-    `${root}/reel-shell/paper-edit.js`,
-    `${root}/reel-shell/portrait.css`,
-    `${root}/reel-shell/zh.js`,
-    `${root}/reel-shell/content.js`,
-    `${root}/reel-shell/pola.js`,
-    `${root}/reel-shell/wall.html`,
   ]
 }
 

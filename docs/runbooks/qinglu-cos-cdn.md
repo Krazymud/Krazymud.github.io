@@ -186,7 +186,7 @@ Upload `scf/sts-issuer.zip` to a **Node.js** SCF function (handler `index.main_h
 | Status | Body | Meaning |
 |--------|------|---------|
 | 200 | `{ secretId, secretKey, sessionToken, startTime, expiredTime }` | Temp creds (30 min default) |
-| 400 | `{ "error": "body" }` | Invalid JSON body |
+| 400 | Invalid request | Invalid JSON or unsupported action |
 | 401 | `{ "error": "gate" }` | Wrong or missing gate |
 | 405 | `{ "error": "method" }` | Unsupported method |
 | 429 | `{ "error": "rate" }` | Per-instance limit of 30 attempts per minute, including rejected attempts |
@@ -221,13 +221,11 @@ Online presence is opt-in. Two encrypted records under `vault/live/` are overwri
 
 ### Two-player mahjong
 
-For the optional authoritative WebSocket service, see [实时牌桌部署与验收](mahjong-realtime.md). The following applies to builds without `VITE_MAHJONG_WS_URL` and to the original table accessed through the archive link.
-
 Opening the mahjong lobby uses the existing STS ticket to read a separate encrypted object at `vault/live/mahjong-v1.json`. The two seats share one table, the active or most recent match, and up to 12 score summaries. Keep this object out of the public site, static caches and scheduled backups. Do not expire it with presence data. The browser needs GET and PUT, conditional headers and access to the response ETag. No new function is required for this transport.
 
 The game is for two trusted players. Each browser validates the moves and displays only the permitted hand, but both clients have the shared vault key. Clearing browser storage changes the local seat ID. Return on the original device to resume or explicitly close a stranded table before opening a new one. Practice and pass-and-play share one encrypted local slot. The standalone demo has a separate local slot and no cloud access.
 
-Run `node --import tsx scripts/mahjong-check.mjs` and repeat with `--webkit` to exercise a four-hand match on two isolated clients with simulated COS and STS. Run `node scripts/mahjong-demo.mjs` to rebuild the offline demo under `scripts/.cache/mahjong/`.
+Run `node --import tsx scripts/mahjong-check.mjs` and repeat with `--webkit` to exercise a four-hand match on two isolated clients with simulated COS and STS. Add `--native-audio` for native voice playback and seek checks. Verify both GAMEPLAY_STATUS and AUDIO_STATUS. A browser that cannot start media returns status 2 if gameplay passed. Run `npm run mahjong:demo` to rebuild the offline practice and pass-and-play demo in `scripts/.cache/mahjong/index.html`.
 
 ## Release sequencing (COS vault cutover)
 
@@ -247,7 +245,7 @@ Run from mainland China (or document a proxy-less check). Leave boxes unchecked 
 ### Phase A — static site + CDN
 
 - [x] **Step 1:** Static site deployed to COS + CDN (`erinamae.site`, `COS_SYNC_ENABLED=true` in `.github/workflows/deploy.yml`).
-- [x] **Step 1b:** `sync-cos-site.ts` sets `Cache-Control: no-cache` on all HTML and `reel-shell/*.js,*.css`, and forces HTML re-PUT.
+- [x] **Step 1b:** HTML, the service worker, the web manifest and the static unlock snapshot use no-cache. HTML and the unlock snapshot are always uploaded.
 
 ### Phase B — vault on COS
 

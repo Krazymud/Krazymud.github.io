@@ -101,7 +101,7 @@ export function History({items,names}:{items:Summary[];names:Names}){
 }
 
 export function Settlement({game,names,seat,ready,home,review,busy,rematch}:{
-  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch?:(()=>void)
+  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void
 }){
   const r=game.round, done=r.phase==='done'
   const points=totals(game)
@@ -129,7 +129,7 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch}:{
       <div className="mj-line-buttons">
         <button className="mj-btn quiet" onClick={home}>回大厅</button>
         <button className="mj-btn jade" onClick={review}>双视角复盘</button>
-        {done?rematch&&<button className="mj-btn gold" disabled={busy} onClick={rematch}>再来一场</button>:
+        {done?<button className="mj-btn gold" disabled={busy} onClick={rematch}>再来一场</button>:
           <button className="mj-btn gold" disabled={busy||wait} onClick={ready}>{wait?'等对方准备':'准备下一局'}</button>}
       </div>
     </div>

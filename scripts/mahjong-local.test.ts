@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error ESM script without .d.ts
-import { parseByteRange, serveAudio, serveDemo } from './mahjong-local.mjs'
+import { parseByteRange, serveAudio } from './mahjong-local.mjs'
 
 describe('mahjong-local 同源音频 Range 服务', () => {
   it('正确解析字节范围并返回 200、206（起止/开区间/后缀）、HEAD 与 416', () => {
@@ -48,27 +48,5 @@ describe('mahjong-local 同源音频 Range 服务', () => {
     const bad = callServe('GET', 'bytes=99-120')
     expect(bad.status).toBe(416)
     expect(bad.headers['Content-Range']).toBe('bytes */20')
-  })
-
-  it('serveDemo 在双窗口同源下按 Range 提供音频并正常关闭', async () => {
-    const clip = Buffer.from('ID3-test-audio-bytes-0123456789')
-    const demo = await serveDemo('<!doctype html><script></script>', new Map([['/assets/test.mp3', clip]]), {
-      standalone: false,
-    })
-    try {
-      expect(demo.origins).toHaveLength(2)
-      for (const origin of demo.origins) {
-        const res = await fetch(`${origin}/assets/test.mp3`, { headers: { Range: 'bytes=0-7' } })
-        expect(res.status).toBe(206)
-        expect(res.headers.get('accept-ranges')).toBe('bytes')
-        expect(res.headers.get('content-range')).toBe(`bytes 0-7/${clip.length}`)
-        expect(Buffer.from(await res.arrayBuffer()).toString()).toBe('ID3-test')
-
-        const missing = await fetch(`${origin}/assets/nope.mp3`)
-        expect(missing.status).toBe(404)
-      }
-    } finally {
-      await demo.shutdown()
-    }
   })
 })

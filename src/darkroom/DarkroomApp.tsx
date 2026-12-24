@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useImmersive } from '../app/immersive'
-import { play } from '../audio/sound'
+import { playUnseal } from '../audio/sound'
 import { copy } from '../config/copy'
 import { AmbientBackdrop } from '../shiguang/components/AmbientBackdrop'
 import { clearBlobUrlCache } from '../shiguang/lib/blobUrlCache'
@@ -104,7 +103,7 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
       if (resolvedWebStore && trimmed !== '') {
         await resolvedWebStore.saveToken(trimmed, session.dek).catch(() => undefined)
       }
-      void play('unseal')
+      void playUnseal()
       setState({
         status: 'ready',
         file,
@@ -141,7 +140,6 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
     void resetCredentials('本地记住的口令已失效，请重新输入口令')
   }, [resetCredentials])
 
-  useImmersive(true)
 
   switch (state.status) {
     case 'locking':

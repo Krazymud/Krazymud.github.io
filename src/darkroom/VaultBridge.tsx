@@ -7,7 +7,6 @@ import { useVaultMutate, type MutateResult } from '../vault/useVaultMutate'
 import { GATE_DENIED } from '../vault/vaultErrors'
 import { localCalendarToday, type WebClock } from '../vault/web'
 import { defaultWebStore, type WebStore } from '../vault/webStore'
-import { classifyPhotosIntoRolls, type FilmRoll } from './rolls'
 
 type Mutate = ReturnType<typeof useVaultMutate>
 const NO_QNA: QnaEntry[] = []
@@ -19,7 +18,6 @@ export type DarkroomVault = {
   pushPublicKey?: string
   connection?: import('../vault/connection').ConnectionData
   changeConnection: Mutate['changeConnection']
-  rolls: FilmRoll[]
   photos: PhotoEntry[]
   notes: NoteEntry[]
   lists: ListEntry[]
@@ -111,7 +109,6 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     }
   }, [vault.tokenError])
 
-  const rolls = useMemo(() => classifyPhotosIntoRolls(manifest.photos), [manifest.photos])
   const photoReplies = useMemo(() => (manifest.photoReplies ?? []).filter(reply => !reply.deleted), [manifest.photoReplies])
 
   const value: DarkroomVault = {
@@ -119,7 +116,6 @@ export function VaultBridge({ session, file, fetchBytes, onLock, onGateDenied, w
     connection: manifest.connection,
     pushPublicKey: vault.pushPublicKey,
     changeConnection: vault.changeConnection,
-    rolls,
     photos: manifest.photos,
     notes: manifest.notes,
     lists: manifest.lists,
@@ -169,13 +165,4 @@ export function useDarkroomVault(): DarkroomVault {
   const value = useContext(VaultBridgeContext)
   if (!value) throw new Error('useDarkroomVault must be used inside VaultBridge')
   return value
-}
-
-export function DeskCounts() {
-  const { rolls, notes } = useDarkroomVault()
-  return (
-    <p data-testid="desk-counts" className="dr-muted pointer-events-none absolute left-4 top-4 z-10 text-xs">
-      <span data-testid="roll-count">{rolls.length}</span> 卷胶片 · <span data-testid="note-count">{notes.length}</span> 则笔记
-    </p>
-  )
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { decryptBytes, encryptBytes, generateDek } from './crypto'
 import { createKeyStore } from './keyStore'
 import { emptyWebDoc } from './web'
-import { createWebStore, loadPendingDoc, loadSyncedDoc } from './webStore'
+import { createWebStore, loadPendingDoc } from './webStore'
 
 describe('createWebStore', () => {
   it('is unavailable without IndexedDB', () => {
@@ -99,21 +99,13 @@ describe('createWebStore', () => {
     expect(await store.loadPending()).toBe('sealed-text')
   })
 
-  it('drops a synced document it cannot open and leaves the pending copy', async () => {
+  it('clears the legacy synced cache without dropping a pending document', async () => {
     const store = createWebStore(new IDBFactory())!
-    await store.saveSynced('not-a-vault-file')
+    await store.saveSynced('old-copy')
     await store.savePending('sealed-pending')
-    const doc = await loadSyncedDoc(store, async () => {
-      throw new Error('bad')
-    })
-    expect(doc).toBeNull()
+    await store.clearSynced()
     expect(await store.loadSynced()).toBeNull()
     expect(await store.loadPending()).toBe('sealed-pending')
-
-    await store.saveSynced('sealed-text')
-    const opened = await loadSyncedDoc(store, async () => emptyWebDoc())
-    expect(opened).toEqual(emptyWebDoc())
-    expect(await store.loadSynced()).toBe('sealed-text')
   })
 
   it('keeps the vault pending seal apart from the web document pending text', async () => {

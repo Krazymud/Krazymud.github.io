@@ -57,9 +57,8 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
               <button className="mj-link" disabled={!online||busy} onClick={()=>open('close')}>
                 {room.state==='invite'?'取消邀请':'结束这场对局'}</button>
             </>:<>
-              {model.legacy?<button className="mj-btn gold large" onClick={model.switchTable}>返回实时牌桌 <Icon name="next"/></button>:
-                <button className="mj-btn gold large" disabled={!online||busy} onClick={()=>void send({type:'open',host:preferred})}>
-                  {status==='loading'?'正在连接…':online?'开桌邀请对方':'联机暂不可用'} <Icon name="next"/></button>}
+              <button className="mj-btn gold large" disabled={!online||busy} onClick={()=>void send({type:'open',host:preferred})}>
+                {status==='loading'?'正在连接…':online?'开桌邀请对方':'联机暂不可用'} <Icon name="next"/></button>
               {room?.match&&mySeat!==null&&<button className="mj-link" onClick={model.resume}>查看上一场 · 双视角复盘</button>}
             </>}
           </>}
@@ -70,11 +69,9 @@ function TableLobby({model,open,offline}:{model:TableModel;open:(p:Panel)=>void;
           {local&&<button className="mj-resume" onClick={model.resumeLocal}>
             {local.game.round.phase==='done'?'上桌战报':'继续本机牌局'} · {local.mode==='pass'?'轮打':'陪练'}第 {local.game.past.length+1} 局 <Icon name="next"/></button>}
         </div>
-        <p className="mj-lobby-note">{offline?'离线试玩 · 仅存本机':model.legacy?'原牌桌 · 可续打旧局或查看原战报':online?
+        <p className="mj-lobby-note">{offline?'离线试玩 · 仅存本机':online?
           inProgress?'同一牌桌会自动同步，两人各用一台设备。':'由'+pairNames[preferred]+'席开桌，对方从另一台设备入座。':
-          model.realtime?'实时连接暂未就绪，可先在本机开局。':'本机可直接开局，联机需要连接主站。'}
-          {model.switchTable&&(!model.legacy||inProgress)&&<button className="mj-old-table" disabled={busy} onClick={model.switchTable}>{model.legacy?'返回实时牌桌':'查看原牌桌'}</button>}
-        </p>
+          '本机可直接开局，联机需要连接主站。'}</p>
       </div>
     </div>
     <div className="mj-lobby-bottom">
@@ -91,7 +88,7 @@ function MatchView({m,g,names,tap,open,sharedOutfit}:{m:TableModel;g:Match;names
   return r.phase==='result'||r.phase==='done'?
     <Settlement game={g} seat={m.seat} names={names} busy={disabled} ready={()=>m.act({type:'next'})}
       review={()=>open('records')} home={m.home}
-      rematch={m.mode==='live'&&m.legacy?undefined:()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice')}/>:
+      rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice')}/>:
     m.cover?<div className="mj-cover" data-testid="mj-cover">
       <div className="mj-seal">席</div>
       <p className="mj-kicker">同 机 轮 打</p>
@@ -137,7 +134,7 @@ function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
       {g&&<span className="mj-hand-no">第 {g.past.length+1} / 4 局</span>}
       <span className="mj-space"/>
       {live&&<button className={'mj-status '+m.status} onClick={()=>void m.refresh()} disabled={m.busy} aria-label="刷新牌桌">
-        <i/>{m.busy?'保存中':({online:m.realtime?'实时':m.legacy?'原桌':'在线',offline:'重连',loading:'连接中',unavailable:'离线'})[m.status]}</button>}
+        <i/>{m.busy?'保存中':({online:'在线',offline:'重连',loading:'连接中',unavailable:'离线'})[m.status]}</button>}
       <button type="button" className="mj-ico" aria-label="牌桌声音" title="配乐、报牌与音效" onClick={()=>open('audio')}><Icon name={Object.values(sfx.levels).some(Boolean)?'sound':'mute'}/></button>
       {!inLobby&&<button type="button" className="mj-ico" aria-label="玩法与番型" title="查规则、番型和计分" onClick={()=>open('rules')}><Icon name="book"/></button>}
       {lock&&<button type="button" className="mj-ico" aria-label="锁上" onClick={lock}><Icon name="lock"/></button>}
@@ -159,7 +156,7 @@ function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
         panel==='rivers'&&g?<Rivers r={g.round} names={names} seat={m.seat}/>:
         panel==='records'&&g?<Records hands={[...g.past,record(g)]} names={names}/>:
         panel==='leave'?<>
-          <p>{m.page==='live'?'本场会留在原桌，搭档可以打完当前行动。回到这台设备即可继续。':'本机已记住当前的牌和得分，在大厅选择继续即可。'}</p>
+          <p>{m.page==='live'?'本场会留在牌桌上，搭档可以打完当前行动。回到这台设备即可继续。':'本机已记住当前的牌和得分，在大厅选择继续即可。'}</p>
           <div className="mj-line-buttons"><button className="mj-btn" onClick={close}>继续打牌</button>
             <button className="mj-btn gold" disabled={m.busy} onClick={()=>{close();m.home()}}>离桌保留进度</button></div>
         </>:panel==='close'?<>

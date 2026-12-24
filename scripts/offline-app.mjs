@@ -47,7 +47,7 @@ const server = createServer(async (req, res) => {
   if (['/', '/index.html', '/sw.js'].includes(path)) {
     return end(200, await readFile(join(dir, path === '/' ? 'index.html' : path.slice(1))), path === '/sw.js' ? 'application/javascript' : 'text/html')
   }
-  if (/^\/(?:manifest\.webmanifest|favicon\.svg|icons\/[\w-]+\.png|(?:darkroom\/)?fonts\/[\w-]+\.woff2)$/.test(path)) {
+  if (/^\/(?:manifest\.webmanifest|icons\/[\w-]+\.png|(?:darkroom\/)?fonts\/[\w-]+\.woff2)$/.test(path)) {
     const bytes = await readFile('public'+path).catch(() => null)
     if (bytes) return end(200,bytes,path.endsWith('.woff2') ? 'font/woff2' : path.endsWith('.png') ? 'image/png'
       : path.endsWith('.svg') ? 'image/svg+xml' : 'application/manifest+json')
@@ -97,7 +97,6 @@ try {
   const tabIcon = await page.locator('link[rel="icon"]').getAttribute('href')
   assert.equal(tabIcon, '/icons/icon-192.png')
   assert.ok(urls.includes(origin + tabIcon))
-  assert.ok(!urls.includes(origin + '/favicon.svg'))
   assert.ok(!urls.some(u => /vault|ticket/.test(u)))
   assert.equal(urls.filter(u => u.startsWith(origin + '/frame/')).length, frameFiles.size - 1)
   assert.ok(!urls.includes(origin + badPatch))

@@ -113,25 +113,13 @@ export function defaultWebStore(): WebStore | null {
   return createWebStore(typeof indexedDB === 'undefined' ? null : indexedDB)
 }
 
-async function loadStoredDoc(
-  load: () => Promise<string | null>,
-  clear: () => Promise<void>,
-  open: (text: string) => Promise<WebDoc>,
-): Promise<WebDoc | null> {
-  const text = await load()
+export async function loadPendingDoc(store: WebStore, open: (text: string) => Promise<WebDoc>): Promise<WebDoc | null> {
+  const text = await store.loadPending()
   if (text === null) return null
   try {
     return await open(text)
   } catch {
-    await clear()
+    await store.clearPending()
     return null
   }
-}
-
-export function loadPendingDoc(store: WebStore, open: (text: string) => Promise<WebDoc>): Promise<WebDoc | null> {
-  return loadStoredDoc(() => store.loadPending(), () => store.clearPending(), open)
-}
-
-export function loadSyncedDoc(store: WebStore, open: (text: string) => Promise<WebDoc>): Promise<WebDoc | null> {
-  return loadStoredDoc(() => store.loadSynced(), () => store.clearSynced(), open)
 }

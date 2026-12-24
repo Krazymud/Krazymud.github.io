@@ -1,6 +1,5 @@
 import type { CosCreds } from './cosAuth'
-import { GitHubWriteError } from './github'
-import { GATE_DENIED } from './vaultErrors'
+import { GATE_DENIED, VaultSyncError } from './vaultErrors'
 
 export type StsCreds = CosCreds & { expiredTime: number; pushPublicKey?: string }
 
@@ -20,7 +19,7 @@ export async function fetchStsTicket(options: {
     body: JSON.stringify({ gate }),
   })
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) throw new GitHubWriteError(GATE_DENIED)
+    if (res.status === 401 || res.status === 403) throw new VaultSyncError(GATE_DENIED)
     throw new Error(`STS issuer ${res.status}`)
   }
   const data = (await res.json()) as Record<string, unknown>

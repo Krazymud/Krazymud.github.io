@@ -1,6 +1,5 @@
-import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { getPrefs, readPrefs, resetPrefsCache, setPrefs, usePrefs } from './prefs'
+import { getPrefs, readPrefs, resetPrefsCache, setPrefs } from './prefs'
 import { PREFS_KEY } from './key'
 
 describe('prefs', () => {
@@ -28,12 +27,5 @@ describe('prefs', () => {
       resetPrefsCache()
       expect(readPrefs()).toEqual({ muted: false })
     }
-  })
-
-  it('usePrefs updates when prefs change', () => {
-    const { result } = renderHook(() => usePrefs())
-    expect(result.current.muted).toBe(false)
-    act(() => setPrefs({ muted: true }))
-    expect(result.current.muted).toBe(true)
   })
 })

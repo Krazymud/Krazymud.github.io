@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
-import { createECDH, createHmac, randomBytes } from 'node:crypto'
+import { createECDH } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { expect, it, vi } from 'vitest'
 
@@ -18,7 +18,7 @@ function issuer() {
   const modules: Record<string, object> = { 'node:net': { isIP }, 'node:url': { URL }, 'qcloud-cos-sts': { getCredential } }
   const sendNotification = vi.fn(async () => undefined)
   modules['web-push'] = { sendNotification }
-  modules['node:crypto'] = { createECDH, createHmac, randomBytes }
+  modules['node:crypto'] = { createECDH }
   runInNewContext(code, { exports, URL, Buffer, require: (name: string) => modules[name], process: { env }, console: { error } })
   const post = (gate: unknown, ip = '192.0.2.1') => exports.main_handler({
     httpMethod: 'POST', body: JSON.stringify({ gate }), requestContext: { sourceIp: ip },
@@ -26,24 +26,12 @@ function issuer() {
   return { env, getCredential, sendNotification, error, post, handle: exports.main_handler }
 }
 
-it('issues a short-lived device ticket after gate validation without obtaining vault credentials', async()=>{
-  const { env, handle, getCredential }=issuer()
-  const device=randomBytes(16).toString('hex')
-  const key=randomBytes(32)
-  const issue=(id:string,gate=env.STS_GATE)=>handle({body:{gate,action:'mahjong',device:id}})
-  expect((await issue(device)).statusCode).toBe(503)
-  Object.assign(env,{MAHJONG_TICKET_KEY:key.toString('hex')})
-  expect((await issue(device,'wrong')).statusCode).toBe(401)
-  expect((await issue('bad')).statusCode).toBe(400)
-  const result=await issue(device)
-  const response=JSON.parse(result.body)
-  expect(Object.keys(response)).toEqual(['ticket'])
-  const [expiry,nonce,mac]=response.ticket.split('.')
-  expect(Number(expiry)-Math.floor(Date.now()/1000)).toBeGreaterThan(55)
-  expect(Number(expiry)-Math.floor(Date.now()/1000)).toBeLessThanOrEqual(60)
-  expect(mac).toBe(createHmac('sha256',key).update(['mj1',device,expiry,nonce].join('.')).digest('hex'))
-  expect((await issue(device)).body).not.toBe(result.body)
+it('does not issue storage credentials for unsupported actions', async () => {
+  const { env, handle, getCredential, sendNotification } = issuer()
+  const result = await handle({ body: { gate: env.STS_GATE, action: 'unknown' } })
+  expect(result.statusCode).toBe(400)
   expect(getCredential).not.toHaveBeenCalled()
+  expect(sendNotification).not.toHaveBeenCalled()
 })
 
 it.each(['STS_GATE', 'COS_SECRET_ID', 'COS_SECRET_KEY', 'STS_RESOURCE'] as const)('refuses a missing %s', async key => {

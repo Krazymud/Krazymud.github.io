@@ -1,16 +1,13 @@
 import { render, screen, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetSound, setAudioContextFactory } from '../audio/sound'
 import { copy } from '../config/copy'
 import { resetPrefsCache } from '../prefs/prefs'
-import { routes } from './routes'
+import { Layout } from './Layout'
 
 function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
-  render(
-    <RouterProvider router={router} />,
-  )
+  history.replaceState(null, '', path)
+  render(<Layout />)
 }
 
 describe('app shell', () => {
@@ -19,6 +16,7 @@ describe('app shell', () => {
     resetPrefsCache()
   })
   afterEach(() => {
+    history.replaceState(null, '', '/')
     resetSound()
     setAudioContextFactory(null)
     vi.unstubAllGlobals()
@@ -42,6 +40,7 @@ describe('app shell', () => {
   it('redirects /trial to home', async () => {
     stubEmptyVault()
     renderAt('/trial')
+    expect(location.pathname).toBe('/')
     const main = screen.getByRole('main')
     expect(await within(main).findByText(copy.siteName)).toBeInTheDocument()
     expect(screen.queryByText(/日课/)).toBeNull()
@@ -50,8 +49,19 @@ describe('app shell', () => {
   it('redirects unknown paths to the Darkroom entry', async () => {
     stubEmptyVault()
     renderAt('/2018/09/05/leetcode05/')
+    expect(location.pathname).toBe('/')
     const main = screen.getByRole('main')
     expect(await within(main).findByText(copy.siteName)).toBeInTheDocument()
+  })
+
+  it('keeps the home query and fragment and normalizes old history entries', async () => {
+    stubEmptyVault()
+    renderAt('/?view=home#today')
+    await screen.findByText(copy.siteName)
+    expect(location.search + location.hash).toBe('?view=home#today')
+    history.replaceState(null, '', '/old/')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(location.pathname).toBe('/')
   })
 
   it('uses immersive darkroom shell on home (no light glass chrome)', async () => {

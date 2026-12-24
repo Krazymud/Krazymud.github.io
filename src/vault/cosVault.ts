@@ -1,6 +1,5 @@
 import { signedCosRequest, type CosCreds } from './cosAuth'
-import { GitHubWriteError, SYNC_PENDING } from './github'
-import { GATE_DENIED } from './vaultErrors'
+import { GATE_DENIED, SYNC_PENDING, VaultSyncError } from './vaultErrors'
 import type { VaultFile } from './types'
 
 export class CosConflictError extends Error {
@@ -46,10 +45,10 @@ function formatIfMatchEtag(etag: string): string {
 
 function assertCosOk(response: Response): void {
   if (response.status === 401 || response.status === 403) {
-    throw new GitHubWriteError(GATE_DENIED)
+    throw new VaultSyncError(GATE_DENIED)
   }
   if (!response.ok) {
-    throw new GitHubWriteError(SYNC_PENDING)
+    throw new VaultSyncError(SYNC_PENDING)
   }
 }
 
@@ -71,16 +70,16 @@ export async function readVaultFile(options: {
     throw new CosNotFoundError()
   }
   if (response.status === 401 || response.status === 403) {
-    throw new GitHubWriteError(GATE_DENIED)
+    throw new VaultSyncError(GATE_DENIED)
   }
   if (!response.ok) {
-    throw new GitHubWriteError(SYNC_PENDING)
+    throw new VaultSyncError(SYNC_PENDING)
   }
   let file: VaultFile
   try {
     file = (await response.json()) as VaultFile
   } catch {
-    throw new GitHubWriteError(SYNC_PENDING)
+    throw new VaultSyncError(SYNC_PENDING)
   }
   return { file, etag: parseEtag(response.headers.get('ETag')) }
 }
@@ -126,7 +125,7 @@ async function checkRevision(
   if (response.status === 404 && expected === null) return
   assertCosOk(response)
   const observed = parseEtag(response.headers.get('ETag'))
-  if (response.status !== 200 || !observed) throw new GitHubWriteError(SYNC_PENDING)
+  if (response.status !== 200 || !observed) throw new VaultSyncError(SYNC_PENDING)
   if (observed !== expected) throw new CosConflictError()
 }
 
@@ -180,7 +179,7 @@ export async function putVaultUpdate(options: {
   assertCosOk(response)
   const newEtag = parseEtag(response.headers.get('ETag'))
   if (!newEtag) {
-    throw new GitHubWriteError(SYNC_PENDING)
+    throw new VaultSyncError(SYNC_PENDING)
   }
   await checkRevision(fetchImpl, config, creds, newEtag)
   return { etag: newEtag }

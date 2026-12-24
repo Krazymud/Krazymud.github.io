@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import { PREFS_KEY } from './key'
 
 export { PREFS_KEY }
@@ -35,7 +34,6 @@ function writePrefs(prefs: Prefs) {
 }
 
 let current: Prefs | null = null
-const listeners = new Set<() => void>()
 
 export function getPrefs(): Prefs {
   current ??= readPrefs()
@@ -54,18 +52,6 @@ export function setPrefs(patch: Partial<Prefs>): void {
   if (PREF_KEYS.every((key) => next[key] === previous[key])) return
   current = next
   writePrefs(current)
-  for (const listener of listeners) listener()
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-export function usePrefs(): Prefs {
-  return useSyncExternalStore(subscribe, getPrefs, getPrefs)
 }
 
 export function resetPrefsCache(): void {

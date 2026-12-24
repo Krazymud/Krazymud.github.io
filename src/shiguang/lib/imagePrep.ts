@@ -249,21 +249,6 @@ function resolveFallbackDate(
   return { date: todayLocalIso(), source: 'today' }
 }
 
-export async function detectPhotoDate(file: File): Promise<DetectedPhotoDate> {
-  let tags: Record<string, unknown> | undefined
-  try {
-    const { parse } = await loadExifr()
-    if (typeof parse === 'function') {
-      tags = await parse(file, {
-        pick: ['DateTimeOriginal', 'CreateDate', 'ModifyDate'],
-      }).catch(() => undefined)
-    }
-  } catch {
-    /* ignore EXIF failure */
-  }
-  return resolveFallbackDate(tags, file)
-}
-
 export async function detectPhotoMeta(file: File): Promise<DetectedPhotoMeta> {
   let tags: Record<string, unknown> | undefined
   let coords: { latitude?: number; longitude?: number } | undefined

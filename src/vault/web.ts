@@ -1,5 +1,6 @@
 import { DecryptError, decryptJson, encryptJson, type VaultKey } from './crypto.ts'
 
+// Legacy web.json data and pending edits are read and merged during vault migration.
 export interface WebNote {
   id: string
   title: string
@@ -120,109 +121,6 @@ export function mergeWebDocs(base: WebDoc, incoming: WebDoc): WebDoc {
     checks: mergeChecks(base.checks, incoming.checks),
     tombstones: { notes: notes.tombstones, lists: lists.tombstones },
   }
-}
-
-export function saveWebNote(
-  doc: WebDoc,
-  input: { id?: string; title: string; date: string; body: string },
-  clock: Pick<WebClock, 'now' | 'uuid'>,
-): { ok: true; doc: WebDoc } | { ok: false; reason: 'title' | 'date' } {
-  const title = input.title.trim()
-  if (title === '') return { ok: false, reason: 'title' }
-  if (!isRealDate(input.date)) return { ok: false, reason: 'date' }
-  const id = input.id ?? clock.uuid()
-  const note: WebNote = { id, title, date: input.date, body: input.body, updatedAt: clock.now() }
-  return {
-    ok: true,
-    doc: {
-      ...doc,
-      notes: [...doc.notes.filter((item) => item.id !== id), note],
-      tombstones: { ...doc.tombstones, notes: doc.tombstones.notes.filter((item) => item.id !== id) },
-    },
-  }
-}
-
-export function saveWebList(
-  doc: WebDoc,
-  input: { id?: string; title: string; items: { id?: string; text: string; done: boolean }[] },
-  clock: Pick<WebClock, 'now' | 'uuid'>,
-): { ok: true; doc: WebDoc } | { ok: false; reason: 'title' } {
-  const title = input.title.trim()
-  if (title === '') return { ok: false, reason: 'title' }
-  const items: WebListItem[] = []
-  for (const item of input.items) {
-    const text = item.text.trim()
-    if (text === '') continue
-    items.push({ id: item.id ?? clock.uuid(), text, done: item.done })
-  }
-  const id = input.id ?? clock.uuid()
-  const list: WebList = { id, title, items, updatedAt: clock.now() }
-  return {
-    ok: true,
-    doc: {
-      ...doc,
-      lists: [...doc.lists.filter((item) => item.id !== id), list],
-      tombstones: { ...doc.tombstones, lists: doc.tombstones.lists.filter((item) => item.id !== id) },
-    },
-  }
-}
-
-export function deleteWebNote(doc: WebDoc, id: string, now: number): WebDoc {
-  return {
-    ...doc,
-    notes: doc.notes.filter((item) => item.id !== id),
-    tombstones: {
-      ...doc.tombstones,
-      notes: [...doc.tombstones.notes.filter((item) => item.id !== id), { id, updatedAt: now }],
-    },
-  }
-}
-
-export function deleteWebList(doc: WebDoc, id: string, now: number): WebDoc {
-  return {
-    ...doc,
-    lists: doc.lists.filter((item) => item.id !== id),
-    tombstones: {
-      ...doc.tombstones,
-      lists: [...doc.tombstones.lists.filter((item) => item.id !== id), { id, updatedAt: now }],
-    },
-  }
-}
-
-export function toggleWebListItem(doc: WebDoc, listId: string, itemId: string, now: number): WebDoc {
-  let changed = false
-  const lists = doc.lists.map((list) => {
-    if (list.id !== listId) return list
-    const items = list.items.map((item) => {
-      if (item.id !== itemId) return item
-      changed = true
-      return { ...item, done: !item.done }
-    })
-    return { ...list, items, updatedAt: now }
-  })
-  return changed ? { ...doc, lists } : doc
-}
-
-export function togglePublishedCheck(doc: WebDoc, source: string, index: number, done: boolean, now: number): WebDoc {
-  return {
-    ...doc,
-    checks: {
-      ...doc.checks,
-      [source]: { ...doc.checks[source], [String(index)]: { done, updatedAt: now } },
-    },
-  }
-}
-
-export function publishedItemDone(
-  doc: WebDoc,
-  source: string,
-  index: number,
-  itemCount: number,
-  fallback: boolean,
-): boolean {
-  if (!Number.isInteger(index) || index < 0 || index >= itemCount) return fallback
-  const check = doc.checks[source]?.[String(index)]
-  return check ? check.done : fallback
 }
 
 export async function sealWebFile(dek: VaultKey, doc: WebDoc): Promise<string> {

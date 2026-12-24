@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GitHubWriteError } from './github'
 import { fetchStsTicket, ticketValid } from './stsTicket'
-import { GATE_DENIED } from './vaultErrors'
+import { GATE_DENIED, VaultSyncError } from './vaultErrors'
 
 describe('fetchStsTicket', () => {
   it('returns temp creds on 200', async () => {
@@ -34,7 +33,7 @@ describe('fetchStsTicket', () => {
         issuerUrl: 'https://example.com/sts',
         gate: 'wrong',
       }),
-    ).rejects.toEqual(new GitHubWriteError(GATE_DENIED))
+    ).rejects.toEqual(new VaultSyncError(GATE_DENIED))
   })
 
   it.each(['', 'http://example.com/sts', '/undefined'])('does not send a gate to an unsafe or missing URL %s', async issuerUrl => {

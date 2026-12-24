@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectPhotoDate, detectPhotoMeta, parseExifDateToIso, parseFilenameDateToIso } from './imagePrep'
+import { detectPhotoMeta, parseExifDateToIso, parseFilenameDateToIso } from './imagePrep'
 
 const { parseMock, gpsMock } = vi.hoisted(() => ({
   parseMock: vi.fn(async (): Promise<Record<string, unknown> | undefined> => undefined),
@@ -41,21 +41,21 @@ describe('imagePrep date extraction', () => {
       type: 'image/jpeg',
       lastModified: new Date(2026, 0, 2).getTime(),
     })
-    await expect(detectPhotoDate(withExif)).resolves.toEqual({ date: '2023-08-19', source: 'exif' })
+    await expect(detectPhotoMeta(withExif)).resolves.toMatchObject({ date: '2023-08-19', dateSource: 'exif' })
 
     parseMock.mockResolvedValueOnce(undefined)
     const withFilename = new File(['x'], 'IMG_20250412_120000.jpg', {
       type: 'image/jpeg',
       lastModified: new Date(2026, 0, 2).getTime(),
     })
-    await expect(detectPhotoDate(withFilename)).resolves.toEqual({ date: '2025-04-12', source: 'filename' })
+    await expect(detectPhotoMeta(withFilename)).resolves.toMatchObject({ date: '2025-04-12', dateSource: 'filename' })
 
     parseMock.mockRejectedValueOnce(new Error('bad header'))
     const withMtime = new File(['x'], 'holiday.png', {
       type: 'image/png',
       lastModified: new Date(2024, 9, 6, 12, 0).getTime(),
     })
-    await expect(detectPhotoDate(withMtime)).resolves.toEqual({ date: '2024-10-06', source: 'file' })
+    await expect(detectPhotoMeta(withMtime)).resolves.toMatchObject({ date: '2024-10-06', dateSource: 'file' })
   })
 
   it('extracts both EXIF date and offline GPS city via detectPhotoMeta', async () => {

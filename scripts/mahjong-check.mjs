@@ -1,13 +1,9 @@
-// node --import tsx scripts/mahjong-check.mjs [--webkit] [--realtime] [--native-audio] [--allow-unverified-audio]
+// node --import tsx scripts/mahjong-check.mjs [--webkit] [--native-audio] [--allow-unverified-audio]
 // Two isolated browsers. No external requests, user records or production tickets.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
-import { createRequire } from 'node:module'
-import { runInNewContext } from 'node:vm'
+import { existsSync } from 'node:fs'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { createService } from '../server/mahjong/service.mjs'
 import { serveAudio } from './mahjong-local.mjs'
 import { observeAudio, verifyAudioClip, classifyAudioFailure } from './lib/mahjong-audio-check.mjs'
 import { join } from 'node:path'
@@ -18,13 +14,10 @@ import { decryptJson, encryptJson } from '../src/vault/crypto.ts'
 import { decode } from '../src/shiguang/mahjong/room.ts'
 import { terminals } from '../src/shiguang/mahjong/rules.ts'
 
-const live=process.argv.includes('--realtime')
 const forceNativeAudio=process.argv.includes('--native-audio')
 const allowUnverifiedAudio=process.argv.includes('--allow-unverified-audio')
 const audioHttpHits=[]
-// A real loopback document gives the WebSocket the same network scope as
-// its opener. Native media playback also requires HTTP Range (206) support so
-// voice-reel offsets seek cleanly instead of starting at 0s.
+// Native audio needs a loopback HTTP origin with Range support for voice seeks.
 const pageServer=createServer((req,res)=>{
   const pathname=new URL(req.url||'/','http://127.0.0.1').pathname
   const clip=files.get(pathname)
@@ -42,23 +35,6 @@ pageServer.listen(0,'127.0.0.1')
 await once(pageServer,'listening')
 pageServer.unref()
 const origin='http://127.0.0.1:'+pageServer.address().port
-const ticketKey=randomBytes(32).toString('hex')
-let authoritative=null,version=0
-const service=live?createService({origins:[origin],ticketKey,store:{
-  read:()=>null,save(next){authoritative=next;version++},
-}}):null
-const issuer={}
-if(service){
-  const local=createRequire(import.meta.url)
-  const env={MAHJONG_TICKET_KEY:ticketKey,STS_GATE:'fixture',COS_SECRET_ID:'test',COS_SECRET_KEY:'test',STS_RESOURCE:'test'}
-  runInNewContext(readFileSync('scf/sts-issuer/index.js','utf8'),{
-    exports:issuer,require:n=>n.startsWith('node:')?local(n):{},process:{env},Buffer,
-  })
-  service.server.listen(0,'127.0.0.1')
-  await once(service.server,'listening')
-  service.server.unref()
-}
-const wsURL=service?'ws://127.0.0.1:'+service.server.address().port+'/mahjong':''
 const vault=await makeTestVault()
 // A new device and a device with a conflicting local choice must both use
 // the outfit saved by the couple. Exercise the complete vault-to-table path.
@@ -68,15 +44,14 @@ vault.file.manifest=await encryptJson(vault.dek,manifest)
 const buildResult=await build({envFile:false,publicDir:false,logLevel:'error',define:{
   'import.meta.env.VITE_COS_BUCKET':'"fixture"','import.meta.env.VITE_COS_REGION':'"local"',
   'import.meta.env.VITE_STS_ISSUER_URL':JSON.stringify('https://table.test/ticket'),
-  'import.meta.env.VITE_MAHJONG_WS_URL':JSON.stringify(wsURL),
 },build:{write:false}})
 const files=new Map([buildResult].flat().flatMap(c=>c.output.map(a=>['/'+a.fileName,Buffer.from(a.code??a.source)])))
 const engine=process.argv.includes('--webkit')?webkit:chromium
 const browser=await engine.launch(engine===chromium&&!existsSync(chromium.executablePath())?{channel:'chrome'}:{})
 const errors=[]
-let encrypted='',conflicts=0,cut=false,lost=false
+let encrypted='',version=0,conflicts=0,cut=false,lost=false
 const etag=()=>'"v'+version+'"'
-const room=async()=>live?authoritative:decode(await decryptJson(vault.dek,encrypted))
+const room=async()=>decode(await decryptJson(vault.dek,encrypted))
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
 const press=(p,name)=>button(p,name).click()
 const wait=async p=>{
@@ -85,7 +60,7 @@ const wait=async p=>{
     a.effect?.target?.closest('.mj-game') && a.effect.getComputedTiming().endTime<1800).map(a=>a.finished)))
 }
 const shot=async(p,id)=>{
-  if(process.env.MAHJONG_SCREENSHOTS)await p.screenshot({path:join(process.env.MAHJONG_SCREENSHOTS,engine.name()+(live?'-ws-':'-')+id+'.png'),scale:'css'})
+  if(process.env.MAHJONG_SCREENSHOTS)await p.screenshot({path:join(process.env.MAHJONG_SCREENSHOTS,engine.name()+'-'+id+'.png'),scale:'css'})
 }
 
 async function client(phone){
@@ -94,14 +69,8 @@ async function client(phone){
   p.setDefaultTimeout(11000)
   if(phone)await p.addInitScript(()=>localStorage.setItem('shiguang.petOutfit','cozy'))
   await p.addInitScript(observeAudio,forceNativeAudio)
-  if(live)await p.addInitScript(()=>{
-    window.WebSocket=class extends WebSocket{
-      constructor(...args){super(...args);window.tableSocket=this}
-    }
-  })
   if(process.env.MJ_DIAG){
     p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,135))})
-    p.on('websocket',ws=>{console.log('socket opening');ws.on('close',()=>console.log('socket closed'))})
   }
   p.on('pageerror',e=>errors.push(e.message))
   await p.route(/^https?:\/\//,async r=>{
@@ -113,13 +82,7 @@ async function client(phone){
     }})
     if(method==='OPTIONS')return send(204,'')
     if(u.href==='https://table.test/ticket'&&method==='POST'){
-      const body=req.postDataJSON()
-      if(body.action==='mahjong'){
-        if(!live||cut)return send(503,'{}')
-        const out=await issuer.main_handler({body:{...body,gate:'fixture'}})
-        if(process.env.MJ_DIAG)console.log('ticket',out.statusCode)
-        return send(out.statusCode,out.body)
-      }
+      assert.equal(req.postDataJSON().action,undefined)
       return send(200,JSON.stringify({secretId:'test',secretKey:'test',sessionToken:'mock',expiredTime:Date.now()/1000+3600}))
     }
     if(u.origin===origin&&(method==='GET'||method==='HEAD')&&(path==='/'||path.endsWith('.mp3')))return r.continue()
@@ -140,7 +103,6 @@ async function client(phone){
       if(method==='PUT')errors.push('unexpected cloud write')
       return r.abort()
     }
-    if(live){errors.push('WS table touched legacy COS');return r.abort()}
     if(cut&&phone)return r.abort('internetdisconnected')
     if(method==='GET'){
       // WebKit's route.fulfill refuses 304. Exercise the equivalent 200
@@ -191,15 +153,6 @@ async function dealNext(players,hand,guest,draws=[]){
   const target=wanted.map(t=>t===null?pool.pop():t).concat(pool)
   const values=[]
   for(let i=135;i>0;i--){const j=deck.indexOf(target[i]);assert.ok(j<=i);values.push(j);[deck[i],deck[j]]=[deck[j],deck[i]]}
-  if(live){
-    // Fixture shuffle for this isolated referee only. Do not replace ID or ticket entropy.
-    const random=Object.getPrototypeOf(crypto).getRandomValues.bind(crypto)
-    crypto.getRandomValues=arr=>{
-      if(arr instanceof Uint32Array&&arr.length===160){arr.set(values);return arr}
-      return random(arr)
-    }
-    return
-  }
   await Promise.all(players.map(p=>p.evaluate(a=>{
     const source=window.qaOriginal??=window.crypto.getRandomValues.bind(window.crypto)
     window.crypto.getRandomValues=arr=>{
@@ -430,8 +383,7 @@ try{
       await button(b,'补杠 五筒').waitFor()
       await wait(b);await shot(b,'restored')
       cut=true
-      if(live)await b.evaluate(()=>window.tableSocket.close())
-      else await press(b,'补杠 五筒')
+      await press(b,'补杠 五筒')
       await b.getByText(/牌局已暂停/).waitFor()
       assert.equal((await room()).match.round.phase,'discard')
       cut=false
@@ -471,7 +423,7 @@ try{
       const r=(await room()).match.round
       assert.equal(r.wins[1].source,'抢杠')
       assert.ok(!r.payments.some(x=>x.label==='补杠'))
-      console.log('Reload, reconnect and robbing an added kong passed',live?'WebSocket':'COS with lost ACK','voice',audioStatus)
+      console.log('COS reload, reconnect, lost ACK and robbing an added kong passed','voice',audioStatus)
     }else{
       for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[640,360]]){
         await c.setViewportSize({width,height});await c.waitForTimeout(210)
@@ -529,4 +481,4 @@ try{
   for(const [i,ctx] of browser.contexts().entries())if(ctx.pages()[0])await shot(ctx.pages()[0],'error-'+i)
   console.log('Page errors',errors)
   throw e
-} finally { await browser.close(); if(service)await service.close(); pageServer?.close() }
+} finally { await browser.close(); pageServer.close() }

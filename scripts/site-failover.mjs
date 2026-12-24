@@ -13,7 +13,6 @@ const result = await build({ envFile:false, publicDir:false, logLevel:'error', b
   define:{
     'import.meta.env.VITE_STS_ISSUER_URL': JSON.stringify(primary + '/ticket'),
     'import.meta.env.VITE_COS_BUCKET':'"fixture"', 'import.meta.env.VITE_COS_REGION':'"local"',
-    'import.meta.env.VITE_MAHJONG_WS_URL':'""',
   },
 })
 const files = new Map([result].flat().flatMap(r=>r.output.map(a=>['/'+a.fileName,Buffer.from(a.code??a.source)])))

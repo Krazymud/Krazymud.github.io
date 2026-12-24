@@ -4,7 +4,7 @@ import { copy } from '../config/copy'
 import { makeTestVault, TEST_PASSPHRASE } from '../vault/testVault'
 import { DarkroomApp } from './DarkroomApp'
 
-vi.mock('../audio/sound', () => ({ play: vi.fn(async () => undefined) }))
+vi.mock('../audio/sound', () => ({ playUnseal: vi.fn(async () => undefined) }))
 
 async function enter(passphrase: string) {
   fireEvent.change(await screen.findByLabelText('口令'), { target: { value: passphrase } })

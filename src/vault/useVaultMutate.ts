@@ -4,7 +4,7 @@ import { notificationsEnabled } from '../shiguang/lib/desktop'
 import { wakeRecipients } from './push'
 import { localCalendarToday } from './web'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchTableTicket, tableChannel } from './tableChannel'
+import { tableChannel } from './tableChannel'
 import type { CosCreds } from './cosAuth'
 import { COS_VAULT_CONFIG, STS_ISSUER_URL } from './cosConfig'
 import {
@@ -15,7 +15,6 @@ import {
   readVaultFile,
 } from './cosVault'
 import { decryptBytes, decryptJson, type VaultKey } from './crypto'
-import { GitHubWriteError, SYNC_PENDING } from './github'
 import type { FetchBytes } from './repo'
 import { editedActivity } from './photoActivity'
 import { editedHome } from './sharedHome'
@@ -24,7 +23,7 @@ import { archivedLogs } from './archivedLogs'
 import { fetchStsTicket, ticketValid, type StsCreds } from './stsTicket'
 import type { CoupleMoods, HomeChange, ListItem, NoteEntry, PartnerRole, QnaEntry, VaultFile, VaultManifest } from './types'
 import { COPY_NOTICE, reconcileEdits } from './reconcileEdits'
-import { GATE_DENIED } from './vaultErrors'
+import { GATE_DENIED, SYNC_PENDING, VaultSyncError } from './vaultErrors'
 import { loadPendingDoc, type WebStore } from './webStore'
 import { mergeWebDocs, openWebFile, type WebDoc } from './web'
 import {
@@ -71,7 +70,7 @@ type Phase = 'loading' | 'ready'
 type Apply = (working: WorkingVault) => Promise<WorkingVault>
 
 function isDenied(error: unknown): boolean {
-  return error instanceof GitHubWriteError && error.message === GATE_DENIED
+  return error instanceof VaultSyncError && error.message === GATE_DENIED
 }
 
 // Records the working vault never touched come from an older snapshot; sending them would revive
@@ -248,19 +247,10 @@ export function useVaultMutate(options: {
     return creds
   }
 
-  const table = useMemo(() => {
-    function activeGate() {
-      if (!gateRef.current || !alive.current) throw Error('请重新解锁')
-      return gateRef.current
-    }
-    const channel = tableChannel(dek, async () => ensureTicket(activeGate()), apiFetch)
-    const url = import.meta.env.VITE_MAHJONG_WS_URL?.trim()
-    if (url) channel.realtime = {
-      url,
-      ticket: async device => fetchTableTicket(apiFetch, STS_ISSUER_URL, activeGate(), device),
-    }
-    return channel
-  }, [dek, apiFetch])
+  const table = useMemo(() => tableChannel(dek, async () => {
+    if (!gateRef.current || !alive.current) throw Error('请重新解锁')
+    return ensureTicket(gateRef.current)
+  }, apiFetch), [dek, apiFetch])
 
   async function rebaseFromCos(local: WorkingVault, creds: CosCreds): Promise<WorkingVault> {
     try {
@@ -335,7 +325,7 @@ export function useVaultMutate(options: {
         return emptyWorking(local.manifest)
       } catch (error) {
         if (!(error instanceof CosConflictError)) throw error
-        if (retried) throw new GitHubWriteError(SYNC_PENDING)
+        if (retried) throw new VaultSyncError(SYNC_PENDING)
         retried = true
         local = await rebaseFromCos(local, creds)
         adopt(local)
@@ -420,7 +410,7 @@ export function useVaultMutate(options: {
         blobName: name,
       })
     } catch (error) {
-      if (error instanceof GitHubWriteError) throw error
+      if (error instanceof VaultSyncError) throw error
       if (error instanceof CosNotFoundError) return null
       return null
     }
@@ -441,7 +431,7 @@ export function useVaultMutate(options: {
       try {
         bytes = await readCosBlob(entry.blob)
       } catch (error) {
-        if (error instanceof GitHubWriteError) throw error
+        if (error instanceof VaultSyncError) throw error
         throw new WorkingBlobError()
       }
     }
@@ -459,7 +449,7 @@ export function useVaultMutate(options: {
         next = await apply(workingRef.current)
       } catch (error) {
         if (error instanceof WorkingValidationError) return { ok: false, reason: error.reason }
-        if (error instanceof WorkingBlobError || error instanceof GitHubWriteError) {
+        if (error instanceof WorkingBlobError || error instanceof VaultSyncError) {
           if (alive.current && isDenied(error)) setTokenError(GATE_DENIED)
           return { ok: false, reason: 'blob' }
         }

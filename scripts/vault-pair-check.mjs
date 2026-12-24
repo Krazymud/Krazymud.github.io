@@ -17,7 +17,6 @@ const result = await build({
     'import.meta.env.VITE_COS_BUCKET': '"fixture"',
     'import.meta.env.VITE_COS_REGION': '"local"',
     'import.meta.env.VITE_STS_ISSUER_URL': JSON.stringify(site + '/ticket'),
-    'import.meta.env.VITE_MAHJONG_WS_URL': '""',
   },
 })
 const files = new Map([result].flat().flatMap(r => r.output.map(a =>

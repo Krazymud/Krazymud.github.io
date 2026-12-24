@@ -120,10 +120,8 @@ describe('putWithRetries', () => {
 })
 
 describe('isOptionalUpload', () => {
-  it('marks fonts/vault/music optional and HTML/assets required', () => {
+  it('distinguishes optional media from required entry files', () => {
     expect(isOptionalUpload('fonts/lxgw-wenkai-regular.woff2')).toBe(true)
-    expect(isOptionalUpload('reel-shell/font/MaShanZheng-Regular.ttf')).toBe(true)
-    expect(isOptionalUpload('reel-shell/font/Allura.woff2')).toBe(true)
     expect(isOptionalUpload('vault/blobs/abc.bin')).toBe(true)
     expect(isOptionalUpload('vault/vault.json')).toBe(false)
     expect(isOptionalUpload('darkroom/music/satie-gymnopedie-1.mp3')).toBe(true)
@@ -133,12 +131,10 @@ describe('isOptionalUpload', () => {
 })
 
 describe('contentType', () => {
-  it('maps audio, font, and gltf extensions accurately', () => {
+  it('maps audio, fonts and the web manifest accurately', () => {
     expect(contentType('darkroom/music/satie.mp3')).toBe('audio/mpeg')
-    expect(contentType('reel-shell/static.wav')).toBe('audio/wav')
-    expect(contentType('reel-shell/font/a.ttf')).toBe('font/ttf')
-    expect(contentType('reel-shell/models/a.gltf')).toBe('model/gltf+json')
-    expect(contentType('reel-shell/models/a.glb')).toBe('model/gltf-binary')
+    expect(contentType('audio/clip.wav')).toBe('audio/wav')
+    expect(contentType('fonts/a.ttf')).toBe('font/ttf')
     expect(contentType('manifest.webmanifest')).toBe('application/manifest+json; charset=utf-8')
   })
 })
@@ -166,30 +162,24 @@ describe('uploadOrder', () => {
 })
 
 describe('cacheControl / html put policy', () => {
-  it('marks all HTML and reel-shell scripts no-cache', () => {
+  it('revalidates entry files and keeps hashed assets immutable', () => {
     expect(cacheControl('index.html')).toBe('no-cache')
     expect(cacheControl('manifest.webmanifest')).toBe('no-cache')
-    expect(cacheControl('reel-shell/opening.html')).toBe('no-cache')
-    expect(cacheControl('reel-shell/roll-link.js')).toBe('no-cache')
+    expect(cacheControl('404.html')).toBe('no-cache')
+    expect(cacheControl('sw.js')).toBe('no-cache')
     expect(cacheControl('assets/index-abc.js')).toMatch(/immutable/)
   })
 
   it('forces PUT for every html path', () => {
     expect(isHtmlEntry('index.html')).toBe(true)
-    expect(isHtmlEntry('reel-shell/opening.html')).toBe(true)
-    expect(isHtmlEntry('reel-shell/roll-link.js')).toBe(false)
+    expect(isHtmlEntry('404.html')).toBe(true)
+    expect(isHtmlEntry('sw.js')).toBe(false)
   })
 
-  it('lists reel-shell URLs for CDN purge hints', () => {
-    const urls = purgeUrlList('erinamae.site')
-    expect(urls).toContain('https://erinamae.site/reel-shell/opening.html')
-    expect(urls).toContain('https://erinamae.site/reel-shell/roll-link.js')
-    expect(urls).toContain('https://erinamae.site/reel-shell/frame-lists.html')
-    expect(urls).toContain('https://erinamae.site/reel-shell/paper-edit.js')
-    expect(urls).toContain('https://erinamae.site/reel-shell/portrait.css')
-    expect(urls).toContain('https://erinamae.site/reel-shell/zh.js')
-    expect(urls).toContain('https://erinamae.site/reel-shell/wall.html')
-    expect(urls).not.toContain('https://erinamae.site/reel-shell/rolls.html')
+  it('limits CDN refresh hints to the current entry points and unlock snapshot', () => {
+    expect(purgeUrlList('erinamae.site')).toEqual(
+      ['/', '/index.html', '/sw.js', '/vault/vault.json', '/404.html'].map(path => 'https://erinamae.site' + path),
+    )
   })
 })
 
@@ -228,7 +218,7 @@ describe('remoteMatchesLocal', () => {
       { secretId: 'AKIDtest', secretKey: 'secret' },
       'bucket',
       'ap-shanghai',
-      'site/reel-shell/paper-edit.js',
+      'site/assets/app.js',
       12,
       md5,
     )
@@ -236,7 +226,7 @@ describe('remoteMatchesLocal', () => {
       { secretId: 'AKIDtest', secretKey: 'secret' },
       'bucket',
       'ap-shanghai',
-      'site/reel-shell/paper-edit.js',
+      'site/assets/app.js',
       12,
       md5,
     )

@@ -17,7 +17,6 @@ export const legacyModes = {
 export type Mode = keyof typeof modes
 export type Role = PartnerRole
 export type Scoring = 'points' | 'race'
-export const roles: Role[] = ['girl','boy']
 export const other = (role: Role): Role => role === 'girl' ? 'boy' : 'girl'
 export const names = { girl: '她', boy: '他' }
 export const LEGACY_LIMIT = 45_000

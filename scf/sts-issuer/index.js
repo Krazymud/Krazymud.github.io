@@ -30,19 +30,6 @@ function pushSettings() {
   }
 }
 
-// Short-lived, single-use login for the separate mahjong service. This
-// branch never requests COS credentials or sends the vault gate to the game.
-function mahjongTicket(device) {
-  const key = process.env.MAHJONG_TICKET_KEY
-  if (!key || !/^[0-9a-f]{64}$/i.test(key)) return jsonResponse(503, { error: 'disabled' })
-  if (typeof device !== 'string' || !/^[0-9a-f]{32}$/.test(device)) return jsonResponse(400, { error: 'device' })
-  const { createHmac, randomBytes } = require('node:crypto')
-  const expiry = Math.floor(Date.now() / 1000) + 60
-  const nonce = randomBytes(16).toString('hex')
-  const mac = createHmac('sha256', Buffer.from(key, 'hex')).update(['mj1', device, expiry, nonce].join('.')).digest('hex')
-  return jsonResponse(200, { ticket: [expiry, nonce, mac].join('.') })
-}
-
 // Accept only subscription URLs belonging to supported browser push services.
 // A wake-up has no payload. Clients cannot supply a title, content or custom headers.
 async function wakeBrowser(endpoint, vapidDetails) {
@@ -161,9 +148,9 @@ exports.main_handler = async (event) => {
     return jsonResponse(401, { error: 'gate' })
   }
 
-  if (body.action === 'mahjong') return mahjongTicket(body.device)
   const push = pushSettings()
   if (body.action === 'notify') return wakeBrowser(body.endpoint, push)
+  if (body.action !== undefined) return jsonResponse(400, { error: 'action' })
 
   let credential
   try {
