@@ -68,8 +68,16 @@ The site prefix defaults to `site` even when the workflow supplies an empty stri
 
 ## 8. Rollback
 
-- Point DNS / CNAME back to **GitHub Pages**.
-- COS `site/` remains as a stale mirror until the next successful sync; versioning supports object-level recovery if needed.
+**Immediate fallback without DNS changes.** Open [the independent Pages site](https://krazymud.github.io/) directly if [the primary site](https://erinamae.site/) is unavailable. Check the deployed entry and `/sw.js` on both origins before relying on matching versions. Browser storage, pending edits, notifications and remembered unlock keys are origin-specific. The standby may require an independent unlock. Cloud sync is intentionally limited there. Treat the standby as a reader, avoid new edits and return to the primary origin to resume syncing. A successful backup run or Git commit alone does not prove the Pages artifact contains that backup.
+
+**Isolated drill.** Run `node --import tsx scripts/site-failover.mjs` and repeat with `--webkit`. The drill blocks a local test origin, opens a separate origin with a synthetic encrypted snapshot and no issuer access, checks a letter, locks the standby and restores the primary. This does not change DNS or certify a custom domain.
+
+**Optional transfer of the primary hostname.** As checked on 2026-12-24, Pages did not have the primary domain configured. A DNS edit alone would not establish the Pages binding or its TLS certificate. Schedule a separate authorized maintenance window before changing the live route.
+
+1. Record the current authoritative DNS targets and TTL, CDN origin, Pages settings and certificate state. Verify domain ownership and check [GitHub's custom domain procedure](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site). Account for the default Pages URL redirecting after a custom domain is configured.
+2. Preserve the working CDN configuration. Configure Pages for the exact hostname before pointing traffic to it. Use a supported apex record for the DNS provider. Allow for certificate provisioning and avoid relying on the default Pages certificate for a different hostname.
+3. Verify HTTPS with a valid hostname and a response from the intended provider. A 200 from the previous CDN is inconclusive. Check the entry, worker version, hashed assets, audio ranges, unlock and sync with approved test data. On failure restore the recorded DNS target and verify CDN, TLS and existing sessions before removing any temporary Pages binding.
+4. Keep COS `site/` and the private `vault/` namespace intact. Do not migrate or delete personal data during a traffic switch.
 
 ## Local sync
 
@@ -96,9 +104,11 @@ The script refuses to run if remote `vault/vault.json` already exists unless `--
 
 Optional: `COS_VAULT_PREFIX` (default `vault`).
 
-## Hourly GitHub backup (COS → `public/vault/`)
+## GitHub backup with an hourly target (COS → `public/vault/`)
 
-COS is the live vault authority. GitHub keeps an encrypted mirror for history and Pages fallback. **Vault backup from COS** requests one run per hour at minute 17 (`17 * * * *`) and supports `workflow_dispatch`. [GitHub scheduling](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) may delay or drop runs. After rollout, compare the scheduled run timestamps in Actions over 24–48 hours. A successful run with no changes produces no commit.
+COS is the live vault authority. GitHub keeps an encrypted mirror for history and Pages fallback. **Vault backup from COS** requests a run at minutes 8, 23, 38 and 53 and supports a manual run on `master`. [GitHub scheduling](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) may delay or drop runs. These four opportunities improve the odds of an hourly backup without guaranteeing the interval. A successful run with no changes produces no commit.
+
+Use Node 24 to run `node scripts/backup-health.ts` from the repository. This read-only report counts completed workflows over the last 48 hours, including the time since the last success. The workflow summary uses the same calculation and warns when the previous success is more than an hour old. The current run counts after it finishes. If the scheduler stops entirely, no job will be available to emit a warning. Recheck the report 24–48 hours after rollout. If backups are overdue, check the [run history](https://github.com/Krazymud/Krazymud.github.io/actions/workflows/vault-backup.yml) and run the existing workflow manually on `master` after checking for active writes.
 
 | Type | Name | Purpose |
 |------|------|---------|
@@ -109,7 +119,9 @@ COS is the live vault authority. GitHub keeps an encrypted mirror for history an
 
 CAM for backup (separate from site-sync user): allow `cos:GetObject` and `cos:ListBucket` on `vault/*` (and list prefix `vault/`). Do not grant write to `site/*` on the same keys if you split users.
 
-The workflow serializes runs with `concurrency: vault-backup`. It runs `npm run vault:backup-cos -- --require-vault`, then commits only changes in `public/vault/`. A missing manifest, inconsistent listing, changed manifest or incomplete transfer fails the job. Retry after concurrent writes finish. The job has no passphrase and cannot verify references inside the encrypted manifest.
+The workflow serializes runs with `concurrency: vault-backup`. Node 24 runs `node scripts/backup-vault-from-cos.ts --require-vault` directly, then commits only changes in `public/vault/`. Each read has a 60-second timeout. Network errors, HTTP 408/429 and server errors get up to two retries. An object version or size change discards the candidate and restarts the entire listing up to twice. A missing or malformed manifest fails closed. A competing code-only commit can be rebased once. A competing backup stops the push.
+
+Only a staged blob matching the listed size and a matching 32-digit content tag can be reused. [Multipart or opaque ETags](https://cloud.tencent.com/document/product/436/65644) fall back to downloads. A matching tag is only a transfer optimization. The job still compares the manifest before and after the transfer, has no passphrase and cannot verify references inside the encrypted manifest. Scheduled runs preserve older unlisted blobs.
 
 Run `npm test -- scripts/backup-vault-restore.test.ts` for an isolated recovery drill. It simulates paginated COS responses, restores to an empty temporary directory and checks the decrypted note, thumbnail and original image. It also tests failures while preserving the previous directory. If a local process stops during the directory swap, inspect the ignored `.vault-stage-*/previous` and `next` directories before rerunning the job. Keep those directories out of the site and Git.
 
@@ -194,6 +206,10 @@ The site works with the existing issuer. System reminders while the site is open
 
 Generate a single stable VAPID key pair with the installed [web-push library](https://github.com/web-push-libs/web-push) in a private environment. Keep both the private key and real subscription URLs out of source control and logs. Leave all three variables unset to keep delivery disabled. Updating the existing SCF function preserves the client address. Check which version the function URL actually targets.
 
+The issuer checks the public/private pairing and the HTTPS or mailto contact. Invalid settings keep STS available and withhold the push key. An expired subscription or a replaced key requires an explicit opt-in again. On iPhone use a [Home Screen web app](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) with notification permission. An OPTIONS response checks CORS only.
+
+Run `node --import tsx scripts/vault-pair-check.mjs --push` for an isolated test of opt-in, an empty wake-up, opt-out, role change and lock. Browser subscriptions and the provider are simulated and no message is sent. A live delivery test requires an authorized test pair, the configured issuer, a supported device and an explicit recipient opt-in. Confirm the notification contains only the general message, and check renewed and revoked subscriptions.
+
 The client offers the second reminder switch under 「今天 → 陪伴设置」 after browser permission and an authenticated ticket advertising push support. The last device enrolled for each role receives wake-ups. Its subscription URL is stored in the encrypted manifest. The issuer accepts authenticated requests only for supported browser push services and sends no message content. Push delivery failures do not roll back a successful vault write. Use a synthetic pair for testing and verify opt-out and locking before enabling for personal use.
 
 ### Mobile and offline verification
@@ -219,7 +235,7 @@ Before relying on vault sync on the **deployed** site (not just local `.env`):
 1. Set GitHub **variables** `VITE_COS_BUCKET`, `VITE_COS_REGION`, `VITE_STS_ISSUER_URL` and redeploy so the bundle includes COS config.
 2. Deploy and verify the **SCF STS issuer** (`STS_GATE`, CAM, `STS_RESOURCE`, CORS).
 3. Run **one-shot** `vault:migrate-cos` so `vault/` exists on COS.
-4. Enable hourly **vault backup** (COS → `public/vault/`) and confirm a test edit syncs across devices.
+4. Enable **vault backup** (COS → `public/vault/`), inspect actual intervals and confirm a test edit syncs across devices.
 
 Skipping step 1 breaks browser vault transport after cutover even if COS and SCF are healthy.
 
@@ -234,16 +250,20 @@ Run from mainland China (or document a proxy-less check). Leave boxes unchecked 
 
 ### Phase B — vault on COS
 
+Run `node --import tsx scripts/vault-pair-check.mjs` for a local rehearsal. Use `--webkit` and/or `--narrow` to check touch layouts at 390 or 320 pixels. This uses two isolated sessions and an in-memory encrypted test bucket. It exercises normal edits, simultaneous appends, competing letter drafts, ignored preconditions, lost acknowledgements and offline recovery. It never connects to the live bucket. For the live checks below, use a separately provisioned test prefix, scoped credentials and a test build. Never point synthetic writes at the personal vault.
+
+The client conditionally reads the manifest just before and after each publish. If either check detects a competing write, it rereads and merges once. A second failure leaves the encrypted edit pending. The two reads narrow the race window. They cannot guarantee atomic updates if storage ignores conditional PUT. Confirm conditional behavior in the test deployment. Check both the saved text and the attached media after reopening each device.
+
 - [x] **Step 2.1:** Live `vault/` exists on COS (109 encrypted blobs synced).
 - [ ] **Step 2.2:** With an approved test vault, unlock on device A and edit a note or list. Unlock on device B and verify the edit appears.
 - [ ] **Step 2.3:** Concurrent edit on two devices → one side shows「还没同步」or merge succeeds after retry; **no silent data loss**.
-- [x] **Step 2.4:** Hourly `.github/workflows/vault-backup.yml` backs up COS `vault/` → `public/vault/`.
+- [x] **Step 2.4:** `.github/workflows/vault-backup.yml` backs up COS `vault/` → `public/vault/`. Check actual intervals with the health report above.
 - [x] **Step 2.5:** Browser vault writes use COS + STS issuer only (`useVaultMutate.ts` has no `api.github.com` calls).
 
 ### Phase C — DNS (after ICP)
 
 - [x] **Step 3:** Custom domain `erinamae.site` serves via Tencent CDN.
-- [ ] **Step 3b:** Rollback drill: revert CNAME to **GitHub Pages** (see [§8 Rollback](#8-rollback)) and verify Pages serves last deploy.
+- [ ] **Step 3b:** If a live primary-domain transfer is required, complete the approved [rollback drill](#8-rollback) with verified Pages binding, valid TLS and restoration evidence. The independent standby is usable without this step.
 
 ## Code ready (merged in COS+CDN infra PR)
 
@@ -257,4 +277,4 @@ Application and automation land in repo; Tencent console + secrets remain operat
 | STS issuer | `scf/sts-issuer/` (gate-gated short-lived `vault/*` creds) |
 | Mutate cutover | `useVaultMutate` + UI copy for sync gate (COS path when `VITE_*` set) |
 | Migration | `npm run vault:migrate-cos` (GitHub `public/vault/` → COS `vault/`) |
-| GitHub backup | `npm run vault:backup-cos`, hourly `.github/workflows/vault-backup.yml` |
+| GitHub backup | `npm run vault:backup-cos`, `.github/workflows/vault-backup.yml`, `node scripts/backup-health.ts` |
