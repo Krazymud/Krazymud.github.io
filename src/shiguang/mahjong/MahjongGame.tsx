@@ -124,7 +124,9 @@ function Game({io,network,preferred,sharedOutfit,back,lock}:Props){
   }
   const live=m.page==='live'||inLobby&&network
   return <div className={'mj-game'+(g?' in-play':'')} data-testid="mahjong-game"
-    onPointerDownCapture={()=>sfx.unlock()} onKeyDownCapture={()=>sfx.unlock()}>
+    onPointerDownCapture={e=>{if(e.pointerType==='mouse')sfx.unlock()}}
+    onPointerUpCapture={e=>{if(e.pointerType!=='mouse')sfx.unlock()}}
+    onKeyDownCapture={()=>sfx.unlock()}>
     <TileSymbols/>
     <div className="mj-rail" aria-hidden="true"><i/><i/><i/><i/></div>
     <div className="mj-surface"><Felt/><Landscape/></div>

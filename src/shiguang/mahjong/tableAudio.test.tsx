@@ -9,6 +9,7 @@ class FakeAudioElement {
   preload = ''
   loop = false
   volume = 1
+  muted = false
   paused = true
   ended = false
   seeking = false
@@ -170,6 +171,7 @@ describe('麻将牌桌原生播放与报牌', () => {
     const voiceEl = created[0]
     // Before metadata loads, seek has not landed -> muted so slot 0 never bleeds.
     expect(voiceEl.volume).toBe(0)
+    expect(voiceEl.muted).toBe(true)
 
     // Metadata arrives -> delayed seek moves to offset 2.0s and enters seeking.
     voiceEl.readyState = 2
@@ -177,12 +179,14 @@ describe('麻将牌桌原生播放与报牌', () => {
     voiceEl.onloadedmetadata?.()
     expect(voiceEl.currentTime).toBe(2)
     expect(voiceEl.volume).toBe(0)
+    expect(voiceEl.muted).toBe(true)
 
     // Seek completes & playing fires at 2.0s -> unmutes; time advances -> clears timeout.
     voiceEl.seeking = false
     voiceEl.onseeked?.()
     voiceEl.onplaying?.()
     expect(voiceEl.volume).toBeCloseTo(0.8)
+    expect(voiceEl.muted).toBe(false)
 
     voiceEl.currentTime = 2.2
     voiceEl.ontimeupdate?.()
@@ -196,6 +200,43 @@ describe('麻将牌桌原生播放与报牌', () => {
     expect(voiceEl.paused).toBe(true)
 
     mixer.dispose()
+  })
+
+  it('手指点试听的同一次操作内就请求报牌，普通牌局仍保留音效和人声间隔', () => {
+    vi.useFakeTimers()
+    const mixer = createNativeMixer({ music: 0, voice: 80, effects: 0 }, vi.fn())
+    mixer.play({ seat: 0, call: '自摸' }, true)
+    expect(created[0]?.playCalls).toBe(1)
+    mixer.play({ seat: 1, call: '杠' })
+    expect(created).toHaveLength(1)
+    vi.advanceTimersByTime(60)
+    expect(created[1]?.playCalls).toBe(1)
+    mixer.dispose()
+  })
+
+  it('无法启动 Web Audio 时，仍然能在本次手势内试播', () => {
+    vi.stubGlobal('AudioContext', class { constructor() { throw new DOMException('unavailable', 'NotSupportedError') } })
+    const hook = renderHook(() => useTableAudio(null))
+    act(() => hook.result.current.preview({ seat: 0, call: '自摸' }))
+    expect(created.find(el => el.src.includes('jade'))?.playCalls).toBe(1)
+    expect(hook.result.current.error).toBe(false)
+    expect(hook.result.current.webAudio).toBe(false)
+    hook.unmount()
+  })
+
+  it('页面缓存恢复时重新启动配乐，不重放离开前的报牌', () => {
+    vi.useFakeTimers()
+    const hook = renderHook(() => useTableAudio(null))
+    act(() => hook.result.current.preview({ seat: 1, call: '胡了' }))
+    const bed = created.find(el => el.src.includes('riverside'))!
+    expect(bed.playCalls).toBe(1)
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    expect(bed.paused).toBe(true)
+    act(() => { window.dispatchEvent(new Event('pageshow')) })
+    expect(bed.playCalls).toBe(2)
+    vi.advanceTimersByTime(1500)
+    expect(created.some(el => el.src.includes('mew'))).toBe(false)
+    hook.unmount()
   })
 
   it('readyState=0 卡死以及未推进时间的 playing 均会触发 timeout，而不是误判出声', () => {

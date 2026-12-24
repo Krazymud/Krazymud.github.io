@@ -264,28 +264,36 @@ try{
   const skip=async()=>{await onBoth(p=>press(p,'原手不换'));await onBoth(p=>turn(p,'discard'))}
   await onBoth(wait)
   await shot(a,'lobby');await shot(b,'mobile-lobby')
-  await press(b,'牌桌声音')
+  // On a touchscreen user activation starts on release. Verify the first
+  // unlock gesture itself, before another tap can mask a blocked first start.
+  await b.evaluate(()=>{
+    let pointer=''
+    for(const type of ['pointerdown','pointerup']){
+      window.addEventListener(type,e=>{pointer=e.pointerType+':'+type},true)
+    }
+    for(const name of ['AudioContext','webkitAudioContext','Audio']){
+      if(typeof window[name]!=='function')continue
+      window[name]=new Proxy(window[name],{construct(target,args,newTarget){
+        window.__mjFirstGesture??=pointer
+        return Reflect.construct(target,args,newTarget)
+      }})
+    }
+  })
+  await button(b,'牌桌声音').tap()
+  assert.equal(await b.evaluate(()=>window.__mjFirstGesture),'touch:pointerup')
   await wait(b)
   await shot(b,'sound')
-  const voiceChecks=[
-    {actor:'男生',clip:'bamboo',call:'杠',offset:2},
-    {actor:'男生',clip:'bamboo',call:'自摸',offset:6},
-    {actor:'男生',clip:'bamboo',call:'抢杠胡',offset:8},
-    {actor:'女生',clip:'jade',call:'碰',offset:0},
-    {actor:'女生',clip:'jade',call:'胡了',offset:4},
-    {actor:'女生',clip:'jade',call:'补杠',offset:14},
-    {actor:'男生',clip:'bamboo',call:'大牌接炮',offset:10},
-    {actor:'女生',clip:'jade',call:'大牌自摸',offset:12},
-  ]
+  const voiceChecks=[['男生','bamboo'],['女生','jade']].flatMap(([actor,clip])=>
+    ['碰','杠','胡了','自摸','抢杠胡','大牌接炮','大牌自摸','补杠'].map((call,i)=>({actor,clip,call,offset:2*i})))
   const verifiedClips=[]
   let currentActor=''
   for(const check of voiceChecks){
     if(currentActor!==check.actor){
-      await press(b,check.actor)
+      await button(b,check.actor).tap()
       currentActor=check.actor
     }
     const minId=await b.evaluate(()=>window.__mjAudio.nextId())
-    await press(b,check.call)
+    await button(b,check.call).tap()
     const res=await verifyAudioClip(b,{
       minId,
       clip:check.clip,
@@ -296,7 +304,7 @@ try{
       minAdvance:0.18,
     })
     if(res.ok){
-      verifiedClips.push(`${check.call}@${check.offset}s(${res.offset}s+${res.advance}s)`)
+      verifiedClips.push(`${check.actor}${check.call}@${check.offset}s(${res.offset}s+${res.advance}s)`)
       continue
     }
     const diag=await b.evaluate(()=>window.__mjAudio.diagnose())
@@ -319,7 +327,7 @@ try{
     const songs=[]
     for (const [clip,title] of [['riverside','月下闲局'],['lanterns','竹影摇灯'],['riverside','月下闲局']]){
       const minId=songs.length?await b.evaluate(()=>window.__mjAudio.nextId()):0
-      if(songs.length)await press(b,'下一首配乐')
+      if(songs.length)await button(b,'下一首配乐').tap()
       await b.locator('.mj-now-playing').getByText('《'+title+'》',{exact:true}).waitFor()
       const check=await verifyAudioClip(b,{clip,minId,loop:false,minDuration:107,maxDuration:109,minAdvance:.35})
       if(!check.ok)throw Error('Playback failed for '+title+' '+JSON.stringify(await b.evaluate(()=>window.__mjAudio.diagnose())))

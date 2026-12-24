@@ -172,9 +172,9 @@ export function createNativeMixer(
     }
     startBed(true)
   }
-  function startBed(forceRetry=false){
+  function startBed(forceRetry=false,hidden=document.hidden){
     if(disposed)return
-    if(!levels.music||document.hidden){
+    if(!levels.music||hidden){
       bedSerial++
       clearBedTimer()
       if(bed){
@@ -321,24 +321,30 @@ export function createNativeMixer(
         if(!isStale()&&!clipEnded&&seekDone&&el.currentTime>=clipEnd-0.02)finishClip(true)
       },remain)
     }
+    // Some mobile players keep volume under hardware control. Use muted
+    // as well, so an unfinished seek never leaks the preceding voice.
+    const setAudible=(audible:boolean)=>{
+      el.volume=audible?targetVolume:0
+      el.muted=!audible
+    }
     const applySeek=()=>{
       if(Math.abs(el.currentTime-offset)>0.08){
-        el.volume=0
+        setAudible(false)
         try{el.currentTime=offset}catch{ /* Wait for metadata/canplay. */ }
       }
       const close=Math.abs(el.currentTime-offset)<=SEEK_TOLERANCE_SEC
       if((offset===0&&close)||(el.readyState>=1&&close)){
         seekDone=true
-        if(!el.seeking)el.volume=targetVolume
+        setAudible(!el.seeking)
         return true
       }
       seekDone=false
-      el.volume=0
+      setAudible(false)
       return false
     }
     const checkProgress=()=>{
       if(!playingStarted||!seekDone||el.seeking||el.readyState<2)return
-      el.volume=targetVolume
+      setAudible(true)
       if(playingAt===null){
         playingAt=el.currentTime
         scheduleEndGuard()
@@ -364,7 +370,7 @@ export function createNativeMixer(
       if(isStale()||clipEnded)return
       if(Math.abs(el.currentTime-offset)<=SEEK_TOLERANCE_SEC){
         seekDone=true
-        el.volume=targetVolume
+        setAudible(true)
         if(playingStarted)playingAt=el.currentTime
       }else{
         applySeek()
@@ -385,7 +391,7 @@ export function createNativeMixer(
         checkProgress()
         return
       }
-      if(el.volume===0&&!el.seeking)el.volume=targetVolume
+      if(el.muted&&!el.seeking)setAudible(true)
       checkProgress()
       if(clipEnd!==null&&el.currentTime>=clipEnd)finishClip(true)
     }
@@ -399,7 +405,7 @@ export function createNativeMixer(
       if(!seekDone&&!applySeek()){failClip('timeout');return}
       checkProgress()
       if(!progressed){failClip('timeout');return}
-      el.volume=targetVolume
+      setAudible(true)
       scheduleEndGuard()
     },timeoutMs)
 
@@ -423,6 +429,7 @@ export function createNativeMixer(
   }
 
   return {
+    webAudio:false,
     unlock(){startBed(false)},
     nextTrack,
     cancelCues:stop,
@@ -454,13 +461,14 @@ export function createNativeMixer(
       const run=serial
       for(const s of cueSamples(cue,!!levels.voice)){
         if(!levels[s.channel])continue
-        if(s.delay<=0)startSample(s,run,interactive)
+        // A preview must call play() within the activating tap on mobile.
+        if(s.delay<=0||(interactive&&s.channel==='voice'))startSample(s,run,interactive)
         else addTimer(()=>startSample(s,run,interactive),s.delay*1000)
       }
     },
-    visibility(){
-      if(document.hidden)stop()
-      startBed(false)
+    visibility(hidden=document.hidden){
+      if(hidden)stop()
+      startBed(false,hidden)
     },
     dispose(){
       disposed=true
@@ -475,9 +483,15 @@ export function createNativeMixer(
   }
 }
 
+function audioConstructor(){
+  return window.AudioContext ?? (window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext
+}
+
 function mixer(initial:Levels,unavailable:(issue:AudioIssue)=>void,trackChanged:(index:number)=>void){
-  if(typeof AudioContext==='undefined')return createNativeMixer(initial,unavailable,{trackChanged})
-  const ctx=new AudioContext()
+  const Context=audioConstructor()
+  if(!Context)return createNativeMixer(initial,unavailable,{trackChanged})
+  let ctx:AudioContext
+  try{ctx=new Context()}catch{return createNativeMixer(initial,unavailable,{trackChanged})}
   const output=ctx.createDynamicsCompressor()
   output.threshold.value=-8
   output.connect(ctx.destination)
@@ -555,6 +569,7 @@ function mixer(initial:Levels,unavailable:(issue:AudioIssue)=>void,trackChanged:
     }
   }
   return {
+    webAudio:true,
     play,
     unlock,
     nextTrack:tracks.next,
@@ -588,8 +603,8 @@ function mixer(initial:Levels,unavailable:(issue:AudioIssue)=>void,trackChanged:
       levels={...next}
       unlock()
     },
-    visibility(){
-      if(document.hidden){
+    visibility(hidden=document.hidden){
+      if(hidden){
         stopCues()
         buses.music.gain.cancelScheduledValues(ctx.currentTime)
         buses.music.gain.value=levels.music/100
@@ -614,10 +629,13 @@ export function useTableAudio(game?:Match|null){
   const previous=useRef(game)
   const reportIssue=(next:AudioIssue)=>setIssue(prev=>prev==='unsupported'?prev:next)
   const inline=isInlineAudioAssets()
-  const webAudio=typeof AudioContext!=='undefined'
+  const [webAudio,setWebAudio]=useState(()=>!!audioConstructor())
 
   function ensureMixer(currentLevels=levels){
-    ref.current??=mixer(currentLevels,reportIssue,setTrack)
+    if(!ref.current){
+      ref.current=mixer(currentLevels,reportIssue,setTrack)
+      setWebAudio(ref.current.webAudio)
+    }
     return ref.current
   }
   function unlock(force=false){
@@ -630,9 +648,14 @@ export function useTableAudio(game?:Match|null){
   }
   useEffect(()=>{
     const visibility=()=>ref.current?.visibility()
+    const hide=()=>ref.current?.visibility(true)
     document.addEventListener('visibilitychange',visibility)
+    window.addEventListener('pagehide',hide)
+    window.addEventListener('pageshow',visibility)
     return ()=>{
       document.removeEventListener('visibilitychange',visibility)
+      window.removeEventListener('pagehide',hide)
+      window.removeEventListener('pageshow',visibility)
       ref.current?.dispose()
       ref.current=null
     }
