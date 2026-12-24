@@ -11,6 +11,7 @@ import { decide } from '../../src/shiguang/mahjong/strategy.ts'
 import { apply, encode, decode } from '../../src/shiguang/mahjong/room.ts'
 import { command, createTable, diskStore, viewRoom } from './table.mjs'
 import { createService } from './service.mjs'
+import { runtime } from './runtime.mjs'
 
 const key = randomBytes(32).toString('hex')
 const origin = 'https://table.test'
@@ -29,6 +30,37 @@ function ticket(device,expire=60) {
   const mac=createHmac('sha256',Buffer.from(key,'hex')).update(['mj1',device,exp,nonce].join('.')).digest('hex')
   return [exp,nonce,mac].join('.')
 }
+
+it('binds loopback by default and requires a writable CFS mount for managed hosting', () => {
+  const {file}=fixtureStore()
+  const env={MAHJONG_TICKET_KEY:key, MAHJONG_DATA_KEY:randomBytes(32).toString('hex'), MAHJONG_ORIGINS:origin, MAHJONG_FILE:file}
+  expect(runtime(env)).toMatchObject({host:'127.0.0.1',port:8787,file})
+  const cloud={...env,MAHJONG_RUNTIME:'cloudbase'}
+  const mount='152 21 0:65 / /data rw,relatime - nfs4 fixture:/table rw'
+  expect(runtime(cloud,mount)).toMatchObject({host:'0.0.0.0',port:8080,file:'/data/mahjong.bin'})
+  for(const invalid of ['',mount.replace('nfs4','tmpfs'),mount.replace('rw,','ro,'),mount.replace('/data','/data2')]){
+    expect(()=>runtime(cloud,invalid)).toThrow('CFS')
+  }
+  expect(()=>runtime({...cloud,MAHJONG_ORIGINS:'http://localhost'},mount)).toThrow('HTTPS')
+  expect(()=>runtime({...cloud,MAHJONG_DATA_KEY:key},mount)).toThrow('separate')
+})
+
+it('does not overwrite a newer encrypted table or another writer’s temporary file', () => {
+  const {file,store}=fixtureStore()
+  const first=createTable(store), stale=createTable(diskStore(file,key))
+  const start=t=>t.commit(players[0],{op:newId(),base:t.snapshot(players[0]).tag,request:{type:'open',host:0}})
+  expect(start(first)).toBe('ok')
+  const original=readFileSync(file)
+  expect(start(stale)).toBe('storage')
+  expect(readFileSync(file)).toEqual(original)
+  const restored=createTable(diskStore(file,key))
+  expect(restored.snapshot(players[0]).room).toEqual(first.snapshot(players[0]).room)
+  writeFileSync(file+'.next','unfinished')
+  expect(()=>diskStore(file,key).read()).toThrow('interrupted')
+  expect(restored.commit(players[1],{op:newId(),base:restored.snapshot(players[1]).tag,request:{type:'join'}})).toBe('storage')
+  expect(readFileSync(file+'.next','utf8')).toBe('unfinished')
+  expect(readFileSync(file)).toEqual(original)
+})
 async function serve(store) {
   const s=createService({origins:[origin],ticketKey:key,store})
   cleanup.push(()=>s.close())

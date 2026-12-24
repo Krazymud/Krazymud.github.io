@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { newId, revealed } from '../../src/shiguang/mahjong/engine.ts'
 import { apply, complete, decode, encode, seatAt } from '../../src/shiguang/mahjong/room.ts'
 
@@ -7,23 +7,47 @@ import { apply, complete, decode, encode, seatAt } from '../../src/shiguang/mahj
 // action keeps the read, rule check and publication in the same event-loop turn.
 export function diskStore(file, key) {
   const secret = keyBytes(key)
+  const next = file + '.next'
+  let previous = null
+  function readBytes() {
+    try { return readFileSync(file) }
+    catch (e) { if (e.code === 'ENOENT') return null; throw e }
+  }
   return {
     read() {
-      let bytes
-      try { bytes = readFileSync(file) }
-      catch (e) { if (e.code === 'ENOENT') return null; throw e }
+      if (existsSync(next)) throw Error('Another writer or interrupted table save. Inspect the private storage.')
+      const bytes = readBytes()
+      if (!bytes) { previous = null; return null }
       const decrypt = createDecipheriv('aes-256-gcm', secret, bytes.subarray(0, 12))
       decrypt.setAuthTag(bytes.subarray(12, 28))
       const raw = Buffer.concat([decrypt.update(bytes.subarray(28)), decrypt.final()])
-      return decode(JSON.parse(raw.toString('utf8')))
+      const room = decode(JSON.parse(raw.toString('utf8')))
+      previous = bytes
+      return room
     },
     save(room) {
       const nonce = randomBytes(12)
       const cipher = createCipheriv('aes-256-gcm', secret, nonce)
       const encrypted = Buffer.concat([cipher.update(JSON.stringify(encode(room))), cipher.final()])
-      const next = file + '.next'
-      writeFileSync(next, Buffer.concat([nonce, cipher.getAuthTag(), encrypted]), {mode: 0o600, flush: true})
-      renameSync(next, file)
+      const bytes = Buffer.concat([nonce, cipher.getAuthTag(), encrypted])
+      // A rolling deployment may briefly overlap with the previous process.
+      // Reserve the staging path before checking that our saved revision is current.
+      const fd = openSync(next, 'wx', 0o600)
+      try {
+        try {
+          const current = readBytes()
+          if (current ? !previous?.equals(current) : previous !== null) throw Error('Stale table process')
+          writeFileSync(fd, bytes)
+          fsyncSync(fd)
+        } finally {
+          closeSync(fd)
+        }
+        renameSync(next, file)
+        previous = bytes
+      } catch (error) {
+        unlinkSync(next)
+        throw error
+      }
     },
   }
 }

@@ -6,11 +6,23 @@
 
 `node scripts/mahjong-demo.mjs` 生成的 `scripts/.cache/mahjong/index.html` 另供离线陪练与同机轮打，包含音频。
 
-## 上线需要什么
+## 没有常驻主机时
+
+可以使用[腾讯云托管](https://docs.cloudbase.net/run/introduction)运行单实例容器。云托管支持 WebSocket，空闲时可缩到零实例。牌局另存到[腾讯云文件存储 CFS](https://docs.cloudbase.net/run/deploy/configuring/storage/cfs)，即使容器重建也可续局。创建资源前确认可用地域、网络、挂载支持和费用，存储及网络可以单独计费。
+
+1. 在项目根目录运行 `npm run mahjong:build`。仅使用 `scripts/.cache/mahjong/service/` 作为构建上下文，内含 Dockerfile、.dockerignore、mahjong.cjs、ws-LICENSE.txt 和本说明。切勿上传整个项目。镜像使用非 root 的 node 用户。
+2. 准备独立的私有 CFS 子目录。将云托管与文件系统接入可互通的 VPC 和子网，按产品说明将该目录读写挂载至容器的 `/data`，只授予运行账号访问权限。确认容器中 UID 1000 可写，且 Linux 挂载信息中该目录为 nfs 或 nfs4。缺失或只读挂载会阻止启动。
+3. 使用单版本、最小 0、最大 1 个实例，确保单实例能同时接收至少两个 WebSocket 连接。端口为 8080，健康检查路径为 `/healthz`。Dockerfile 已设置 `MAHJONG_RUNTIME=cloudbase`，牌局文件固定在 `/data/mahjong.bin`。不要把 COS 相册目录用作存储。
+4. 按下文准备两串独立密钥和 `MAHJONG_ORIGINS`，通过平台的私密配置注入。先验证 HTTPS 健康检查和 WSS 的 `/mahjong` 路径，再按部署顺序第 4–6 步更新签发函数、网站配置和双端验证。只有开通 HTTPS 的正式域名可作为云托管模式的网页来源。
+5. 升级服务前收桌，确保上一版本已停止且没有流量，再将新版本切到全量。存档写入时检查上一版本并独占暂存路径。发现残留 `mahjong.bin.next` 时先停用全部写入进程，保留两份文件，在隔离目录用原密钥分别验证可恢复的版本。不要直接删除或覆盖任一份。
+
+未设置 `VITE_MAHJONG_WS_URL` 时主站继续使用 COS。网站的普通发布不会自动开通云托管、更新 SCF 或改动现有对局。
+
+## 使用已有主机上线
 
 - 一个能常驻运行 Node.js 24 的主机，一个能接收 WSS 的 HTTPS 域名或反向代理路径，以及一个可写、可持久保留的私有目录。服务仅支持一对玩家、一份文件、单个进程。请勿开启多副本或在同一目录上同时启动两套服务。
 - 现有的腾讯云 STS 签发函数。它额外为已解锁的设备签发一次性短票。实时服务只接收短票和设备标识，仅在首次连接和重连时申请票据。无需给实时服务配置库口令、主站密钥或腾讯云凭据。
-- 在本机安装项目依赖后运行 `npm run mahjong:build`，得到 `scripts/.cache/mahjong/service/mahjong.cjs` 和 ws 许可证。签发函数按 [云函数打包说明](qinglu-cos-cdn.md#10-scf-sts-issuer-scfsts-issuer) 单独打包，入口为 `index.main_handler`。普通网站发布不会上传这两个服务。
+- 在本机安装项目依赖后运行 `npm run mahjong:build`，得到 `scripts/.cache/mahjong/service/mahjong.cjs` 和 ws 许可证。签发函数按[云函数打包说明](qinglu-cos-cdn.md#10-scf-sts-issuer-scfsts-issuer)单独打包，入口为 `index.main_handler`。普通网站发布不会上传这两个服务。
 
 ## 部署顺序
 
@@ -54,6 +66,7 @@ location = /mahjong {
 
 - `npm test` 和 `npm run build`。
 - `node --import tsx scripts/mahjong-check.mjs --realtime` 使用两个隔离上下文、测试签发函数和本机 WebSocket 裁判跑四局。加 `--webkit` 复验，去掉 `--realtime` 可测试原 COS 通道。
-- 加 `--native-audio` 可在 Chrome 里验证原生播放器。验收会检查共享穿搭、抢杠等待期间的反馈、男女声文件和对应报牌片段。Web Audio 路径检查实际信号，原生路径检查起播位置和播放进度。
+- 加 `--native-audio` 可在 Chrome 里验证原生播放器。验收用触控抬手启音，检查共享穿搭、抢杠等待期间的反馈，以及两套声线各 8 段报牌。Web Audio 路径检查实际信号，原生路径检查起播位置和播放进度。
+- 手机实测时检查 Safari 和安卓浏览器。第一次打开「牌桌声音」应能听到配乐，两套报牌应能直接试听。逐一切换配乐、报牌、音效，再切后台、锁屏、恢复。确认配乐恢复后没有重播刚才的动作，离线冷启动也能直接跳到「自摸」和「补杠」。记录机型、系统和浏览器版本，记录中不包含口令或局面。
 - 分别查看 `GAMEPLAY_STATUS` 和 `AUDIO_STATUS`。如果对局通过、原生媒体环境未能起播，默认退出码为 2，音频结果为 `unverified-media-env`。只验对局时可以显式加 `--allow-unverified-audio`，此时退出码 0 也不能代表声音通过。验收播放器应在支持音频的浏览器中取得 `AUDIO_STATUS=verified`，并在目标设备上试听。
 - `node --import tsx scripts/offline-app.mjs` 检查离线更新、音频缓存与分段读取。加 `--webkit` 复验。单文件试玩依赖浏览器支持内嵌音频，若无法播放，可使用 Chrome、Edge 或运行 `npm run mahjong:demo` 通过本机 HTTP 试听。
