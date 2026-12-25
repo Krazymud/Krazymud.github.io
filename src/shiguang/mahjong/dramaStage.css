@@ -1,0 +1,959 @@
+/* Galgame visual-novel banter + Ace Attorney dramatic cut-in stage for Mahjong */
+
+/* ============================================================================
+   1. GENTLE GALGAME BANTER BANNER (non-blocking, sits safely above player hand)
+   ============================================================================ */
+.mj-drama-galgame {
+  position: absolute;
+  left: clamp(24px, 5vw, 72px);
+  right: clamp(24px, 5vw, 72px);
+  bottom: clamp(210px, 27.5vh, 254px);
+  z-index: 26;
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-start;
+  animation: mj-gal-enter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mj-field .mj-drama-galgame {
+  left: clamp(10px, 2.4vw, 28px);
+  right: clamp(10px, 2.4vw, 28px);
+  bottom: clamp(8px, 1.8vh, 18px);
+}
+
+.mj-drama-galgame.is-static {
+  animation: none;
+}
+
+.mj-gal-card {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  max-width: min(500px, 100%);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: #fff6e0;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mj-gal-portrait-wrap {
+  position: relative;
+  flex: none;
+  width: clamp(108px, 14.5vw, 166px);
+  height: clamp(118px, 16vw, 182px);
+  margin-bottom: -6px;
+  margin-right: -22px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  filter: drop-shadow(0 8px 16px #04120ed4) drop-shadow(0 0 14px #f6d58f3a);
+}
+
+.mj-gal-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  transform-origin: center bottom;
+  animation: mj-portrait-breathe 3.4s ease-in-out infinite;
+}
+
+.mj-drama-galgame.is-role-cat .mj-gal-portrait {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.mj-drama-galgame.is-static .mj-gal-portrait {
+  animation: none;
+}
+
+.mj-gal-box {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 16px 11px 28px;
+  border-radius: 14px 16px 14px 6px;
+  background: linear-gradient(155deg, #0b2d26f8 0%, #061c18f8 100%);
+  border: 1.5px solid #ecc77ea8;
+  box-shadow:
+    0 12px 28px #030e0bcc,
+    inset 0 1px 0 #fff1c952,
+    inset 0 0 0 1px #144d4166;
+  backdrop-filter: blur(12px);
+}
+
+.mj-gal-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  line-height: 1.3;
+}
+
+.mj-gal-name {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font: 700 12px/1.35 var(--song);
+  letter-spacing: 0.06em;
+  box-shadow: 0 2px 6px #030d0980;
+}
+
+.mj-gal-name.is-girl {
+  color: #3e1918;
+  background: linear-gradient(135deg, #ffe2cc, #f2a99c);
+}
+
+.mj-gal-name.is-boy {
+  color: #0e2436;
+  background: linear-gradient(135deg, #d7ecff, #90bce2);
+}
+
+.mj-gal-name.is-cat {
+  color: #3d2107;
+  background: linear-gradient(135deg, #ffecb5, #f5b459);
+}
+
+.mj-gal-sub {
+  font-size: 11px;
+  color: #d7c7a5cc;
+  letter-spacing: 0.04em;
+}
+
+.mj-gal-text {
+  font: 500 clamp(12.5px, 1.8vw, 14px)/1.5 var(--sans);
+  color: #fff6e2;
+  text-shadow: 0 1px 3px #020c09aa;
+  min-height: 1.5em;
+}
+
+.mj-gal-caret {
+  display: inline-block;
+  margin-left: 4px;
+  font-style: normal;
+  color: #f4d081;
+  animation: mj-caret-bob 0.85s ease-in-out infinite;
+}
+
+.mj-gal-cat-peek {
+  position: absolute;
+  right: -10px;
+  top: -26px;
+  width: 54px;
+  height: 54px;
+  z-index: 3;
+  filter: drop-shadow(0 4px 8px #03120db0);
+  animation: mj-cat-hop 0.48s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.mj-gal-cat-peek img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ============================================================================
+   2. ACE ATTORNEY BURST CUT-IN STAGE (Pong / Kong / Rob / Hu / Chase / VS)
+   ============================================================================ */
+.mj-drama-ace {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(circle at center, #05161342 0%, #020a0978 100%);
+  animation: mj-ace-fade-in 0.16s ease-out both;
+}
+
+.mj-drama-ace .mj-ace-slash,
+.mj-drama-ace .mj-eye-band,
+.mj-drama-ace .mj-vs-stage,
+.mj-drama-ace .mj-ace-skip {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.mj-drama-ace.is-static {
+  animation: none;
+}
+
+.mj-drama-ace.is-shake {
+  animation:
+    mj-ace-fade-in 0.14s ease-out both,
+    mj-ace-shake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) 0.04s 1;
+}
+
+.mj-ace-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 42% 48%, #fff8dcdd 0%, #ffd57744 42%, transparent 72%);
+  opacity: 0;
+  animation: mj-ace-flash-pop 0.32s ease-out both;
+}
+
+.mj-drama-ace.is-static .mj-ace-flash {
+  display: none;
+}
+
+/* Angled dramatic speedline band */
+.mj-ace-slash {
+  position: relative;
+  width: 108%;
+  min-height: clamp(146px, 27vh, 214px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2.6vw, 26px);
+  padding: 12px clamp(20px, 6vw, 64px);
+  transform: skewY(-3.2deg);
+  border-top: 3px solid #ffe49c;
+  border-bottom: 3px solid #ffe49c;
+  box-shadow:
+    0 16px 44px #020b09d4,
+    0 0 28px #f4c66844,
+    inset 0 0 36px #0000004d;
+  overflow: visible;
+  animation: mj-slash-slam 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.mj-drama-ace.is-theme-jade .mj-ace-slash {
+  background: linear-gradient(108deg, #0b3c33f4 0%, #176c5bf2 54%, #0a2e28f5 100%);
+  border-color: #9ff0cc;
+}
+
+.mj-drama-ace.is-theme-gold .mj-ace-slash {
+  background: linear-gradient(108deg, #4b250ef5 0%, #9b5a19f0 48%, #3c1c0af5 100%);
+  border-color: #ffe38f;
+}
+
+.mj-drama-ace.is-theme-crimson .mj-ace-slash {
+  background: linear-gradient(108deg, #4f1118f5 0%, #a5242cf0 50%, #3d0c13f5 100%);
+  border-color: #ffd085;
+}
+
+.mj-drama-ace.is-theme-cobalt .mj-ace-slash {
+  background: linear-gradient(108deg, #0f2146f5 0%, #1d447cf0 52%, #0a1732f5 100%);
+  border-color: #9ad8ff;
+}
+
+.mj-ace-speedlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.42;
+  background:
+    repeating-linear-gradient(
+      -12deg,
+      transparent 0px,
+      transparent 13px,
+      #fff5d22e 13px,
+      #fff5d22e 16px,
+      transparent 16px,
+      transparent 34px,
+      #ffffff1c 34px,
+      #ffffff1c 36px
+    );
+  animation: mj-speed-scroll 0.38s linear infinite;
+}
+
+.mj-drama-ace.is-static .mj-ace-speedlines {
+  animation: none;
+}
+
+.mj-ace-hero {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  width: clamp(146px, 24vw, 236px);
+  height: clamp(166px, 29vh, 256px);
+  margin-top: -36px;
+  margin-bottom: -18px;
+  transform: skewY(3.2deg);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  filter: drop-shadow(0 10px 22px #030b09d4) drop-shadow(0 0 18px #ffe49b52);
+  animation: mj-hero-burst 0.34s cubic-bezier(0.16, 1.15, 0.3, 1) both;
+}
+
+.mj-drama-ace.is-big .mj-ace-hero {
+  width: clamp(166px, 27vw, 266px);
+  height: clamp(184px, 32vh, 278px);
+}
+
+.mj-ace-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.mj-ace-copy {
+  position: relative;
+  z-index: 4;
+  transform: skewY(3.2deg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(350px, 56vw);
+}
+
+.mj-ace-stamp {
+  display: inline-block;
+  font: 900 clamp(26px, 5vw, 48px)/1.02 var(--song);
+  letter-spacing: 0.08em;
+  color: #fff8de;
+  background: linear-gradient(180deg, #fffdf0 0%, #ffe285 52%, #e89d32 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #3f160c) drop-shadow(0 6px 16px #000000a8);
+  animation: mj-stamp-impact 0.28s cubic-bezier(0.2, 1.4, 0.35, 1) 0.04s both;
+}
+
+.mj-drama-ace.is-theme-crimson .mj-ace-stamp {
+  background: linear-gradient(180deg, #fffbe8 0%, #ffd575 48%, #ff6b4a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 3px 0 #4d0a0c) drop-shadow(0 6px 18px #000000bd);
+}
+
+.mj-drama-ace.is-theme-cobalt .mj-ace-stamp {
+  background: linear-gradient(180deg, #f3fbff 0%, #9ad9ff 58%, #4ca4e8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 3px 0 #081c3a) drop-shadow(0 6px 16px #000000bd);
+}
+
+.mj-ace-sub {
+  display: inline-flex;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff2cf;
+  background: #0000004d;
+  border: 1px solid #ffe49c5e;
+}
+
+.mj-ace-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #061814cc;
+  border: 1px solid #ffe49c66;
+  box-shadow: 0 6px 18px #020b0999;
+}
+
+.mj-ace-caption p {
+  margin: 0;
+  font: 600 clamp(12.5px, 1.9vw, 15px)/1.42 var(--sans);
+  color: #fff8e8;
+}
+
+/* Deal-in comedic shock counter-reaction (bottom-right opposite corner!) */
+.mj-ace-victim {
+  position: absolute;
+  right: clamp(8px, 3vw, 28px);
+  bottom: clamp(14px, 3.5vh, 32px);
+  z-index: 6;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(260px, 68vw);
+  animation: mj-victim-recoil 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
+.mj-ace-victim-img {
+  width: clamp(82px, 12vw, 118px);
+  height: clamp(82px, 12vw, 118px);
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 6px 14px #020a14cc);
+}
+
+.mj-ace-victim-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 12px 12px 12px 4px;
+  background: linear-gradient(155deg, #102446ee, #09152cee);
+  border: 1.5px solid #8bd0ff94;
+  box-shadow: 0 8px 20px #020816ba;
+  color: #eaf6ff;
+}
+
+.mj-ace-victim-bubble strong {
+  font-size: 11px;
+  color: #9ad8ff;
+}
+
+.mj-ace-victim-bubble em {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* Chubby kitten dramatic cameo (puffed-up shock or cheerful jump!) */
+.mj-ace-cat {
+  position: absolute;
+  left: clamp(8px, 3vw, 28px);
+  bottom: clamp(14px, 3.5vh, 32px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: mj-cat-hop 0.44s cubic-bezier(0.22, 1.35, 0.36, 1) 0.16s both;
+}
+
+.mj-ace-cat img {
+  width: clamp(68px, 10vw, 102px);
+  height: clamp(68px, 10vw, 102px);
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px #030e0bcc);
+}
+
+.mj-ace-cat span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #3d2107;
+  background: linear-gradient(135deg, #ffefb8, #f7bc62);
+  box-shadow: 0 3px 8px #030e0b99;
+}
+
+/* ============================================================================
+   3. ACE ATTORNEY NARROW EYE CUT-IN (Six-Lamp Chase Start)
+   ============================================================================ */
+.mj-eye-band {
+  position: relative;
+  width: 108%;
+  height: clamp(104px, 19vh, 146px);
+  transform: skewY(-4deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(90deg, #3c0c12f5 0%, #8f1d24f2 50%, #2c090ef5 100%);
+  border-top: 3px solid #ffdd8a;
+  border-bottom: 3px solid #ffdd8a;
+  box-shadow: 0 16px 46px #020808e0, 0 0 30px #ff7b525e;
+  animation: mj-slash-slam 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.mj-eye-strip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 44%;
+  opacity: 0.78;
+  mix-blend-mode: screen;
+  filter: contrast(1.16) saturate(1.14);
+  animation: mj-eye-glide 1.25s ease-out both;
+}
+
+.mj-eye-copy {
+  position: relative;
+  z-index: 3;
+  transform: skewY(4deg);
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 2.5vw, 22px);
+  padding: 0 20px;
+}
+
+/* ============================================================================
+   4. DIAGONAL SPLIT-SCREEN VS SHOWDOWN (Flat-Tie Sudden Death!)
+   ============================================================================ */
+.mj-vs-stage {
+  position: relative;
+  width: min(760px, 96vw);
+  height: clamp(190px, 34vh, 286px);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2.5px solid #ffe08a;
+  box-shadow: 0 22px 54px #020908e8, 0 0 34px #f7c7664a;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  animation: mj-slash-slam 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.mj-vs-half {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.mj-vs-half.left {
+  background: linear-gradient(135deg, #5d1620 0%, #a53038 100%);
+}
+
+.mj-vs-half.right {
+  background: linear-gradient(225deg, #102b4d 0%, #1f5c78 100%);
+}
+
+.mj-vs-portrait {
+  height: 108%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 8px 18px #02080ac2);
+}
+
+.mj-vs-half.left .mj-vs-portrait {
+  animation: mj-vs-in-left 0.36s cubic-bezier(0.16, 1.12, 0.3, 1) both;
+}
+
+.mj-vs-half.right .mj-vs-portrait {
+  animation: mj-vs-in-right 0.36s cubic-bezier(0.16, 1.12, 0.3, 1) both;
+}
+
+.mj-vs-name {
+  position: absolute;
+  bottom: 10px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  font: 700 13px/1.4 var(--song);
+  color: #fff6e0;
+  background: #061412cc;
+  border: 1px solid #ffe29688;
+}
+
+.mj-vs-half.left .mj-vs-name {
+  left: 12px;
+}
+
+.mj-vs-half.right .mj-vs-name {
+  right: 12px;
+}
+
+.mj-vs-bolt {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: 50%;
+  width: 6px;
+  transform: translateX(-50%) rotate(11deg);
+  background: linear-gradient(180deg, #fffbe2, #ffca52, #fffbe2);
+  box-shadow: 0 0 18px #ffda78, 0 0 34px #ff7b4a;
+  z-index: 3;
+}
+
+.mj-vs-emblem {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mj-vs-line {
+  margin: 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font: 600 clamp(11.5px, 1.7vw, 13.5px)/1.35 var(--sans);
+  color: #fff7e2;
+  background: #051311db;
+  border: 1px solid #ffe28c88;
+  max-width: 90%;
+  text-align: center;
+}
+
+/* Big win scene-specific celebratory particles */
+.mj-ace-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mj-ace-particles i {
+  position: absolute;
+  left: calc(6% + var(--pi) * 7.8%);
+  top: -10%;
+  width: 10px;
+  height: 16px;
+  border-radius: 60% 0 60% 0;
+  background: linear-gradient(135deg, #fff5be, #f2a246);
+  opacity: 0.9;
+  animation: mj-particle-fall 1.35s ease-out calc(var(--pi) * 0.04s) both;
+}
+
+.mj-ace-particles.is-tea i {
+  background: linear-gradient(135deg, #c9f2cb, #58a974);
+}
+
+.mj-ace-particles.is-snow i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff, #bfe5ff);
+}
+
+.mj-ace-particles.is-roof i {
+  width: 4px;
+  height: 28px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ff8ae2, #63ecff);
+}
+
+.mj-ace-skip {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 2px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #fff3d2bf;
+  background: #030e0b99;
+}
+
+/* ============================================================================
+   5. SETTLEMENT EPILOGUE PORTRAIT CARD
+   ============================================================================ */
+.mj-settle-gal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 10px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #10372fc2, #09221ec8);
+  border: 1px solid #e6c1775c;
+}
+
+.mj-settle-gal-img {
+  flex: none;
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 65%, #f4d69538, #071b1799);
+  border: 1px solid #f0ce8460;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.mj-settle-gal-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.mj-settle-gal.is-role-cat .mj-settle-gal-img img {
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.mj-settle-gal-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.mj-settle-gal-copy p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #fff3d8;
+}
+
+/* ============================================================================
+   KEYFRAMES & RESPONSIVE POLISH
+   ============================================================================ */
+@keyframes mj-gal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mj-portrait-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleY(1.012);
+  }
+}
+
+@keyframes mj-caret-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(2.5px);
+    opacity: 0.45;
+  }
+}
+
+@keyframes mj-ace-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mj-ace-flash-pop {
+  0% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mj-ace-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-5px, 3px, 0);
+  }
+  40% {
+    transform: translate3d(5px, -3px, 0);
+  }
+  60% {
+    transform: translate3d(-3px, -2px, 0);
+  }
+  80% {
+    transform: translate3d(3px, 2px, 0);
+  }
+}
+
+@keyframes mj-slash-slam {
+  from {
+    opacity: 0;
+    transform: skewY(-3.2deg) scaleX(1.12) scaleY(0.74);
+  }
+  to {
+    opacity: 1;
+    transform: skewY(-3.2deg) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes mj-speed-scroll {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 140px 0;
+  }
+}
+
+@keyframes mj-hero-burst {
+  0% {
+    opacity: 0;
+    transform: skewY(3.2deg) translateX(-44px) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: skewY(3.2deg) translateX(0) scale(1);
+  }
+}
+
+@keyframes mj-stamp-impact {
+  0% {
+    opacity: 0;
+    transform: scale(2.15) rotate(-8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.95) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes mj-victim-recoil {
+  0% {
+    opacity: 0;
+    transform: translateX(30px) rotate(8deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translateX(-4px) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes mj-cat-hop {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.76);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mj-eye-glide {
+  0% {
+    transform: scale(1.16) translateX(-4%);
+  }
+  100% {
+    transform: scale(1.04) translateX(3%);
+  }
+}
+
+@keyframes mj-vs-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-42px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes mj-vs-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(42px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes mj-particle-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(0) rotate(0deg);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(68vh) rotate(240deg);
+  }
+}
+
+@media (max-width: 600px) {
+  .mj-drama-galgame {
+    left: 10px;
+    right: 10px;
+    bottom: clamp(244px, 34vh, 292px);
+  }
+  .mj-gal-portrait-wrap {
+    width: 82px;
+    height: 88px;
+    margin-right: -16px;
+  }
+  .mj-gal-box {
+    padding: 8px 11px 9px 22px;
+  }
+  .mj-ace-slash {
+    min-height: 128px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .mj-ace-hero {
+    width: 126px;
+    height: 146px;
+    margin-top: -26px;
+  }
+  .mj-ace-copy {
+    max-width: 56vw;
+  }
+  .mj-ace-victim {
+    bottom: 28px;
+  }
+  .mj-ace-victim-img {
+    width: 72px;
+    height: 72px;
+  }
+  .mj-ace-cat {
+    bottom: 28px;
+  }
+  .mj-ace-cat img {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-drama-galgame,
+  .mj-gal-portrait,
+  .mj-gal-caret,
+  .mj-gal-cat-peek,
+  .mj-drama-ace,
+  .mj-ace-slash,
+  .mj-ace-speedlines,
+  .mj-ace-hero,
+  .mj-ace-stamp,
+  .mj-ace-victim,
+  .mj-ace-cat,
+  .mj-eye-strip,
+  .mj-vs-portrait,
+  .mj-ace-particles i {
+    animation: none !important;
+  }
+  .mj-ace-flash {
+    display: none;
+  }
+}

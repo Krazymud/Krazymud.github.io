@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 export async function createWorker(dir) {
   const html = await readFile(join(dir, 'index.html'), 'utf8')
   const entries = await readdir(join(dir, 'assets'))
-  const scenery = entries.filter(n=>/^mj-scenes-[\w-]+\.webp$/.test(n)).sort().map(n=>'/assets/'+n)
+  const scenery = entries.filter(n=>/^mj-(?:scenes|cast-[\w-]+)-[\w-]+\.webp$/.test(n)).sort().map(n=>'/assets/'+n)
   const sounds = entries.filter(n => /^(?:riverside|lanterns|jade|bamboo|pong|kong|hu|mew|draw|drop)-[\w-]+\.mp3$/.test(n)).sort().map(n => '/assets/' + n)
   const assets = entries.filter(n => /^[\w.-]+\.(?:js|css)$/.test(n)).sort().map(n => '/assets/' + n)
   if (!assets.some(n => n.endsWith('.js') && html.includes(n))) throw new Error('Missing app entry script')

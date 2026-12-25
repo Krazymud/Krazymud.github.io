@@ -5,9 +5,12 @@ import { swapSuggestion } from './strategy'
 import { Piece } from './Tiles'
 import { haptic, useHandGestures, useTableMotion, type MotionPace } from './motion'
 import { confirmedKongSeat } from './tablePresence'
-import type { PropSound } from './tableAmbience'
+import type { DramaSound, PropSound } from './tableAmbience'
 import { deriveTableEasterEgg, propMeta, TABLE_PROPS, type TableEasterEgg, type TableProp } from './tableInteractions'
 import { FarTableStage, NearTableSitter, type ActivePropBeat } from './TableCompanions'
+import { deriveMoveDrama, deriveOpeningDrama, derivePropDrama, type DramaEvent } from './tableDrama'
+import { DramaStage } from './DramaStage'
+import type { DramaMode, Scene } from './tableStyle'
 
 type Tap=(weight?:number,delay?:number)=>void
 type Names=Pair<string>
@@ -277,7 +280,7 @@ function Turn({g,seat,names,selected,choose,act,disabled,details}:{
   </div>
 }
 
-function PropStage({prop}:{prop:ActivePropBeat}){
+function PropStage({prop,showCaption=true}:{prop:ActivePropBeat;showCaption?:boolean}){
   const meta=propMeta(prop.kind)
   return <div key={prop.key} className={'mj-prop-stage is-'+prop.kind} data-testid="mj-prop-stage" data-prop={prop.kind} aria-hidden="true">
     {prop.kind==='tea'&&<div className="mj-prop-tea">
@@ -300,7 +303,7 @@ function PropStage({prop}:{prop:ActivePropBeat}){
       </span>
       <span className="mj-face-sparkle"/>
     </div>}
-    <span className="mj-prop-caption">{meta.selfNote}</span>
+    {showCaption&&<span className="mj-prop-caption">{meta.selfNote}</span>}
   </div>
 }
 
@@ -312,8 +315,8 @@ function EasterEggStage({egg}:{egg:TableEasterEgg}){
   </div>
 }
 
-export function Board({g,seat,names,act,disabled,tap,onProp,details,sharedOutfit,catLevel=1,feel=defaultFeel}:{
-  g:Match;seat:Seat;names:Names;act:(m:Move)=>void;disabled:boolean;tap:Tap;onProp?:(kind:PropSound)=>void;details:()=>void;sharedOutfit?:string|null;catLevel?:number;feel?:BoardFeel
+export function Board({g,seat,names,act,disabled,tap,onProp,onDrama,onDramaEvent,externalDrama=false,dramaActive=false,details,sharedOutfit,catLevel=1,feel=defaultFeel,scene='river',dramaMode='full'}:{
+  g:Match;seat:Seat;names:Names;act:(m:Move)=>void;disabled:boolean;tap:Tap;onProp?:(kind:PropSound)=>void;onDrama?:(kind:DramaSound)=>void;onDramaEvent?:(evt:DramaEvent|null)=>void;externalDrama?:boolean;dramaActive?:boolean;details:()=>void;sharedOutfit?:string|null;catLevel?:number;feel?:BoardFeel;scene?:Scene;dramaMode?:DramaMode
 }){
   const board=useRef<HTMLDivElement>(null)
   const [selected,set]=useState<Tile[]>([])
@@ -322,20 +325,64 @@ export function Board({g,seat,names,act,disabled,tap,onProp,details,sharedOutfit
   const [trayOpen,setTrayOpen]=useState(false)
   const [activeProp,setActiveProp]=useState<ActivePropBeat|null>(null)
   const [easterEgg,setEasterEgg]=useState<TableEasterEgg|null>(null)
+  const [drama,setDrama]=useState<DramaEvent|null>(null)
   const propSeq=useRef(0)
   const propCooldownUntil=useRef(0)
   const propTimer=useRef<number|null>(null)
   const eggTimer=useRef<number|null>(null)
+  const dramaTimer=useRef<number|null>(null)
   const prevMatch=useRef<{id:string;round:number;rev:number;wins:number}|null>(null)
+  const prevDramaMatch=useRef<Match|null>(null)
+  const openedRoundKey=useRef<string|null>(null)
   const r=g.round,swap=r.phase==='swap'
   const myTurn=isTurn(r,seat)
+  const showDrama=(next:DramaEvent|null)=>{
+    if(externalDrama){
+      onDramaEvent?.(next)
+      return
+    }
+    if(dramaTimer.current!==null){
+      window.clearTimeout(dramaTimer.current)
+      dramaTimer.current=null
+    }
+    setDrama(next)
+    if(!next)return
+    if(next.sound)onDrama?.(next.sound)
+    const speed=feel.scale===0?0.72:Math.max(0.58,feel.scale)
+    const ms=Math.round(next.durationMs*speed)
+    dramaTimer.current=window.setTimeout(()=>{
+      setDrama(cur=>cur?.id===next.id?null:cur)
+      dramaTimer.current=null
+    },ms)
+  }
   // Preserve the selection if the partner chose their exchange first.
   const key=[g.id,g.past.length,seat,swap?'swap':g.revision].join('/')
   useLayoutEffect(()=>{set([]);setPreview(null);say('')},[key])
   useEffect(()=>()=>{
     if(propTimer.current!==null)window.clearTimeout(propTimer.current)
     if(eggTimer.current!==null)window.clearTimeout(eggTimer.current)
+    if(dramaTimer.current!==null)window.clearTimeout(dramaTimer.current)
   },[])
+  useEffect(()=>{
+    if(!externalDrama&&dramaMode==='off')showDrama(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[dramaMode,externalDrama])
+  useEffect(()=>{
+    if(externalDrama)return
+    const roundKey=`${g.id}:${g.past.length}:${seat}`
+    if(g.revision===0&&openedRoundKey.current!==roundKey){
+      openedRoundKey.current=roundKey
+      prevDramaMatch.current=g
+      const openEvt=deriveOpeningDrama(g,seat,names,scene,dramaMode)
+      if(openEvt)showDrama(openEvt)
+      return
+    }
+    const before=prevDramaMatch.current
+    prevDramaMatch.current=g
+    const evt=deriveMoveDrama(before,g,seat,names,dramaMode)
+    if(evt)showDrama(evt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[g.id,g.past.length,g.revision,seat,dramaMode,externalDrama])
   useEffect(()=>{
     if(g.revision===0){
       setEasterEgg(null)
@@ -359,14 +406,19 @@ export function Board({g,seat,names,act,disabled,tap,onProp,details,sharedOutfit
     setActiveProp(beat)
     onProp?.(kind)
     haptic(kind==='knock'?'call':'tick',feel.haptics)
+    const propEvt=derivePropDrama(kind,seat,names,dramaMode,propSeq.current)
+    if(propEvt)showDrama(propEvt)
     if(propTimer.current!==null)window.clearTimeout(propTimer.current)
     propTimer.current=window.setTimeout(()=>{
       setActiveProp(cur=>cur?.key===beat.key?null:cur)
     },2200)
   }
   const petCat=()=>{
+    propSeq.current+=1
     onProp?.('pet')
     haptic('tick',feel.haptics)
+    const petEvt=derivePropDrama('pet',seat,names,dramaMode,propSeq.current)
+    if(petEvt)showDrama(petEvt)
   }
   const motion=useTableMotion(board,g,feel.scale)
   const gestureMode=disabled?'idle':myTurn&&r.phase==='discard'?'discard':myTurn&&swap?'swap':'idle'
@@ -449,8 +501,9 @@ export function Board({g,seat,names,act,disabled,tap,onProp,details,sharedOutfit
         {swap?<Exchange r={r} seat={seat} selected={selected}/>:<River r={r} s={seat}/>}
       </div>
       {feel.scale>0&&<Callout g={g}/>}
-      {activeProp&&<PropStage prop={activeProp}/>}
+      {activeProp&&<PropStage prop={activeProp} showCaption={!drama&&!dramaActive}/>}
       {easterEgg&&<EasterEggStage egg={easterEgg}/>}
+      {!externalDrama&&drama&&<DramaStage event={drama} scene={scene} scale={feel.scale} onDismiss={()=>showDrama(null)} onSound={onDrama}/>}
       <div className="mj-drop-note" aria-hidden="true"/>
       {preview!==null&&<TileLoupe r={r} seat={seat} tile={preview} swap={swap} selected={selected}/>}
       {motion.animating&&<button type="button" className="mj-skip-anim" onClick={motion.skip}>跳过动画</button>}

@@ -1,4 +1,4 @@
-import { Component, useEffect, useState } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
 import type { TableChannel } from '../../vault/tableChannel'
 import { Felt, Hero, Icon } from './Art'
 import { Brocade } from './Brocade'
@@ -15,7 +15,9 @@ import { other, type Pair, type Seat } from './rules'
 import { TileSymbols } from './Tiles'
 import { useTable, type TableModel } from './useTable'
 import { LookPanel, Panorama, TableTrim } from './Scenery'
-import { useTableStyle } from './tableStyle'
+import { useTableStyle, type DramaMode, type Scene } from './tableStyle'
+import { deriveMoveDrama, deriveOpeningDrama, type DramaEvent } from './tableDrama'
+import { DramaStage } from './DramaStage'
 import './mahjong.css'
 import './guide.css'
 import './scenery.css'
@@ -109,22 +111,66 @@ function TableLobby({model,open,offline,partner,pickPartner}:{
   </main>
 }
 
-function MatchView({m,g,names,tap,onProp,open,sharedOutfit,catLevel,feel,partner}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];onProp:ReturnType<typeof useTableAudio>['prop'];open:(p:Panel)=>void;sharedOutfit?:string|null;catLevel:number;feel:BoardFeel;partner:OpponentId}){
+function MatchView({m,g,names,tap,onProp,onDrama,open,sharedOutfit,catLevel,feel,partner,scene,dramaMode}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];onProp:ReturnType<typeof useTableAudio>['prop'];onDrama:ReturnType<typeof useTableAudio>['drama'];open:(p:Panel)=>void;sharedOutfit?:string|null;catLevel:number;feel:BoardFeel;partner:OpponentId;scene:Scene;dramaMode:DramaMode}){
   const r=g.round
   const disabled=m.busy||m.page==='live'&&m.status!=='online'
-  return r.phase==='result'||r.phase==='done'?
-    <Settlement game={g} seat={m.seat} names={names} busy={disabled} ready={()=>m.act({type:'next'})}
-      decider={()=>m.act({type:'decider'})}
-      review={()=>open('records')} home={m.home} scale={feel.scale}
-      rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice',m.mode==='practice'?(m.opponent??partner):undefined)}/>:
-    m.cover?<div className="mj-cover" data-testid="mj-cover">
-      <div className="mj-seal">席</div>
-      <p className="mj-kicker">同 机 轮 打</p>
-      <h2>请交给{names[m.seat]}</h2>
-      <p>牌已盖好，请另一位暂时移开视线。</p>
-      <button className="mj-btn gold" onClick={()=>m.shield(false)}>我是{names[m.seat]}，看牌</button>
-    </div>:
-    <Board g={g} seat={m.seat} names={names} act={m.act} disabled={disabled} tap={tap} onProp={onProp} details={()=>open('rivers')} sharedOutfit={sharedOutfit} catLevel={catLevel} feel={feel}/>
+  const [drama,setDrama]=useState<DramaEvent|null>(null)
+  const dramaTimer=useRef<number|null>(null)
+  const prevDramaMatch=useRef<Match|null>(null)
+  const openedRoundKey=useRef<string|null>(null)
+  const showDrama=(next:DramaEvent|null)=>{
+    if(dramaTimer.current!==null){
+      window.clearTimeout(dramaTimer.current)
+      dramaTimer.current=null
+    }
+    setDrama(next)
+    if(!next)return
+    if(next.sound)onDrama(next.sound)
+    const speed=feel.scale===0?0.72:Math.max(0.58,feel.scale)
+    const ms=Math.round(next.durationMs*speed)
+    dramaTimer.current=window.setTimeout(()=>{
+      setDrama(cur=>cur?.id===next.id?null:cur)
+      dramaTimer.current=null
+    },ms)
+  }
+  useEffect(()=>()=>{
+    if(dramaTimer.current!==null)window.clearTimeout(dramaTimer.current)
+  },[])
+  useEffect(()=>{
+    if(dramaMode==='off')showDrama(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[dramaMode])
+  useEffect(()=>{
+    const roundKey=`${g.id}:${g.past.length}:${m.seat}`
+    if(g.revision===0&&!m.cover&&openedRoundKey.current!==roundKey){
+      openedRoundKey.current=roundKey
+      prevDramaMatch.current=g
+      const openEvt=deriveOpeningDrama(g,m.seat,names,scene,dramaMode)
+      if(openEvt)showDrama(openEvt)
+      return
+    }
+    const before=prevDramaMatch.current
+    prevDramaMatch.current=g
+    const evt=deriveMoveDrama(before,g,m.seat,names,dramaMode)
+    if(evt)showDrama(evt)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[g.id,g.past.length,g.revision,m.seat,m.cover,dramaMode])
+  return <>
+    {r.phase==='result'||r.phase==='done'?
+      <Settlement game={g} seat={m.seat} names={names} busy={disabled} ready={()=>m.act({type:'next'})}
+        decider={()=>m.act({type:'decider'})}
+        review={()=>open('records')} home={m.home} scale={feel.scale} dramaMode={dramaMode}
+        rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice',m.mode==='practice'?(m.opponent??partner):undefined)}/>:
+      m.cover?<div className="mj-cover" data-testid="mj-cover">
+        <div className="mj-seal">席</div>
+        <p className="mj-kicker">同 机 轮 打</p>
+        <h2>请交给{names[m.seat]}</h2>
+        <p>牌已盖好，请另一位暂时移开视线。</p>
+        <button className="mj-btn gold" onClick={()=>m.shield(false)}>我是{names[m.seat]}，看牌</button>
+      </div>:
+      <Board g={g} seat={m.seat} names={names} act={m.act} disabled={disabled} tap={tap} onProp={onProp} onDrama={onDrama} onDramaEvent={showDrama} externalDrama dramaActive={drama!==null} details={()=>open('rivers')} sharedOutfit={sharedOutfit} catLevel={catLevel} feel={feel} scene={scene} dramaMode={dramaMode}/>}
+    {drama&&(!m.cover||drama.style==='ace')&&<DramaStage event={drama} scene={scene} scale={feel.scale} onDismiss={()=>showDrama(null)} onSound={onDrama}/>}
+  </>
 }
 
 function Game({io,network,preferred,sharedOutfit,catLevel,back,lock}:Props){
@@ -191,7 +237,7 @@ function Game({io,network,preferred,sharedOutfit,catLevel,back,lock}:Props){
     {m.alert&&<div role="alert" className="mj-alert">{m.alert}</div>}
     {m.page==='live'&&m.status!=='online'&&<button className="mj-alert retry" onClick={()=>void m.refresh()}>暂时离线，牌局已暂停 · 重试连接</button>}
     {inLobby?<TableLobby model={m} open={open} offline={!network} partner={partner} pickPartner={pickPartner}/>:
-      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap} onProp={sfx.prop} sharedOutfit={sharedOutfit} catLevel={effectiveCatLevel} feel={boardFeel} partner={partner}/>:
+      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap} onProp={sfx.prop} onDrama={sfx.drama} sharedOutfit={sharedOutfit} catLevel={effectiveCatLevel} feel={boardFeel} partner={partner} scene={look.scene.id} dramaMode={look.drama}/>:
         <div className="mj-cover" data-testid="mj-invite">
           <div className="mj-seal">邀</div>
           <div className="mj-kicker">正 宗 场</div>

@@ -1,12 +1,18 @@
 import { memo, type CSSProperties } from 'react'
 import { BackArt } from './Tiles'
-import { backs, scenes, type Scene, type TableStyle } from './tableStyle'
+import { backs, scenes, type DramaMode, type Scene, type TableStyle } from './tableStyle'
 import type { MotionPace, TableFeelControl } from './motion'
 
 const paces:{id:MotionPace;label:string}[]=[
   {id:'standard',label:'标准'},
   {id:'fast',label:'快速'},
   {id:'instant',label:'跳过'},
+]
+
+const dramas:{id:DramaMode;label:string}[]=[
+  {id:'full',label:'剧场'},
+  {id:'highlight',label:'仅大招'},
+  {id:'off',label:'静谧'},
 ]
 
 const Weather=memo(function Weather({scene}:{scene:Scene}){
@@ -65,6 +71,13 @@ export function LookPanel({look,feel}:{look:TableStyle;feel?:TableFeelControl}){
       <h3>环境动态</h3>
       <button type="button" role="switch" aria-label="环境动态" aria-checked={preferences.motion}
         onClick={()=>update({motion:!preferences.motion})}>{preferences.motion?'开启':'关闭'}<i/></button>
+    </div>
+    <div className="mj-style-heading">
+      <h3>立绘演出</h3>
+      <div className="mj-pace-group" role="group" aria-label="人物立绘演出">
+        {dramas.map(d=><button key={d.id} type="button" aria-pressed={look.drama===d.id}
+          onClick={()=>look.setDrama(d.id)}>{d.label}</button>)}
+      </div>
     </div>
     {feel&&<div className="mj-feel-box">
       <div className="mj-style-heading">

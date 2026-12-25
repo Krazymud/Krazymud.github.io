@@ -278,15 +278,15 @@ export function PixelGirlSprite({
         </>
       )}
 
-      {/* Back/shoulder-length silky black bob (always recognizable!) */}
+      {/* Back/shoulder-length silky black medium hair (matches collarbone length!) */}
       <rect x="7" y="2" width="10" height="1" fill="#171417" />
       <rect x="5" y="3" width="14" height="2" fill="#171417" />
-      <rect x="8" y="3" width="8" height="1" fill="#2C2730" />
+      <rect x="8" y="3" width="8" height="1" fill="#352B2E" />
       <rect x="4" y="5" width="16" height="9" fill="#171417" />
-      <rect x="4" y="14" width="3" height="4" fill="#171417" />
-      <rect x="17" y="14" width="3" height="4" fill="#171417" />
-      <rect x="5" y="18" width="2" height="1" fill="#0F0D10" />
-      <rect x="17" y="18" width="2" height="1" fill="#0F0D10" />
+      <rect x="4" y="14" width="3" height="6" fill="#171417" />
+      <rect x="17" y="14" width="3" height="6" fill="#171417" />
+      <rect x="5" y="20" width="2" height="1" fill="#0F0D10" />
+      <rect x="17" y="20" width="2" height="1" fill="#0F0D10" />
 
       {/* Face base + neck */}
       <rect x="7" y="5" width="10" height="8" fill="#FBE2CF" />

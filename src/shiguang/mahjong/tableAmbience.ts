@@ -2,6 +2,7 @@ import type { Scene, TileBack } from './tableStyle'
 
 export type PropSound = 'tea' | 'knock' | 'peanut' | 'face' | 'pet'
 export type StingKind = 'chase' | 'decider' | 'bigWin'
+export type DramaSound = 'slam' | 'objection' | 'shock' | 'vs' | 'blipGirl' | 'blipBoy' | 'blipCat'
 
 export const SCENE_AMBIENCE_LABELS: Record<Scene, string> = {
   river: '江南雨夜 · 细雨檐滴',
@@ -410,5 +411,113 @@ export function playTableSting(ctx: AudioContext, destination: AudioNode, kind: 
     }
   } catch {
     /* Optional procedural sting. */
+  }
+}
+
+export function playDramaCue(ctx: AudioContext, destination: AudioNode, kind: DramaSound) {
+  if (ctx.state !== 'running') return
+  const now = ctx.currentTime
+  try {
+    if (kind === 'slam') {
+      // Ace Attorney crisp wooden desk slam + short slap burst.
+      const osc = ctx.createOscillator()
+      const g = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(185, now)
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.14)
+      g.gain.setValueAtTime(0.001, now)
+      g.gain.linearRampToValueAtTime(0.42, now + 0.008)
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.19)
+      osc.connect(g).connect(destination)
+      osc.start(now)
+      osc.stop(now + 0.21)
+
+      const buf = createPinkNoiseBuffer(ctx, 0.12)
+      const src = ctx.createBufferSource()
+      const flt = ctx.createBiquadFilter()
+      const ng = ctx.createGain()
+      src.buffer = buf
+      flt.type = 'bandpass'
+      flt.frequency.value = 1400
+      flt.Q.value = 1.2
+      ng.gain.setValueAtTime(0.001, now)
+      ng.gain.linearRampToValueAtTime(0.32, now + 0.005)
+      ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.09)
+      src.connect(flt).connect(ng).connect(destination)
+      src.start(now)
+      src.stop(now + 0.1)
+    } else if (kind === 'objection') {
+      // Dramatic Ace Attorney chord stab (desk slam + bright brassy triad).
+      playDramaCue(ctx, destination, 'slam')
+      for (const [freq, amp] of [
+        [440, 0.13],
+        [554.37, 0.1],
+        [659.25, 0.11],
+        [880, 0.08],
+      ] as const) {
+        const osc = ctx.createOscillator()
+        const g = ctx.createGain()
+        osc.type = 'sawtooth'
+        const flt = ctx.createBiquadFilter()
+        flt.type = 'lowpass'
+        flt.frequency.setValueAtTime(2600, now + 0.02)
+        flt.frequency.exponentialRampToValueAtTime(980, now + 0.42)
+        osc.frequency.value = freq
+        g.gain.setValueAtTime(0.001, now + 0.02)
+        g.gain.linearRampToValueAtTime(amp, now + 0.045)
+        g.gain.exponentialRampToValueAtTime(0.0006, now + 0.45)
+        osc.connect(flt).connect(g).connect(destination)
+        osc.start(now + 0.02)
+        osc.stop(now + 0.47)
+      }
+    } else if (kind === 'shock') {
+      // Classic Ace Attorney courtroom shock recoil (sharp hit + comic downward drop).
+      const osc = ctx.createOscillator()
+      const g = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(620, now)
+      osc.frequency.exponentialRampToValueAtTime(145, now + 0.24)
+      g.gain.setValueAtTime(0.001, now)
+      g.gain.linearRampToValueAtTime(0.28, now + 0.012)
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28)
+      osc.connect(g).connect(destination)
+      osc.start(now)
+      osc.stop(now + 0.3)
+    } else if (kind === 'vs') {
+      // Electric VS split-screen clash.
+      for (const [dt, f1, f2, amp] of [
+        [0, 261.63, 392.0, 0.16],
+        [0.09, 392.0, 523.25, 0.18],
+        [0.18, 523.25, 783.99, 0.15],
+      ] as const) {
+        const osc = ctx.createOscillator()
+        const g = ctx.createGain()
+        osc.type = 'triangle'
+        osc.frequency.setValueAtTime(f1, now + dt)
+        osc.frequency.exponentialRampToValueAtTime(f2, now + dt + 0.14)
+        g.gain.setValueAtTime(0.001, now + dt)
+        g.gain.linearRampToValueAtTime(amp, now + dt + 0.015)
+        g.gain.exponentialRampToValueAtTime(0.0006, now + dt + 0.34)
+        osc.connect(g).connect(destination)
+        osc.start(now + dt)
+        osc.stop(now + dt + 0.36)
+      }
+    } else {
+      // Soft Galgame / Ace Attorney character-pitched typewriter voice blip.
+      const freq = kind === 'blipCat' ? 880 : kind === 'blipGirl' ? 635 : 375
+      const osc = ctx.createOscillator()
+      const g = ctx.createGain()
+      osc.type = kind === 'blipBoy' ? 'triangle' : 'sine'
+      osc.frequency.setValueAtTime(freq, now)
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.04, now + 0.032)
+      g.gain.setValueAtTime(0.001, now)
+      g.gain.linearRampToValueAtTime(0.042, now + 0.006)
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.042)
+      osc.connect(g).connect(destination)
+      osc.start(now)
+      osc.stop(now + 0.048)
+    }
+  } catch {
+    /* Optional procedural drama cue. */
   }
 }

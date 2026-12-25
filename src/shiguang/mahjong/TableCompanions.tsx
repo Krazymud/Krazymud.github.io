@@ -667,23 +667,26 @@ function SeatedPixelCharacter({
 
           {isGirl ? (
             <>
+              {/* Medium-length dark espresso-black hair falling softly past shoulders to collarbone */}
               <rect x="17" y="2" width="10" height="1" fill="#171417" />
               <rect x="15" y="3" width="14" height="2" fill="#171417" />
-              <rect x="18" y="3" width="8" height="1" fill="#2C2730" />
+              <rect x="18" y="3" width="8" height="1" fill="#352B2E" />
               <rect x="14" y="5" width="16" height="9" fill="#171417" />
-              <rect x="14" y="14" width="3" height="5" fill="#171417" />
-              <rect x="27" y="14" width="3" height="5" fill="#171417" />
-              <rect x="15" y="19" width="2" height="1" fill="#0F0D10" />
-              <rect x="27" y="19" width="2" height="1" fill="#0F0D10" />
+              <rect x="13" y="14" width="4" height="8" fill="#171417" />
+              <rect x="27" y="14" width="4" height="8" fill="#171417" />
+              <rect x="14" y="16" width="1" height="4" fill="#352B2E" />
+              <rect x="29" y="16" width="1" height="4" fill="#352B2E" />
+              <rect x="14" y="22" width="3" height="2" fill="#120F12" />
+              <rect x="27" y="22" width="3" height="2" fill="#120F12" />
             </>
           ) : (
             <>
-              <rect x="21" y="0" width="2" height="1" fill="#312C2E" />
-              <rect x="20" y="1" width="3" height="1" fill="#1B1819" />
-              <rect x="17" y="2" width="10" height="1" fill="#1B1819" />
+              {/* Fluffy textured straight short black hair with neat straight fringe */}
+              <rect x="18" y="1" width="8" height="1" fill="#2A2527" />
+              <rect x="16" y="2" width="12" height="1" fill="#1B1819" />
               <rect x="15" y="3" width="14" height="3" fill="#1B1819" />
-              <rect x="18" y="3" width="7" height="1" fill="#312C2E" />
-              <rect x="20" y="4" width="3" height="1" fill="#433D40" />
+              <rect x="17" y="3" width="9" height="1" fill="#322C2F" />
+              <rect x="19" y="4" width="5" height="1" fill="#3E373B" />
               <rect x="15" y="6" width="2" height="3" fill="#1B1819" />
               <rect x="27" y="6" width="2" height="3" fill="#1B1819" />
               <rect x="15" y="9" width="2" height="2" fill="#ECC5AA" />
@@ -708,11 +711,12 @@ function SeatedPixelCharacter({
           ) : (
             <>
               <rect x="17" y="6" width="2" height="1" fill="#1B1819" />
-              <rect x="20" y="6" width="2" height="1" fill="#1B1819" />
-              <rect x="23" y="6" width="2" height="1" fill="#1B1819" />
-              <rect x="26" y="6" width="1" height="1" fill="#1B1819" />
-              <rect x="17" y="7" width="3" height="1" fill="#1F1918" />
-              <rect x="24" y="7" width="3" height="1" fill="#1F1918" />
+              <rect x="19" y="6" width="2" height="1" fill="#1B1819" />
+              <rect x="22" y="6" width="2" height="1" fill="#1B1819" />
+              <rect x="25" y="6" width="2" height="1" fill="#1B1819" />
+              {/* Distinctive straight-slightly-angled strong eyebrows */}
+              <rect x="17" y="7" width="3" height="1" fill="#1C1615" />
+              <rect x="24" y="7" width="3" height="1" fill="#1C1615" />
             </>
           )}
 

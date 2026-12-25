@@ -16,8 +16,10 @@ export const backs = [
 
 export type Scene = typeof scenes[number]['id']
 export type TileBack = typeof backs[number]['id']
+export type DramaMode = 'full' | 'highlight' | 'off'
 export type Appearance = { scene:Scene|'auto'; back:TileBack|'match'; motion:boolean }
 export const styleKey='shiguang.mahjong.appearance.v1'
+export const dramaKey='shiguang.mahjong.drama.v1'
 export const initialStyle:Appearance={scene:'auto',back:'match',motion:true}
 
 export function byHour(hour:number):Scene{
@@ -38,8 +40,17 @@ function readStyle():Appearance {
   } catch { return initialStyle }
 }
 
+function readDrama():DramaMode {
+  try {
+    const saved=localStorage.getItem(dramaKey)
+    if(saved==='full'||saved==='highlight'||saved==='off')return saved
+  } catch { /* Optional in private mode. */ }
+  return 'full'
+}
+
 export function useTableStyle(){
   const [preferences,setPreferences]=useState(readStyle)
+  const [drama,setDramaState]=useState<DramaMode>(readDrama)
   const [hour,setHour]=useState(()=>new Date().getHours())
   useEffect(()=>{
     if(preferences.scene!=='auto')return
@@ -60,6 +71,10 @@ export function useTableStyle(){
     setPreferences(next)
     try{localStorage.setItem(styleKey,JSON.stringify(next))}catch{/* Still works for this visit. */}
   }
-  return {preferences,scene,back,update}
+  function setDrama(next:DramaMode){
+    setDramaState(next)
+    try{localStorage.setItem(dramaKey,next)}catch{/* Still works for this visit. */}
+  }
+  return {preferences,scene,back,update,drama,setDrama}
 }
 export type TableStyle=ReturnType<typeof useTableStyle>

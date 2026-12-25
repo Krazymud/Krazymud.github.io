@@ -6,9 +6,11 @@ import type { Scene, TileBack } from './tableStyle'
 import {
   createSceneAmbience,
   MATERIAL_ACOUSTICS,
+  playDramaCue,
   playPropSound,
   playTableSting,
   SCENE_AMBIENCE_LABELS,
+  type DramaSound,
   type PropSound,
   type StingKind,
 } from './tableAmbience'
@@ -461,6 +463,7 @@ export function createNativeMixer(
       else startSample({name:kind==='knock'?'drop':'draw',channel:'effects',delay:0,gain:.48},run,false)
     },
     sting(_kind:StingKind){ /* Procedural stings require Web Audio. */ },
+    drama(_kind:DramaSound){ /* Procedural drama cues require Web Audio. */ },
     cancelCues:stop,
     retry(){
       if(disposed)return
@@ -628,6 +631,11 @@ function mixer(initial:Levels,unavailable:(issue:AudioIssue)=>void,trackChanged:
     sting(kind:StingKind){
       if(disposed||!levels.effects||document.hidden||ctx.state!=='running')return
       playTableSting(ctx,buses.effects,kind)
+    },
+    drama(kind:DramaSound){
+      if(disposed||!levels.effects||document.hidden)return
+      if(ctx.state!=='running')void ctx.resume().catch(()=>{})
+      playDramaCue(ctx,buses.effects,kind)
     },
     cancelCues(){
       stopCues()
@@ -808,6 +816,9 @@ export function useTableAudio(game?:Match|null,scene:Scene='river',back:TileBack
     ambienceLabel:SCENE_AMBIENCE_LABELS[scene],
     prop:(kind:PropSound)=>{
       try{ensureMixer().prop(kind)}catch{ /* Optional prop effect. */ }
+    },
+    drama:(kind:DramaSound)=>{
+      try{ensureMixer().drama(kind)}catch{ /* Optional drama cue. */ }
     },
     tap:(weight?:number,delay?:number)=>ref.current?.tap('draw',weight,delay),
   }

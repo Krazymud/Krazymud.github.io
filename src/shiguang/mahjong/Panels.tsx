@@ -6,6 +6,9 @@ import { face, nameOf, other, tileName, type Pair, type Seat } from './rules'
 import { summarize, type Summary } from './room'
 import { Piece, Sample } from './Tiles'
 import { ScoreLedger } from './Scoring'
+import { deriveSettlementDrama } from './tableDrama'
+import { SettlementPortrait } from './DramaStage'
+import type { DramaMode } from './tableStyle'
 
 type CssVars=CSSProperties&Record<string,string|number>
 
@@ -102,8 +105,8 @@ export function History({items,names}:{items:Summary[];names:Names}){
   </div>
 }
 
-export function Settlement({game,names,seat,ready,home,review,busy,rematch,decider,scale=1}:{
-  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void;decider?:()=>void;scale?:number
+export function Settlement({game,names,seat,ready,home,review,busy,rematch,decider,scale=1,dramaMode='full'}:{
+  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void;decider?:()=>void;scale?:number;dramaMode?:DramaMode
 }){
   const r=game.round, done=r.phase==='done'
   const points=totals(game)
@@ -111,6 +114,7 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch,decid
   const who=points[0]===points[1]?'平分秋色':names[points[0]>points[1]?0:1]+'获胜'
   const stats=summarize(game)
   const log=[...game.past,record(game)]
+  const epilogue=useMemo(()=>deriveSettlementDrama(game,seat,names,dramaMode),[game,seat,names,dramaMode])
   // The guard may change waits. Pair the first winning tile with the hand
   // that scored it, not a later hand from the chase.
   const first=useMemo(()=>r.chaseTurns===null?null:replay(record(game)).find(row=>row.phase==='chase'),[game,r.chaseTurns])
@@ -149,6 +153,7 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch,decid
           {animating&&<button type="button" className="mj-skip-settle" onClick={skipAnimation}>跳过动画</button>}
         </div>
         <h2>{done?who:lastWin?.patterns[0]??'流局'}</h2>
+        {epilogue&&<SettlementPortrait actor={epilogue.actor} pose={epilogue.pose} speaker={epilogue.speaker} line={epilogue.line}/>}
         {hasWin?<div className="mj-pattern-ribbon" data-testid="mj-patterns" aria-label="本局胡牌牌型">
           {r.suddenDeath&&<span className="mj-pattern-chip decider" style={{'--step-i':0} as CssVars}>一锤定音</span>}
           <span className="mj-pattern-chip accent" style={{'--step-i':r.suddenDeath?1:0} as CssVars}>{names[lastWin.seat]} · {lastWin.source}</span>
