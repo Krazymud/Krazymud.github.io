@@ -105,8 +105,9 @@ export function History({items,names}:{items:Summary[];names:Names}){
   </div>
 }
 
-export function Settlement({game,names,seat,ready,home,review,busy,rematch,decider,scale=1,dramaMode='full'}:{
-  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void;decider?:()=>void;scale?:number;dramaMode?:DramaMode
+export function Settlement({game,names,seat,ready,home,review,busy,rematch,decider,scale=1,dramaMode='full',newPatterns,capturedMomentId,onSaveMoment,onOpenCollection}:{
+  game:Match;names:Names;seat:Seat;ready:()=>void;home:()=>void;review:()=>void;busy:boolean;rematch:()=>void;decider?:()=>void;scale?:number;dramaMode?:DramaMode;
+  newPatterns?:string[];capturedMomentId?:string|null;onSaveMoment?:()=>void;onOpenCollection?:(tab:'moments'|'patterns',cardId?:string|null)=>void
 }){
   const r=game.round, done=r.phase==='done'
   const points=totals(game)
@@ -162,6 +163,18 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch,decid
         </div>:<div className="mj-pattern-ribbon draw" data-testid="mj-draw-reveal">
           <span className="mj-pattern-chip" style={{'--step-i':0} as CssVars}>{r.suddenDeath?'决胜亮牌':'流局亮牌'}</span>
           <span className="mj-pattern-chip quiet" style={{'--step-i':1} as CssVars}>{r.payments.length?'杠分照常计入':'双方 0 分'}</span>
+        </div>}
+        {hasWin&&(capturedMomentId||onSaveMoment||(newPatterns&&newPatterns.length>0))&&<div className="mj-settle-unlock" data-testid="mj-settle-unlock">
+          <div className="mj-settle-unlock-copy">
+            {capturedMomentId&&<strong>✦ 已定格名场面 CG</strong>}
+            {newPatterns&&newPatterns.length>0&&<span>新点亮番型：{newPatterns.join('、')}</span>}
+            {!capturedMomentId&&!(newPatterns&&newPatterns.length>0)&&<span>将这一局胡牌定格到名场面 CG 相册</span>}
+          </div>
+          <div className="mj-settle-unlock-actions">
+            {capturedMomentId&&onOpenCollection?<button type="button" className="is-saved" onClick={()=>onOpenCollection('moments',capturedMomentId)}>查看 CG</button>:
+              onSaveMoment?<button type="button" onClick={onSaveMoment}>☆ 收藏此局名场面</button>:null}
+            {newPatterns&&newPatterns.length>0&&onOpenCollection&&<button type="button" onClick={()=>onOpenCollection('patterns')}>番型图鉴</button>}
+          </div>
         </div>}
         {tieBreak&&decider&&<p className="mj-tie-note" data-testid="mj-tie-note">
           {wait?'已发起决胜加赛，等待对方确认。':r.ready[other(seat)]?`${names[other(seat)]}邀你加赛决胜局（重发牌、不追胡，先胡者胜）`:'四局总分相同，可选择加赛一局决胜局（重发牌、不追胡，先胡者胜）。'}

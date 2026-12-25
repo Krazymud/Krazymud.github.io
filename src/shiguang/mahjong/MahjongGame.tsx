@@ -16,8 +16,19 @@ import { TileSymbols } from './Tiles'
 import { useTable, type TableModel } from './useTable'
 import { LookPanel, Panorama, TableTrim } from './Scenery'
 import { useTableStyle, type DramaMode, type Scene } from './tableStyle'
-import { deriveMoveDrama, deriveOpeningDrama, type DramaEvent } from './tableDrama'
+import { deriveMoveDrama, deriveOpeningDrama, hasCouplePortrait, type DramaEvent } from './tableDrama'
 import { DramaStage } from './DramaStage'
+import { CollectionPanel } from './CollectionPanel'
+import {
+  momentCardId,
+  patternProgress,
+  readCollection,
+  recordRoundOutcome,
+  removeMomentCard,
+  saveCollection,
+  toggleMomentPin,
+  type MahjongCollection,
+} from './collection'
 import './mahjong.css'
 import './guide.css'
 import './scenery.css'
@@ -32,8 +43,8 @@ interface Props {
   lock?: () => void
 }
 
-type Panel='style'|'audio'|'learn'|'rules'|'rivers'|'records'|'history'|'leave'|'close'|LocalMode
-const titles:Record<Panel,string>={style:'牌桌外观',audio:'牌桌声音',learn:'正宗场指南',rules:'正宗场指南',rivers:'牌河',records:'双视角复盘',history:'双人战报',
+type Panel='style'|'audio'|'learn'|'rules'|'collection'|'rivers'|'records'|'history'|'leave'|'close'|LocalMode
+const titles:Record<Panel,string>={style:'牌桌外观',audio:'牌桌声音',learn:'正宗场指南',rules:'正宗场指南',collection:'名场面与图鉴',rivers:'牌河',records:'双视角复盘',history:'双人战报',
   leave:'暂时离桌',close:'收起牌桌',pass:'开始同机轮打',practice:'开始陪练'}
 const pairNames:Pair<string>=['女生','男生']
 function seatNames(practice:boolean,me:Seat,opponent?:OpponentId):Pair<string>{
@@ -41,10 +52,12 @@ function seatNames(practice:boolean,me:Seat,opponent?:OpponentId):Pair<string>{
   const partner=opponentById(opponent).name
   return me===0?['我',partner]:[partner,'我']
 }
-function TableLobby({model,open,offline,partner,pickPartner}:{
-  model:TableModel;open:(p:Panel)=>void;offline:boolean;partner:OpponentId;pickPartner:(id:OpponentId)=>void
+function TableLobby({model,open,openCollection,offline,partner,pickPartner,collection}:{
+  model:TableModel;open:(p:Panel)=>void;openCollection:(tab:'moments'|'patterns',cardId?:string|null)=>void;offline:boolean;partner:OpponentId;pickPartner:(id:OpponentId)=>void;collection:MahjongCollection
 }){
   const {local,room,mySeat,status,preferred,send,busy}=model
+  const progress=patternProgress(collection)
+  const colBadge=collection.moments.length>0?`${collection.moments.length} CG`:progress.unlocked>0?`${progress.unlocked}/${progress.total}`:''
   const inProgress=room&&room.state!=='closed'&&!complete(room)
   const online=status==='online'
   const activePartner=opponentById(partner)
@@ -106,12 +119,13 @@ function TableLobby({model,open,offline,partner,pickPartner}:{
     <div className="mj-lobby-bottom">
       <button className="mj-link" onClick={()=>open('learn')}><Icon name="learn"/> 新手教程</button>
       <button className="mj-link" onClick={()=>open('rules')}><Icon name="book"/> 玩法与番型</button>
+      <button className="mj-link" data-testid="mj-open-collection" onClick={()=>openCollection('moments')}><Icon name="album"/> 名场面与图鉴{colBadge&&<small className="mj-lobby-badge">{colBadge}</small>}</button>
       {!offline&&<button className="mj-link" onClick={()=>open('history')}><Icon name="records"/> 双人战报</button>}
     </div>
   </main>
 }
 
-function MatchView({m,g,names,tap,onProp,onDrama,open,sharedOutfit,catLevel,feel,partner,scene,dramaMode}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];onProp:ReturnType<typeof useTableAudio>['prop'];onDrama:ReturnType<typeof useTableAudio>['drama'];open:(p:Panel)=>void;sharedOutfit?:string|null;catLevel:number;feel:BoardFeel;partner:OpponentId;scene:Scene;dramaMode:DramaMode}){
+function MatchView({m,g,names,tap,onProp,onDrama,open,openCollection,sharedOutfit,catLevel,feel,partner,scene,dramaMode,newPatterns,capturedMomentId,onSaveMoment}:{m:TableModel;g:Match;names:Pair<string>;tap:ReturnType<typeof useTableAudio>['tap'];onProp:ReturnType<typeof useTableAudio>['prop'];onDrama:ReturnType<typeof useTableAudio>['drama'];open:(p:Panel)=>void;openCollection:(tab:'moments'|'patterns',cardId?:string|null)=>void;sharedOutfit?:string|null;catLevel:number;feel:BoardFeel;partner:OpponentId;scene:Scene;dramaMode:DramaMode;newPatterns?:string[];capturedMomentId?:string|null;onSaveMoment?:()=>void}){
   const r=g.round
   const disabled=m.busy||m.page==='live'&&m.status!=='online'
   const [drama,setDrama]=useState<DramaEvent|null>(null)
@@ -160,6 +174,7 @@ function MatchView({m,g,names,tap,onProp,onDrama,open,sharedOutfit,catLevel,feel
       <Settlement game={g} seat={m.seat} names={names} busy={disabled} ready={()=>m.act({type:'next'})}
         decider={()=>m.act({type:'decider'})}
         review={()=>open('records')} home={m.home} scale={feel.scale} dramaMode={dramaMode}
+        newPatterns={newPatterns} capturedMomentId={capturedMomentId} onSaveMoment={onSaveMoment} onOpenCollection={openCollection}
         rematch={()=>m.mode==='live'?void m.send({type:'open',host:m.seat}):m.newLocal(m.mode==='pass'?'pass':'practice',m.mode==='practice'?(m.opponent??partner):undefined)}/>:
       m.cover?<div className="mj-cover" data-testid="mj-cover">
         <div className="mj-seal">席</div>
@@ -182,11 +197,72 @@ function Game({io,network,preferred,sharedOutfit,catLevel,back,lock}:Props){
   const [partner,setPartner]=useState<OpponentId>(readOpponent)
   const pickPartner=(id:OpponentId)=>{setPartner(id);saveOpponent(id)}
   const [panel,setPanel]=useState<Panel|null>(null)
+  const [collection,setCollection]=useState<MahjongCollection>(readCollection)
+  const collectionRef=useRef(collection)
+  collectionRef.current=collection
+  const [collectionFocus,setCollectionFocus]=useState<{tab:'moments'|'patterns';cardId?:string|null}>({tab:'moments',cardId:null})
+  const [roundUnlock,setRoundUnlock]=useState<{key:string;newPatterns:string[];momentId:string|null}|null>(null)
   const names=seatNames(m.mode==='practice',m.seat,m.opponent??partner)
   const close=()=>{setPanel(null);m.pause(false)}
   const open=(id:Panel)=>{setPanel(id);m.pause(true)}
+  const openCollection=(tab:'moments'|'patterns'='moments',cardId:string|null=null)=>{
+    setCollectionFocus({tab,cardId})
+    open('collection')
+  }
   const {game:g,room}=m
   const inLobby=m.page==='lobby'
+  useEffect(()=>{
+    if(!g)return
+    if((g.round.phase!=='result'&&g.round.phase!=='done')||!g.round.wins.length)return
+    const outcome=recordRoundOutcome(collectionRef.current,g,m.seat,names,look.scene.id)
+    if(outcome.collection!==collectionRef.current){
+      collectionRef.current=outcome.collection
+      setCollection(outcome.collection)
+      saveCollection(outcome.collection)
+    }
+    if(outcome.newPatterns.length||outcome.newMoments.length){
+      const key=`${g.id}:r${g.past.length}`
+      setRoundUnlock(prev=>({
+        key,
+        newPatterns:prev?.key===key?[...new Set([...prev.newPatterns,...outcome.newPatterns])]:outcome.newPatterns,
+        momentId:outcome.newMoments[0]?.id??(prev?.key===key?prev.momentId:null),
+      }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[g?.id,g?.past.length,g?.round.phase,g?.round.wins.length,m.seat,look.scene.id])
+  const handleSaveMoment=()=>{
+    if(!g)return
+    const outcome=recordRoundOutcome(collectionRef.current,g,m.seat,names,look.scene.id,{manual:true})
+    if(outcome.collection!==collectionRef.current){
+      collectionRef.current=outcome.collection
+      setCollection(outcome.collection)
+      saveCollection(outcome.collection)
+    }
+    const existingId=outcome.newMoments[0]?.id??collectionRef.current.moments.find(card=>card.matchId===g.id&&card.roundIndex===g.past.length)?.id??momentCardId(g.id,g.past.length,Math.max(0,g.round.wins.length-1))
+    const key=`${g.id}:r${g.past.length}`
+    setRoundUnlock(prev=>({
+      key,
+      newPatterns:prev?.key===key?prev.newPatterns:[],
+      momentId:existingId,
+    }))
+  }
+  const handleTogglePin=(id:string)=>{
+    const next=toggleMomentPin(collectionRef.current,id)
+    collectionRef.current=next
+    setCollection(next)
+    saveCollection(next)
+  }
+  const handleRemoveMoment=(id:string)=>{
+    const next=removeMomentCard(collectionRef.current,id)
+    collectionRef.current=next
+    setCollection(next)
+    saveCollection(next)
+    setRoundUnlock(prev=>prev&&prev.momentId===id?{...prev,momentId:null}:prev)
+  }
+  const currentSettleKey=g?`${g.id}:r${g.past.length}`:null
+  const currentCapturedId=g?collection.moments.find(card=>card.matchId===g.id&&card.roundIndex===g.past.length)?.id??null:null
+  const currentNewPatterns=currentSettleKey&&roundUnlock?.key===currentSettleKey?roundUnlock.newPatterns:[]
+  const canManualSave=Boolean(g&&(g.round.phase==='result'||g.round.phase==='done')&&g.round.wins.some(w=>hasCouplePortrait(w.seat,names,m.seat)))
   useEffect(()=>{
     const saved=document.body.style.overflow
     document.body.style.overflow='hidden'
@@ -236,8 +312,8 @@ function Game({io,network,preferred,sharedOutfit,catLevel,back,lock}:Props){
     </header>
     {m.alert&&<div role="alert" className="mj-alert">{m.alert}</div>}
     {m.page==='live'&&m.status!=='online'&&<button className="mj-alert retry" onClick={()=>void m.refresh()}>暂时离线，牌局已暂停 · 重试连接</button>}
-    {inLobby?<TableLobby model={m} open={open} offline={!network} partner={partner} pickPartner={pickPartner}/>:
-      g?<MatchView m={m} g={g} names={names} open={open} tap={sfx.tap} onProp={sfx.prop} onDrama={sfx.drama} sharedOutfit={sharedOutfit} catLevel={effectiveCatLevel} feel={boardFeel} partner={partner} scene={look.scene.id} dramaMode={look.drama}/>:
+    {inLobby?<TableLobby model={m} open={open} openCollection={openCollection} offline={!network} partner={partner} pickPartner={pickPartner} collection={collection}/>:
+      g?<MatchView m={m} g={g} names={names} open={open} openCollection={openCollection} tap={sfx.tap} onProp={sfx.prop} onDrama={sfx.drama} sharedOutfit={sharedOutfit} catLevel={effectiveCatLevel} feel={boardFeel} partner={partner} scene={look.scene.id} dramaMode={look.drama} newPatterns={currentNewPatterns} capturedMomentId={currentCapturedId} onSaveMoment={canManualSave?handleSaveMoment:undefined}/>:
         <div className="mj-cover" data-testid="mj-invite">
           <div className="mj-seal">邀</div>
           <div className="mj-kicker">正 宗 场</div>
@@ -247,7 +323,7 @@ function Game({io,network,preferred,sharedOutfit,catLevel,back,lock}:Props){
         </div>}
     {panel&&<Popup title={titles[panel]} close={close}>
       {panel==='style'?<LookPanel look={look} feel={feel}/>:panel==='audio'?<SoundPanel mix={sfx}/>:panel==='rules'||panel==='learn'?<Guide start={panel==='learn'?'新手教程':'牌桌规则'}
-        round={m.cover?undefined:g?.round} seat={m.seat}/>:panel==='history'?<History items={room?.history??[]} names={pairNames}/>:
+        round={m.cover?undefined:g?.round} seat={m.seat}/>:panel==='collection'?<CollectionPanel key={`${collectionFocus.tab}:${collectionFocus.cardId??''}`} collection={collection} initialTab={collectionFocus.tab} initialCardId={collectionFocus.cardId} onTogglePin={handleTogglePin} onRemove={handleRemoveMoment}/>:panel==='history'?<History items={room?.history??[]} names={pairNames}/>:
         panel==='rivers'&&g?<Rivers r={g.round} names={names} seat={m.seat}/>:
         panel==='records'&&g?<Records hands={[...g.past,record(g)]} names={names}/>:
         panel==='leave'?<>

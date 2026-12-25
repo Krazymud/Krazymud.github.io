@@ -103,6 +103,7 @@ const paths={
  book:'M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
  records:'M4 11a8 8 0 1 1 2 7M4 5v6h6m2-3v5l3 2',
+ album:'M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.3 6.7 19.1l1-5.8L3.5 9.2l5.9-.9Z',
  close:'M6 6l12 12M6 18 18 6',next:'M5 12h14m-6-6 6 6-6 6',eye:'M2 12Q12-2 22 12 12 26 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 }
 export function Icon({name}:{name:keyof typeof paths}){
