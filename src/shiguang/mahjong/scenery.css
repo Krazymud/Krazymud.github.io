@@ -655,12 +655,22 @@
  .mj-style-panel .mj-scenarios{grid-column:1;grid-row:2/5}
  .mj-style-panel .mj-back-picker{grid-column:2;grid-row:2}
  .mj-style-panel .mj-style-heading:nth-child(5){grid-column:2;grid-row:3;margin-top:2px}
- .mj-style-panel .mj-feel-box{grid-column:1/-1;grid-row:5;display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin-top:4px;padding-top:4px}
+ .mj-style-panel .mj-style-heading:nth-child(6){grid-column:2;grid-row:4;margin-top:0}
+ .mj-style-panel .mj-style-heading:nth-child(7){grid-column:1;grid-row:5;margin-top:0}
+ .mj-style-panel .mj-feel-box{grid-column:1/-1;grid-row:6;display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin-top:4px;padding-top:4px}
  .mj-style-panel .mj-feel-box .mj-style-heading{margin-top:0;min-height:32px}
- .mj-game .mj-style-panel p{grid-column:1/-1;grid-row:6;margin:2px 0 0;font-size:11px}
+ .mj-game .mj-style-panel p{grid-column:1/-1;grid-row:7;margin:2px 0 0;font-size:11px}
  .mj-sheet:has(.mj-style-panel) header{padding:4px 13px}
  .mj-sheet-body:has(.mj-style-panel){padding:4px 14px 10px}
  .mj-game .mj-style-panel .mj-scenarios button{aspect-ratio:1.85}
  .mj-game .mj-style-panel .mj-back-picker button{padding-block:6px}
  .mj-game .mj-style-panel .mj-back-sample{width:28px}
+}
+
+.mj-game .mj-style-panel .mj-pace-group button { white-space:nowrap;justify-content:center;min-height:34px }
+@media (max-width:410px), (max-height:500px) {
+ .mj-game .mj-style-panel .mj-style-heading { gap:6px;flex-wrap:wrap }
+ .mj-game .mj-style-panel .mj-pace-group {gap:1px}
+ .mj-game .mj-style-panel .mj-pace-group button {padding-inline:7px}
+ .mj-game .mj-style-panel .mj-style-heading h3 {white-space:nowrap}
 }

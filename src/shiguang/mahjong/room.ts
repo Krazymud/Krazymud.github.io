@@ -1,4 +1,4 @@
-import { canDecideTie, createMatch, HANDS, newId, play, record, totals, type Match, type Move, type Step } from './engine'
+import { canDecideTie, createMatch, HANDS, matchWinner, newId, play, record, totals, type Match, type Move, type Step } from './engine'
 import { other, type Seat, type Pair } from './rules'
 import type { TableChannel } from '../../vault/tableChannel'
 
@@ -6,6 +6,7 @@ export type LocalMode = 'pass'|'practice'
 export interface Summary {
   id: string
   points: Pair<number>
+  winner?: Seat|null
   self: Pair<number>
   guns: Pair<number>
   best: Pair<number>
@@ -28,7 +29,7 @@ export type Snapshot = { room:Table|null; tag:string|null }
 export const empty:Snapshot={room:null,tag:null}
 
 export function summarize(g:Match):Summary{
-  const stats:Summary={id:g.id,points:totals(g),self:[0,0],guns:[0,0],best:[0,0],big:[0,0]}
+  const stats:Summary={id:g.id,points:totals(g),winner:matchWinner(g),self:[0,0],guns:[0,0],best:[0,0],big:[0,0]}
   for(const r of [...g.past,record(g)]){
     for(const w of r.wins){
       if(w.self)stats.self[w.seat]++
@@ -84,12 +85,16 @@ export function decode(value:unknown):Table{
   valid(o.seats[o.host]&&Array.isArray(o.history)&&o.history.length<=12&&Array.isArray(o.recent))
   for(const item of o.history){
     valid(typeof item.id==='string')
+    valid(item.winner==null||item.winner===0||item.winner===1)
     for(const list of [item.points,item.self,item.guns,item.best,item.big])valid(Array.isArray(list)&&list.length===2&&list.every(Number.isFinite))
   }
   const match=o.match?unpack(o.match):null
   if(o.state==='playing')valid(match&&match.id===o.id&&o.seats[0]&&o.seats[1]&&o.seats[0]!==o.seats[1])
   else valid(!match)
-  return {id:o.id,seats:o.seats,host:o.host,state:o.state,match,recent:o.recent,history:o.history}
+  const history=match?.round.phase==='done'
+    ? o.history.map(item=>item.id===match.id?{...item,winner:matchWinner(match)}:item)
+    : o.history
+  return {id:o.id,seats:o.seats,host:o.host,state:o.state,match,recent:o.recent,history}
 }
 export function seatAt(room:Table,device:string):Seat|null{
   return room.seats[0]===device?0:room.seats[1]===device?1:null

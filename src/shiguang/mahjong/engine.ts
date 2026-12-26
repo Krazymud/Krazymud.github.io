@@ -101,6 +101,16 @@ export function totals(match:Match):Pair<number>{
   const [a,b]=match.round.points
   return match.past.reduce<Pair<number>>((s,h)=>[s[0]+h.points[0],s[1]+h.points[1]],[a,b])
 }
+export function pointsLeader(points:Pair<number>):Seat|null{
+  return points[0]===points[1]?null:points[0]>points[1]?0:1
+}
+
+// Kong payments stay on the ledger. A decider win overrides the points ranking.
+export function matchWinner(game:Match):Seat|null{
+  const r=game.round
+  return r.suddenDeath && r.wins.length ? r.wins[0].seat : pointsLeader(totals(game))
+}
+
 export function canDecideTie(match:Match):boolean{
   if(match.round.phase!=='done'||match.round.suddenDeath||match.past.length!==HANDS-1)return false
   const [a,b]=totals(match)

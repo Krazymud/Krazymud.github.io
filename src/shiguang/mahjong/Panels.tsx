@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from './Art'
 import { HandView } from './Board'
-import { canDecideTie, publicWaits, record, replay, totals, type Match, type RecordHand, type Round, type Step } from './engine'
+import { canDecideTie, matchWinner, pointsLeader, publicWaits, record, replay, totals, type Match, type RecordHand, type Round, type Step } from './engine'
 import { face, nameOf, other, tileName, type Pair, type Seat } from './rules'
 import { summarize, type Summary } from './room'
 import { Piece, Sample } from './Tiles'
@@ -93,12 +93,14 @@ export function Records({hands,names}:{hands:RecordHand[];names:Names}){
 
 export function History({items,names}:{items:Summary[];names:Names}){
   if(!items.length)return <p>打完四局后，这里会保留最近 12 场双人对战战报。</p>
-  const wins=seats.map(s=>items.filter(x=>x.points[s]>x.points[other(s)]).length)
+  const leader=(row:Summary)=>row.winner===undefined?pointsLeader(row.points):row.winner
+  const wins=seats.map(s=>items.filter(x=>leader(x)===s).length)
   return <div className="mj-history">
     <h3>近 {items.length} 场 · {names[0]} {wins[0]} 胜，{names[1]} {wins[1]} 胜</h3>
     {items.map((s,i)=><div key={s.id}>
       <div className="mj-row-between"><strong>{i===0?'最近一场':'第 '+(items.length-i)+' 场'}</strong>
         <b>{s.points[0]} ∶ {s.points[1]}</b></div>
+      {s.winner!=null&&s.winner!==pointsLeader(s.points)&&<p>决胜局 · {names[s.winner]}先胡获胜</p>}
       {seats.map(p=><p key={p}>{names[p]}　自摸 {s.self[p]}　点炮 {s.guns[p]}　大牌 {s.big[p]}　最高 {s.best[p]} 分</p>)}
     </div>)}
     <p>点炮含被抢杠，大牌按一次胡牌至少 4 分计。</p>
@@ -112,7 +114,8 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch,decid
   const r=game.round, done=r.phase==='done'
   const points=totals(game)
   const tieBreak=canDecideTie(game)
-  const who=points[0]===points[1]?'平分秋色':names[points[0]>points[1]?0:1]+'获胜'
+  const winner=matchWinner(game)
+  const who=winner===null?'平分秋色':names[winner]+'获胜'
   const stats=summarize(game)
   const log=[...game.past,record(game)]
   const epilogue=useMemo(()=>deriveSettlementDrama(game,seat,names,dramaMode),[game,seat,names,dramaMode])
@@ -179,7 +182,8 @@ export function Settlement({game,names,seat,ready,home,review,busy,rematch,decid
         {tieBreak&&decider&&<p className="mj-tie-note" data-testid="mj-tie-note">
           {wait?'已发起决胜加赛，等待对方确认。':r.ready[other(seat)]?`${names[other(seat)]}邀你加赛决胜局（重发牌、不追胡，先胡者胜）`:'四局总分相同，可选择加赛一局决胜局（重发牌、不追胡，先胡者胜）。'}
         </p>}
-        <div className="mj-scores">{seats.map(i=><div key={i} className={(points[i]>points[other(i)]?'leader ':'')+(animate&&r.points[i]>0?'mj-score-bump':'')}>
+        {r.suddenDeath&&lastWin&&<p className="mj-tie-note">决胜局由先胡者获胜，杠分保留在总分中。</p>}
+        <div className="mj-scores">{seats.map(i=><div key={i} className={(i===winner?'leader ':'')+(animate&&r.points[i]>0?'mj-score-bump':'')}>
           <span>{names[i]} · 总分</span><strong>{points[i]}</strong><small>本局 +{r.points[i]}</small></div>)}</div>
         {r.payments.length?<ScoreLedger round={r} names={names} animate={animate}/>:<p>没人胡，也没人开杠，这一局双方都得 0 分。</p>}
         {seats.map(i=>{

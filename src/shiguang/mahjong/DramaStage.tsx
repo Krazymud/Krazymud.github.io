@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DramaSound } from './tableAmbience'
 import type { Scene } from './tableStyle'
 import type { CatPortraitPose, CastRole, DramaEvent, HumanPose, HumanRole } from './tableDrama'
-import { catPortraitUrl, eyeCutinUrl, humanPortraitUrl } from './portraitAssets'
+import { catPortraitUrl, eyeCutinUrl, humanPortraitUrl, portraitFallback } from './portraitAssets'
 import './dramaStage.css'
 
 function portraitUrl(actor: CastRole, pose: HumanPose | CatPortraitPose): string {
@@ -69,6 +69,42 @@ export function DramaStage({
   onDismiss: () => void
   onSound?: (kind: DramaSound) => void
 }) {
+  const container = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const layer = container.current
+    const root = layer?.closest<HTMLElement>('.mj-game')
+    if (!layer || !root) return
+    const layout = () => {
+      const rect = root.getBoundingClientRect()
+      const hud = root.querySelector('.mj-top')?.getBoundingClientRect()
+      const buttons = root
+        .querySelector('.mj-self, .mj-settle > .mj-line-buttons, .mj-cover .mj-btn')
+        ?.getBoundingClientRect()
+      layer.style.setProperty('--stage-head', Math.max(0, (hud?.bottom ?? rect.top) - rect.top) + 'px')
+      layer.style.setProperty('--stage-foot', Math.max(0, rect.bottom - (buttons?.top ?? rect.bottom) + 10) + 'px')
+    }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null
+    const bind = () => {
+      layout()
+      observer?.disconnect()
+      observer?.observe(root)
+      root
+        .querySelectorAll('.mj-top,.mj-self,.mj-settle,.mj-settle > .mj-line-buttons,.mj-cover')
+        .forEach((el) => observer?.observe(el))
+    }
+    bind()
+    const changed = new MutationObserver(bind)
+    changed.observe(root, { childList: true })
+    const settle = (e: AnimationEvent) => {
+      if (e.animationName === 'mj-reveal') layout()
+    }
+    root.addEventListener('animationend', settle)
+    return () => {
+      observer?.disconnect()
+      changed.disconnect()
+      root.removeEventListener('animationend', settle)
+    }
+  }, [event.id])
   const instant = scale <= 0
   const { visibleText, done } = useTypewriter(event.line, event.id, event.actor, instant, onSound)
 
@@ -86,6 +122,7 @@ export function DramaStage({
     return (
       <div
         key={event.id}
+        ref={container}
         className={`mj-drama-galgame is-role-${event.actor} is-theme-${event.theme}${instant ? ' is-static' : ''}`}
         data-testid="mj-drama-stage"
         data-drama-style="galgame"
@@ -100,7 +137,13 @@ export function DramaStage({
           onClick={onDismiss}
         >
           <span className="mj-gal-portrait-wrap" aria-hidden="true">
-            <img src={src} alt="" className="mj-gal-portrait" decoding="async" />
+            <img
+              src={src}
+              onError={(e) => portraitFallback(e.currentTarget, event.actor)}
+              alt=""
+              className="mj-gal-portrait"
+              decoding="async"
+            />
           </span>
           <span className="mj-gal-box">
             <span className="mj-gal-head">
@@ -109,14 +152,23 @@ export function DramaStage({
             </span>
             <span className="mj-gal-text">
               {visibleText}
-              {done && <i className="mj-gal-caret" aria-hidden="true">▾</i>}
+              {done && (
+                <i className="mj-gal-caret" aria-hidden="true">
+                  ▾
+                </i>
+              )}
             </span>
+            {event.catCameo && (
+              <span className="mj-gal-cat-peek" aria-hidden="true">
+                <img
+                  src={catPortraitUrl(event.catCameo.pose)}
+                  onError={(e) => portraitFallback(e.currentTarget, 'cat')}
+                  alt=""
+                  decoding="async"
+                />
+              </span>
+            )}
           </span>
-          {event.catCameo && (
-            <span className="mj-gal-cat-peek" aria-hidden="true">
-              <img src={catPortraitUrl(event.catCameo.pose)} alt="" decoding="async" />
-            </span>
-          )}
         </button>
       </div>
     )
@@ -128,6 +180,7 @@ export function DramaStage({
     return (
       <div
         key={event.id}
+        ref={container}
         className={`mj-drama-ace is-eye is-theme-${event.theme}${event.shake && !instant ? ' is-shake' : ''}${instant ? ' is-static' : ''}`}
         data-testid="mj-drama-stage"
         data-drama-style="ace"
@@ -139,7 +192,14 @@ export function DramaStage({
       >
         <div className="mj-eye-band">
           <div className="mj-ace-speedlines" aria-hidden="true" />
-          <img src={eyeSrc} alt="" className="mj-eye-strip" decoding="async" aria-hidden="true" />
+          <img
+            src={eyeSrc}
+            onError={(e) => portraitFallback(e.currentTarget, event.actor)}
+            alt=""
+            className="mj-eye-strip"
+            decoding="async"
+            aria-hidden="true"
+          />
           <div className="mj-eye-copy">
             {event.stamp && <span className="mj-ace-stamp">{event.stamp}</span>}
             <div className="mj-ace-caption">
@@ -148,7 +208,9 @@ export function DramaStage({
             </div>
           </div>
         </div>
-        <span className="mj-ace-skip" aria-hidden="true">轻点跳过</span>
+        <button type="button" className="mj-ace-skip" aria-label="跳过立绘演出">
+          轻点跳过
+        </button>
       </div>
     )
   }
@@ -158,6 +220,7 @@ export function DramaStage({
     return (
       <div
         key={event.id}
+        ref={container}
         className={`mj-drama-ace is-vs is-theme-${event.theme}${event.shake && !instant ? ' is-shake' : ''}${instant ? ' is-static' : ''}`}
         data-testid="mj-drama-stage"
         data-drama-style="ace"
@@ -171,6 +234,7 @@ export function DramaStage({
           <div className="mj-vs-half left">
             <img
               src={humanPortraitUrl(event.vs.left.actor, event.vs.left.pose)}
+              onError={(e) => portraitFallback(e.currentTarget, event.vs!.left.actor)}
               alt=""
               className="mj-vs-portrait"
               decoding="async"
@@ -181,6 +245,7 @@ export function DramaStage({
           <div className="mj-vs-half right">
             <img
               src={humanPortraitUrl(event.vs.right.actor, event.vs.right.pose)}
+              onError={(e) => portraitFallback(e.currentTarget, event.vs!.right.actor)}
               alt=""
               className="mj-vs-portrait"
               decoding="async"
@@ -194,7 +259,9 @@ export function DramaStage({
             <p className="mj-vs-line">{visibleText}</p>
           </div>
         </div>
-        <span className="mj-ace-skip" aria-hidden="true">轻点跳过</span>
+        <button type="button" className="mj-ace-skip" aria-label="跳过立绘演出">
+          轻点跳过
+        </button>
       </div>
     )
   }
@@ -205,6 +272,7 @@ export function DramaStage({
   return (
     <div
       key={event.id}
+      ref={container}
       className={`mj-drama-ace is-burst is-kind-${event.kind} is-theme-${event.theme} is-scene-${scene}${isBig ? ' is-big' : ''}${event.shake && !instant ? ' is-shake' : ''}${instant ? ' is-static' : ''}`}
       data-testid="mj-drama-stage"
       data-drama-style="ace"
@@ -226,7 +294,14 @@ export function DramaStage({
       <div className="mj-ace-slash">
         <div className="mj-ace-speedlines" aria-hidden="true" />
         <div className={`mj-ace-hero is-role-${event.actor}`}>
-          <img src={mainSrc} alt="" className="mj-ace-portrait" decoding="async" aria-hidden="true" />
+          <img
+            src={mainSrc}
+            onError={(e) => portraitFallback(e.currentTarget, event.actor)}
+            alt=""
+            className="mj-ace-portrait"
+            decoding="async"
+            aria-hidden="true"
+          />
         </div>
         <div className="mj-ace-copy">
           {event.stamp && <span className="mj-ace-stamp">{event.stamp}</span>}
@@ -247,6 +322,7 @@ export function DramaStage({
         >
           <img
             src={humanPortraitUrl(event.victim.actor, event.victim.pose)}
+            onError={(e) => portraitFallback(e.currentTarget, event.victim!.actor)}
             alt=""
             className="mj-ace-victim-img"
             decoding="async"
@@ -265,12 +341,19 @@ export function DramaStage({
           data-cat-pose={event.catCameo.pose}
           aria-hidden="true"
         >
-          <img src={catPortraitUrl(event.catCameo.pose)} alt="" decoding="async" />
+          <img
+            src={catPortraitUrl(event.catCameo.pose)}
+            onError={(e) => portraitFallback(e.currentTarget, 'cat')}
+            alt=""
+            decoding="async"
+          />
           {event.catCameo.line && <span>{event.catCameo.line}</span>}
         </div>
       )}
 
-      <span className="mj-ace-skip" aria-hidden="true">轻点跳过</span>
+      <button type="button" className="mj-ace-skip" aria-label="跳过立绘演出">
+        轻点跳过
+      </button>
     </div>
   )
 }
@@ -297,7 +380,12 @@ export function SettlementPortrait({
       data-pose={pose}
     >
       <span className="mj-settle-gal-img" aria-hidden="true">
-        <img src={portraitUrl(actor, pose)} alt="" decoding="async" />
+        <img
+          src={portraitUrl(actor, pose)}
+          onError={(e) => portraitFallback(e.currentTarget, actor)}
+          alt=""
+          decoding="async"
+        />
       </span>
       <div className="mj-settle-gal-copy">
         <strong className={`mj-gal-name is-${actor}`}>{speaker}</strong>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TableChannel } from '../../vault/tableChannel'
 import { canDecideTie, createMatch, isTurn, newId, play, type Match, type Move } from './engine'
 import { DEFAULT_OPPONENT, isOpponentId, opponentById, type OpponentId } from './opponents'
+import { useReactions } from './useReactions'
 import { decide } from './strategy'
 import { complete, empty, missingVote, pack, readTable, seatAt, transact, unpack, type LocalMode, type Request, type Snapshot } from './room'
 import { other, type Seat } from './rules'
@@ -146,7 +147,7 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
     // A resumed practice hand belongs to the original human, even if the
     // site profile has since changed.
     setViewSeat(mode==='practice'?(g.past[0]?.dealer??g.round.dealer):g.round.actor)
-    shield(mode==='pass'&&g.round.phase!=='done')
+    shield(mode==='pass'&&g.round.phase!=='done'&&g.round.phase!=='result')
     save(mode,g,opponent)
   }
 
@@ -185,7 +186,9 @@ export function useTable(io:TableChannel,network:boolean,preferred:Seat){
       if(status==='online')void send({type:'play',move})
     }else if(local&&local.game===game)localMove(game,local.mode,seat,move,local.opponent)
   }
-  return {page,mode,game,room,seat,mySeat,preferred,alert,busy,paused,pause,cover,shield,act,home,send,
+  const liveMatch=online&&mySeat!==null&&game&&!['done','result'].includes(game.round.phase)?game.id:null
+  const reactions=useReactions(io.reactions,liveMatch,game?.past.length??0,seat,paused)
+  return {page,mode,game,room,seat,mySeat,preferred,alert,reactions,busy,paused,pause,cover,shield,act,home,send,
     status:connected?status:'unavailable' as const,restored,local,refresh,
     opponent:local?.mode==='practice'?(local.opponent??DEFAULT_OPPONENT):undefined,
     newLocal:(mode:LocalMode,opponent?:OpponentId)=>enter(mode,createMatch(mode==='practice'?preferred:0),opponent),

@@ -2,13 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ALL_CATALOGUE_PATTERNS,
-  collectionKey,
   emptyCollection,
+  mergeCollection,
   patternProgress,
-  readCollection,
+  parseCollection,
   recordRoundOutcome,
   removeMomentCard,
-  saveCollection,
   toggleMomentPin,
 } from './collection'
 import { CollectionPanel } from './CollectionPanel'
@@ -57,9 +56,8 @@ describe('名场面纪念卡 CG 相册与 23 种番型图鉴', () => {
     expect(ALL_CATALOGUE_PATTERNS).toContain('十三幺')
     expect(ALL_CATALOGUE_PATTERNS).toContain('十八罗汉')
 
-    expect(readCollection()).toEqual(emptyCollection())
-    localStorage.setItem(collectionKey, '{broken-json')
-    expect(readCollection()).toEqual(emptyCollection())
+    expect(parseCollection(null)).toEqual(emptyCollection())
+    expect(()=>parseCollection({v:1,moments:'broken'})).toThrow()
   })
 
   it('普通小胡点亮图鉴且幂等不重复计数，手动收藏可定格为 CG 卡片', () => {
@@ -114,8 +112,7 @@ describe('名场面纪念卡 CG 相册与 23 种番型图鉴', () => {
     expect(['big-win', 'limit']).toContain(outcome.newMoments[0].kind)
     expect(outcome.newMoments[0].scene).toBe('tea')
 
-    saveCollection(outcome.collection)
-    const restored = readCollection()
+    const restored = parseCollection(JSON.parse(JSON.stringify(outcome.collection)))
     expect(restored.moments).toHaveLength(1)
     expect(restored.patterns['清一色']?.count).toBe(1)
 
@@ -125,9 +122,27 @@ describe('名场面纪念卡 CG 相册与 23 种番型图鉴', () => {
 
     const removed = removeMomentCard(toggled, cardId)
     expect(removed.moments).toHaveLength(0)
+    const reopened=recordRoundOutcome(removed, settled, 0, ['女生','男生'], 'snow')
+    expect(reopened.collection.moments).toHaveLength(0)
+    expect(recordRoundOutcome(removed, settled, 0, ['女生','男生'], 'snow', {manual:true}).newMoments).toHaveLength(1)
   })
 
-  it('六巡追胡逆转自动定格 chase-flip 名场面，并记录双方图鉴解锁者', () => {
+  it('多根统一计入带根一次',()=>{
+    const deck=buildDeck([0,0,0,0,9,9,9,9,12,12,15,15,18,18],[1,2,3,4,5,6,7,8,10,11,13,14,16])
+    const g=play(play(play(createMatch(0,deck,'roots'),0,skipSwap),1,skipSwap),0,{type:'hu'})
+    expect(g.round.wins[0].patterns).toContain('2 根')
+    const result = recordRoundOutcome(emptyCollection(),g,0,['女生','男生'],'tea').collection
+    expect(result.patterns['带根']?.count).toBe(1)
+    const legacy=structuredClone(result)
+    delete legacy.patterns['带根']
+    legacy.recordedRounds=[]
+    const upgraded=parseCollection(legacy)
+    expect(upgraded.patterns['带根'].count).toBe(1)
+    expect(recordRoundOutcome(upgraded,g,0,['女生','男生'],'tea').collection.patterns['龙七对'].count).toBe(1)
+    expect(parseCollection(upgraded).patterns['带根'].count).toBe(1)
+  })
+
+  it('六巡追胡打平不误报反超，并记录双方图鉴解锁者', () => {
     // Seat 0 discards tile 30, Seat 1 draws 31 & discards 31, Seat 0 draws 27 to self-draw win (not firstDeal),
     // then Seat 1 chooses chase and draws 29 to flip!
     const chaseDeck = buildDeck(
@@ -148,7 +163,8 @@ describe('名场面纪念卡 CG 相册与 23 种番型图鉴', () => {
     expect(flipped.round.wins).toHaveLength(2)
 
     const outcome = recordRoundOutcome(emptyCollection(), flipped, 0, ['女生', '男生'], 'snow', { now: 1700000020000 })
-    const flipCard = outcome.newMoments.find((m) => m.kind === 'chase-flip')
+    const flipCard = outcome.newMoments.find((m) => m.kind === 'chase-tie')
+    expect(flipCard?.title).toContain('追平')
     expect(flipCard).toBeDefined()
     expect(flipCard?.stamp).toBe('追胡成功')
     expect(flipCard?.winnerRole).toBe('boy')
@@ -278,5 +294,51 @@ describe('名场面纪念卡 CG 相册与 23 种番型图鉴', () => {
     expect(screen.getByTestId('mj-settle-unlock')).toHaveTextContent('✦ 已定格名场面 CG')
     fireEvent.click(screen.getByRole('button', { name: '查看 CG' }))
     expect(onOpenCollection).toHaveBeenCalledWith('moments', 'cg:settle-ribbon-1:r0:w0')
+  })
+})
+
+describe('收藏合并和长期保留',()=>{
+  function result(id:string){
+    const deck=buildDeck([31,31,31,32,32,32,33,33,33,14,14,6,7,8],[0,1,2,4,5,10,11,16,19,21,22,24,26])
+    return play(play(play(createMatch(0,deck,id),0,skipSwap),1,skipSwap),0,{type:'hu'})
+  }
+  const capture=(id:string,now:number,base=emptyCollection(),manual=false)=>
+    recordRoundOutcome(base,result(id),0,['女生','男生'],'tea',{now,manual}).collection
+
+  it('combines independent hands and counts the same win only once',()=>{
+    const a=capture('local',30,capture('both',20))
+    const b=capture('far',40,capture('both',25))
+    const both=mergeCollection(a,b)
+    expect(both).toEqual(mergeCollection(b,a))
+    expect(mergeCollection(both,a)).toEqual(both)
+    expect(both.patterns['大三元'].count).toBe(3)
+    expect(both.moments).toHaveLength(3)
+    const id=a.moments[0].id
+    const edited=toggleMomentPin(a,id)
+    expect(mergeCollection(both,edited).moments.find(c=>c.id===id)?.pinned).toBe(false)
+    const deleted=removeMomentCard(edited,id)
+    expect(mergeCollection(both,deleted).moments.some(c=>c.id===id)).toBe(false)
+    const restored=capture('local',50,deleted,true)
+    expect(mergeCollection(deleted,restored).moments.some(c=>c.id===id)).toBe(true)
+  })
+
+  it('never evicts a pinned card or recounts an old hand after 80 rounds',()=>{
+    let all=emptyCollection()
+    for(let i=0;i<90;i++)all=capture('match-'+i,i+1,all)
+    const loaded=parseCollection(JSON.parse(JSON.stringify(all)))
+    expect(loaded.moments).toHaveLength(90)
+    expect(capture('match-0',100,loaded).patterns['大三元'].count).toBe(90)
+  })
+
+  it('uses the actual score gap to distinguish a successful chase from a reversal',()=>{
+    const game=result('before')
+    const first=game.round.wins[0]
+    const second={...first,seat:1 as const,points:2,patterns:['鸡胡'],calculation:{kind:'guard' as const}}
+    for(const [score,kind] of [[9,'chase'],[2,'chase-tie'],[1,'chase-flip']] as const){
+      const g={...game,round:{...game.round,wins:[{...first,points:score},second],points:[score,2] as [number,number],
+        payments:[{seat:0 as const,points:score,label:'先胡',winIndex:0},{seat:1 as const,points:2,label:'追胡',winIndex:1}]}}
+      const outcome=recordRoundOutcome(emptyCollection(),g,0,['女生','男生'],'tea')
+      expect(outcome.newMoments.find(c=>c.winnerSeat===1)?.kind).toBe(kind)
+    }
   })
 })

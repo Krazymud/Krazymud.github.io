@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { moveDramas, readingMs, useDrama } from './useDrama'
 import { Board } from './Board'
 import { createMatch, play, type Move } from './engine'
 import { Settlement } from './Panels'
@@ -304,5 +305,53 @@ describe('Galgame × 逆转裁判双人麻将精绘立绘演出系统', () => {
     localStorage.setItem(styleKey, JSON.stringify({ scene: 'tea', back: 'bamboo', motion: true }))
     localStorage.setItem(dramaKey, 'highlight')
     expect(localStorage.getItem(dramaKey)).toBe('highlight')
+  })
+})
+
+describe('重连与慢读',()=>{
+  afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()})
+  it('opens the VS scene once at a non-zero revision and waits for a manual dismissal',()=>{
+    vi.useFakeTimers()
+    const g={...createMatch(0,undefined,'final',true),revision:20}
+    const {result,rerender}=renderHook(({match,cover})=>
+      useDrama(match,0,['女生','男生'],'tea','full',undefined,cover,false,'manual'),
+      {initialProps:{match:g,cover:true}})
+    expect(result.current.drama).toBeNull()
+    rerender({match:g,cover:false})
+    expect(result.current.drama?.kind).toBe('decider-vs')
+    expect(readingMs(result.current.drama!,'normal')).toBeGreaterThanOrEqual(4600)
+    expect(readingMs(result.current.drama!,'long')).toBeGreaterThan(6500)
+    act(()=>vi.advanceTimersByTime(15000))
+    expect(result.current.drama?.kind).toBe('decider-vs')
+    act(()=>result.current.showDrama(null))
+    rerender({match:{...g},cover:false})
+    expect(result.current.drama).toBeNull()
+  })
+
+  it('recovers a pong followed by a discard between two network reads',()=>{
+    const deck=buildDeck([0,1,2,3,4,5,6,7,8,8,8,11,12,13],[7,9,9,12,13,13,14,15,15,16,16,17,21],[10,13,17])
+    let g=play(play(createMatch(0,deck,'coalesced'),0,skipSwap),1,skipSwap)
+    g=play(g,0,{type:'discard',tile:g.round.players[0].hand.at(-1)!})
+    const pong=play(g,1,{type:'pong'})
+    const next=play(pong,1,{type:'discard',tile:pong.round.players[1].hand.at(-1)!})
+    expect(moveDramas(g,next,0,['女生','男生'],'full').map(e=>e.kind)).toEqual(['pong'])
+    expect(moveDramas(next,next,0,['女生','男生'],'full')).toEqual([])
+  })
+
+  it('starts reading time only after the portrait is decoded',async()=>{
+    vi.useFakeTimers()
+    let release!:()=>void
+    const gate=new Promise<void>(resolve=>{release=resolve})
+    vi.stubGlobal('Image', class {naturalWidth=120;decode(){return gate}})
+    const g=createMatch(0)
+    const hook=renderHook(()=>useDrama(g,0,['女生','男生'],'river','full',undefined))
+    act(()=>vi.advanceTimersByTime(3000))
+    expect(hook.result.current.drama).toBeNull()
+    await act(async()=>{release();await gate})
+    expect(hook.result.current.drama?.kind).toBe('opening')
+    act(()=>vi.advanceTimersByTime(3500))
+    expect(hook.result.current.drama?.kind).toBe('opening')
+    act(()=>vi.advanceTimersByTime(5000))
+    expect(hook.result.current.drama).toBeNull()
   })
 })

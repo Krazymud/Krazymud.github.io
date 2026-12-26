@@ -147,7 +147,17 @@ describe('麻将牌桌原生播放与报牌', () => {
     hook.rerender(play(rob,0,{type:'pass'}))
     await vi.advanceTimersByTimeAsync(100)
     expect(created.filter(el=>el.src.includes('kong.mp3'))).toHaveLength(1)
-    expect(created.find(el=>el.src.includes('bamboo'))?.currentTime).toBe(14)
+    const reel=created.find(el=>el.src.includes('bamboo'))!
+    expect(reel.playCalls).toBe(1)
+    // A cold WebKit player must not seek or emit the first slot before metadata.
+    expect(reel.currentTime).toBe(0)
+    expect(reel.muted).toBe(true)
+    reel.readyState=2
+    reel.onloadedmetadata?.()
+    expect(reel.currentTime).toBe(14)
+    reel.onseeked?.()
+    reel.onplaying?.()
+    expect(reel.muted).toBe(false)
     hook.unmount()
   })
 

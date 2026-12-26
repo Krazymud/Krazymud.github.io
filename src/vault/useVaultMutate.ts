@@ -5,6 +5,7 @@ import { wakeRecipients } from './push'
 import { localCalendarToday } from './web'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tableChannel } from './tableChannel'
+import { legacyCollectionKey } from './tableStorage'
 import type { CosCreds } from './cosAuth'
 import { COS_VAULT_CONFIG, STS_ISSUER_URL } from './cosConfig'
 import {
@@ -250,7 +251,16 @@ export function useVaultMutate(options: {
   const table = useMemo(() => tableChannel(dek, async () => {
     if (!gateRef.current || !alive.current) throw Error('请重新解锁')
     return ensureTicket(gateRef.current)
-  }, apiFetch), [dek, apiFetch])
+  }, apiFetch, file.kdf.salt), [dek, apiFetch, file.kdf.salt])
+
+  useEffect(() => {
+    // Protect pre-upgrade albums on unlock, even if the player never opens a table.
+    try {
+      if (localStorage.getItem(legacyCollectionKey)) void table.collection?.loadLocal().catch(() => {
+        if (alive.current) setSyncNotice('旧麻将收藏暂未加密，请打开麻将检查存储空间。')
+      })
+    } catch { /* Private browsing may forbid storage. */ }
+  }, [table])
 
   async function rebaseFromCos(local: WorkingVault, creds: CosCreds): Promise<WorkingVault> {
     try {

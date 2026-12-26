@@ -50,6 +50,7 @@ const engine=process.argv.includes('--webkit')?webkit:chromium
 const browser=await engine.launch(engine===chromium&&!existsSync(chromium.executablePath())?{channel:'chrome'}:{})
 const errors=[]
 let encrypted='',version=0,conflicts=0,cut=false,lost=false
+const extras=new Map()
 const etag=()=>'"v'+version+'"'
 const room=async()=>decode(await decryptJson(vault.dek,encrypted))
 const button=(p,name)=>p.getByRole('button',{name,exact:true})
@@ -72,7 +73,10 @@ async function client(phone){
   if(process.env.MJ_DIAG){
     p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,135))})
   }
-  p.on('pageerror',e=>errors.push(e.message))
+  p.on('pageerror',e=>{
+    console.error('Page error',phone?'mobile':'desktop',{version,cut,lost},e.message)
+    errors.push(e.message)
+  })
   await p.route(/^https?:\/\//,async r=>{
     const req=r.request(),u=new URL(req.url()),path=u.pathname,method=req.method()
     const send=(status,body,type='application/json')=>r.fulfill({status,body,contentType:type,headers:{
@@ -99,6 +103,22 @@ async function client(phone){
     }
     if(u.origin!=='https://fixture.cos.local.myqcloud.com')return r.abort()
     if(path==='/vault/vault.json'&&method==='GET')return send(200,JSON.stringify(vault.file))
+    // Sidecars must not affect the simulated game ETag.
+    if(/^\/vault\/live\/mahjong-(?:collection-v2|reactions-[01])\.json$/.test(path)){
+      if(cut&&phone)return r.abort('internetdisconnected')
+      const prior=extras.get(path)
+      if(method==='PUT'){
+        if(prior?req.headers()['if-match']!==prior.etag:req.headers()['if-none-match']!=='*')return send(412,'{}')
+        const body=req.postData()
+        assert.ok(!/moments|patterns|events|winnerSeat|peanut|matchId/.test(body),'auxiliary objects must be encrypted')
+        await decryptJson(vault.dek,body)
+        extras.set(path,{body,etag:'"aux'+((prior?.revision??0)+1)+'"',revision:(prior?.revision??0)+1})
+      }
+      const row=extras.get(path)
+      if(!row)return send(404,'')
+      return r.fulfill({status:200,body:method==='GET'?row.body:'',contentType:'application/octet-stream',
+        headers:{'access-control-allow-origin':origin,'access-control-expose-headers':'etag',etag:row.etag}})
+    }
     if(path!=='/vault/live/mahjong-v1.json'){
       if(method==='PUT')errors.push('unexpected cloud write')
       return r.abort()
@@ -373,6 +393,23 @@ try{
   }
   assert.equal(await b.evaluate(()=>localStorage.getItem('shiguang.petOutfit')),'cozy')
   console.log('Shared wardrobe reached both seats on both devices without replacing local preferences')
+  const propVersion=version
+  if(process.env.MJ_DIAG)await onBoth(p=>p.evaluate(()=>{
+    window.mjAudit=[]
+    new MutationObserver(()=>{const row=[...document.querySelectorAll('[data-prop]')].map(el=>el.dataset.direction+':'+el.dataset.prop).join(',')
+      if(row!==window.mjAudit.at(-1))window.mjAudit.push(row)
+    }).observe(document.body,{childList:true,subtree:true})
+  }))
+  const prop=async(p,name)=>{await press(p,'牌桌互动');await press(p,name)}
+  const incoming=(p,kind)=>p.locator('[data-testid="mj-prop-stage"][data-direction=received][data-prop='+kind+']')
+  // Register both observers before either click: the first delivery may be
+  // over by the time the other client finishes its gesture on a slow WebKit.
+  await Promise.all([incoming(a,'peanut').waitFor(),incoming(b,'tea').waitFor(),prop(a,'倒茶'),prop(b,'扔花生')])
+  assert.equal(version,propVersion,'props must never overwrite a game move')
+  await onBoth(p=>p.waitForTimeout(1200))
+  await Promise.all([incoming(a,'face').waitFor(),incoming(b,'knock').waitFor(),prop(a,'敲桌子'),prop(b,'做鬼脸')])
+  assert.equal(version,propVersion)
+  console.log('Both directions delivered four encrypted table reactions separately from game moves')
   for(const name of ['七万','八万','九万'])await handButton(a,name).click()
   for(const name of ['一万','二万','三万'])await handButton(b,name).click()
   const appearanceVersion=version
@@ -405,6 +442,25 @@ try{
   await onBoth(p=>p.getByTestId('mj-end').waitFor())
   assert.ok((await room()).match.round.wins[0].patterns.includes('大三元'))
   await wait(a);await shot(a,'big-three')
+  // Same hand captured by two clients counts once. A change from either device
+  // must survive a full read from the other and must not mutate the game.
+  const beforeAlbum=version
+  await onBoth(p=>press(p,'查看 CG'))
+  await onBoth(p=>p.getByTestId('mj-cg-lightbox').waitFor())
+  await press(a,'★ 已星标')
+  await button(b,'☆ 星标收藏').waitFor()
+  await press(b,'删除')
+  await onBoth(p=>p.getByTestId('mj-cg-empty').waitFor())
+  await press(a,'关闭')
+  await press(a,'☆ 收藏此局名场面')
+  await button(a,'查看 CG').waitFor()
+  await b.getByRole('tab',{name:/名场面 CG 相册 · 1/}).waitFor()
+  await press(b,'关闭')
+  const shared=await decryptJson(vault.dek,extras.get('/vault/live/mahjong-collection-v2.json').body)
+  assert.equal(shared.patterns['大三元'].count,1)
+  assert.equal(shared.moments.length,1)
+  assert.equal(version,beforeAlbum)
+  console.log('Shared encrypted collection: deduplication, unpin, delete and explicit recovery passed')
   await dealNext(both,[...terminals,31])
   await next();await skip()
   await wait(b);await shot(b,'orphans')
@@ -525,6 +581,11 @@ try{
   await press(b,'关闭')
   await press(b,'锁上')
   await b.getByTestId('unlock-panel').waitFor()
+  assert.ok(await b.evaluate(()=>{
+    const name=Object.keys(localStorage).find(k=>k.startsWith('shiguang.mahjong.collection.v2.'))
+    return !!name&&!localStorage.getItem('shiguang.mahjong.collection.v1')
+      &&!/winnerSeat|patterns|matchId|moments|大三元/.test(localStorage.getItem(name))
+  }),'locking must not leave a readable album')
   assert.deepEqual(errors,[])
   console.log('GAMEPLAY_STATUS=passed')
   console.log(`AUDIO_STATUS=${audioStatus} ${audioSummary}`)
@@ -535,6 +596,10 @@ try{
   }
 } catch(e){
   for(const [i,ctx] of browser.contexts().entries())if(ctx.pages()[0])await shot(ctx.pages()[0],'error-'+i)
+  if(process.env.MJ_DIAG){
+    console.log('Auxiliary writes',[...extras].map(([k,v])=>[k,v.revision]))
+    for(const ctx of browser.contexts())console.log('Reactions',await ctx.pages()[0]?.evaluate(()=>window.mjAudit))
+  }
   console.log('Page errors',errors)
   throw e
 } finally { await browser.close(); pageServer.close() }

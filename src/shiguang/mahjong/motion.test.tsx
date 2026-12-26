@@ -84,6 +84,8 @@ afterEach(() => {
 describe('mahjong motion preferences & haptics', () => {
   it('computes pace scales and respects prefers-reduced-motion', () => {
     expect(paceScale('standard', false)).toBe(1)
+    expect(paceScale('slow', false)).toBe(1.5)
+    expect(paceScale('slow', true)).toBe(0)
     expect(paceScale('fast', false)).toBe(0.52)
     expect(paceScale('instant', false)).toBe(0)
     expect(paceScale('standard', true)).toBe(0)

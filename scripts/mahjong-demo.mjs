@@ -15,8 +15,10 @@ const buildResult=await build({
         import React from 'react'
         import {createRoot} from 'react-dom/client'
         import {MahjongGame} from './src/shiguang/mahjong/MahjongGame'
+        import {demoCollection} from './src/shiguang/mahjong/demoCollection'
         const key='shiguang.mahjong.demo.v1'
         const io={
+          collection:demoCollection(),
           async loadLocal(){return JSON.parse(localStorage.getItem(key)||'null')},
           async saveLocal(data){localStorage.setItem(key,JSON.stringify(data))},
         }

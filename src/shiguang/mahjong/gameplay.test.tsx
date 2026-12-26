@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board } from './Board'
 import { Guide } from './Guide'
 import { MahjongGame } from './MahjongGame'
-import { Settlement } from './Panels'
+import { History, Settlement } from './Panels'
 import { TileSymbols } from './Tiles'
 import {
   canDecideTie,
@@ -18,7 +18,7 @@ import {
   type Move,
 } from './engine'
 import { OPPONENTS, opponentKey } from './opponents'
-import { apply, missingVote, pack, unpack, type Table } from './room'
+import { apply, decode, encode, missingVote, pack, unpack, type Table } from './room'
 import { face, type Seat } from './rules'
 import { decide } from './strategy'
 
@@ -129,6 +129,40 @@ describe('六巡追胡 2.0：六盏追胡灯与公开分差提示', () => {
 })
 
 describe('平分决胜局：引擎、房间联机打包与结算呈现', () => {
+  it('credits the first winner even if the opponent leads on kong points, including after reload', () => {
+    const deck = dealt(
+      [30,30,30,30,0,1,5,6,7,8,10,11,12,33],
+      [0,1,2,3,4,5,9,10,11,18,19,20,27], [32,27], [31],
+    )
+    let g = play(play(makeTiedAfterFourHands(),0,{type:'decider'}),1,{type:'decider'},deck)
+    g = play(play(g,0,skipSwap),1,skipSwap)
+    g = play(g,0,{type:'kong',face:30})
+    for(const f of [31,32,27]){
+      const seat = g.round.actor
+      g = play(g,seat,{type:'discard',tile:g.round.players[seat].hand.find(t=>face(t)===f)!})
+    }
+    const t = decode(encode(apply({id:g.id,seats:['a','b'],state:'playing',host:0,match:g,recent:[],history:[]},
+      'b',{type:'play',move:{type:'hu'}})))
+    expect(totals(t.match!)).toEqual([34,33])
+    render(<><TileSymbols/><History items={t.history} names={['女生','男生']}/>
+      <Settlement game={t.match!} names={['女生','男生']} seat={1} ready={vi.fn()} home={vi.fn()}
+        review={vi.fn()} busy={false} rematch={vi.fn()} scale={0}/></>)
+    expect(screen.getByRole('heading',{name:'男生获胜'})).toBeInTheDocument()
+    expect(screen.getByText(/女生 0 胜，男生 1 胜/)).toBeInTheDocument()
+  })
+
+  it('resumes a settled pass-and-play hand without a hidden input lock',async()=>{
+    const g=play(openMatch(dealt([31,31,31,32,32,32,33,33,33,14,14,6,7,8],
+      [0,1,2,4,5,10,11,16,19,21,22,24,26])),0,{type:'hu'})
+    const io={loadLocal:async()=>({game:pack(g),mode:'pass'}),saveLocal:vi.fn().mockResolvedValue(undefined),
+      read:vi.fn(),write:vi.fn()}
+    render(<MahjongGame io={io} network={false} preferred={0}/>)
+    fireEvent.click(await screen.findByRole('button',{name:/继续本机牌局/}))
+    fireEvent.click(screen.getByRole('button',{name:'准备下一局'}))
+    expect(screen.getByTestId('mj-cover')).toBeInTheDocument()
+    expect(screen.queryByTestId('mj-hand')).toBeNull()
+  })
+
   it('offers optional sudden-death after a 4-hand tie, skips chasing on first win, and round-trips through pack/unpack & room sync', () => {
     const tied = makeTiedAfterFourHands()
     expect(tied.round.phase).toBe('done')

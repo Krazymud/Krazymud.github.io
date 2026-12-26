@@ -427,6 +427,7 @@ function MoodAccents({ mood }: { mood: SeatMood }) {
 }
 
 export interface ActivePropBeat {
+  received?: boolean
   kind: TableProp
   key: string
 }
@@ -1304,7 +1305,7 @@ function opponentQuip(
 ): string {
   if (activeProp) {
     const meta = propMeta(activeProp.kind)
-    return opponent ? meta.byOpponent[opponent] : meta.replyDefault
+    return activeProp.received ? meta.selfNote : opponent ? meta.byOpponent[opponent] : meta.replyDefault
   }
   if (!opponent) return ''
   const profile = opponentById(opponent)

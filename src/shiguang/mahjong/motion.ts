@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { Match } from './engine'
 import type { Tile } from './rules'
 
-export type MotionPace = 'standard' | 'fast' | 'instant'
+export type MotionPace = 'standard' | 'slow' | 'fast' | 'instant'
 export type TableFeel = { pace: MotionPace; haptics: boolean }
 export type HapticKind = 'tick' | 'loupe' | 'edge' | 'recall' | 'drop' | 'call' | 'win'
 
@@ -42,14 +42,14 @@ export function useReducedMotion(): boolean {
 
 export function paceScale(pace: MotionPace, reduced: boolean): number {
   if (reduced || pace === 'instant') return 0
-  return pace === 'fast' ? 0.52 : 1
+  return pace === 'fast' ? 0.52 : pace === 'slow' ? 1.5 : 1
 }
 
 function readFeel(): TableFeel {
   try {
     const saved = JSON.parse(localStorage.getItem(feelKey) ?? 'null')
     return {
-      pace: saved?.pace === 'fast' || saved?.pace === 'instant' || saved?.pace === 'standard' ? saved.pace : 'standard',
+      pace: saved?.pace === 'fast' || saved?.pace === 'slow' || saved?.pace === 'instant' || saved?.pace === 'standard' ? saved.pace : 'standard',
       haptics: saved?.haptics !== false,
     }
   } catch {

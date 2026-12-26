@@ -1,4 +1,4 @@
-import { totals, type Match } from './engine'
+import { matchWinner, totals, type Match } from './engine'
 import { face, other, tileName, type Pair, type Seat } from './rules'
 import { opponentByName } from './opponents'
 import { confirmedKongSeat } from './tablePresence'
@@ -89,11 +89,7 @@ const SCENE_OPENINGS: Record<Scene, readonly string[]> = {
     '江南雨夜最适合围桌听雨打麻将啦。',
     '灯影柔柔的，这局可要手下留情哦～',
   ],
-  tea: [
-    '茶香正好，午后慢悠悠切磋一局吧。',
-    '清茶配好牌，看看今天谁的手气更旺！',
-    '阳光洒在桌布上真舒服，开局咯～',
-  ],
+  tea: ['茶香正好，午后慢悠悠切磋一局吧。', '清茶配好牌，看看今天谁的手气更旺！', '阳光洒在桌布上真舒服，开局咯～'],
   snow: [
     '外面飘雪啦，炉火正旺，输的人要给小猫加餐～',
     '雪夜围炉打牌，感觉每张牌都暖烘烘的。',
@@ -175,7 +171,7 @@ export function deriveOpeningDrama(
         speaker: '平分决胜局',
         stamp: '决 胜 ！',
         theme: 'crimson',
-        line: '四局平分，一局定胜负——不设追胡，谁先胡谁赢！',
+        line: '四局平分 · 先胡者胜，不再追胡！',
         sub: 'SUDDEN DEATH · 先胡者胜',
         vs: {
           left: { actor: 'girl', pose: 'point', name: names[0] },
@@ -467,11 +463,7 @@ export function deriveMoveDrama(
   }
 
   // 5. BIRD TILE (一条小鸟牌) — Adorable kitten cameo in 'full' mode!
-  if (
-    dramaMode === 'full' &&
-    last.move.type === 'discard' &&
-    face(last.move.tile) === 18
-  ) {
+  if (dramaMode === 'full' && last.move.type === 'discard' && face(last.move.tile) === 18) {
     return {
       id: `bird-${g.id}-${g.revision}`,
       kind: 'cat-bird',
@@ -500,14 +492,11 @@ export function derivePropDrama(
   names: Pair<string>,
   dramaMode: DramaMode,
   seq: number,
+  received = false,
 ): DramaEvent | null {
   if (dramaMode !== 'full') return null
   if (prop === 'pet') {
-    const lines = [
-      '呼噜呼噜～被摸头好舒服喵！',
-      '喵呜～今天的牌运加持给你啦！',
-      '蹭蹭手心，这把一定能自摸哦喵～',
-    ]
+    const lines = ['呼噜呼噜～被摸头好舒服喵！', '喵呜～今天的牌运加持给你啦！', '蹭蹭手心，这把一定能自摸哦喵～']
     return {
       id: `prop-pet-${seq}`,
       kind: 'cat-pet',
@@ -517,7 +506,7 @@ export function derivePropDrama(
       speaker: '小橘猫',
       theme: 'warm',
       line: pick(lines, seq),
-      sub: '摸猫好运加成',
+      sub: received ? names[other(seat)] + '摸了摸小猫' : '摸猫好运加成',
       durationMs: 2400,
       sound: 'blipCat',
     }
@@ -553,6 +542,29 @@ export function derivePropDrama(
   }
 
   const partnerRole = seatCastRole(enemy)
+  if (received) {
+    const messages: Record<TableProp, [HumanPose, string]> = {
+      tea: ['smile', '给你倒了杯茶，慢慢喝，小心烫～'],
+      knock: ['think', '叩叩叩，在想哪张牌呢？'],
+      peanut: ['win', '给你一颗花生，接好啦！'],
+      face: ['point', '看这边！略略略～'],
+    }
+    const [pose, line] = messages[prop]
+    return {
+      id: 'received-' + prop + '-' + seq,
+      kind: 'prop',
+      style: 'galgame',
+      actor: partnerRole,
+      pose,
+      speaker: names[enemy],
+      line,
+      sub: meta.label,
+      theme: 'jade',
+      durationMs: 3000,
+      catCameo: prop === 'peanut' ? { pose: 'play' } : undefined,
+      sound: partnerRole === 'girl' ? 'blipGirl' : 'blipBoy',
+    }
+  }
   const replyByProp: Record<TableProp, { pose: HumanPose; lines: readonly string[] }> = {
     tea: {
       pose: 'smile',
@@ -602,28 +614,42 @@ export function deriveSettlementDrama(
   const r = g.round
   const done = r.phase === 'done'
   const lastWin = r.wins.at(-1) ?? null
-  const pts = totals(g)
+  const winner = matchWinner(g)
   const myRole = seatCastRole(seat)
   const enemy = other(seat)
   const enemyRole = seatCastRole(enemy)
   const enemyCouple = hasCouplePortrait(enemy, names, seat)
 
   if (done) {
-    if (pts[0] === pts[1]) {
+    if (r.suddenDeath && lastWin) {
+      const role = hasCouplePortrait(lastWin.seat, names, seat) ? seatCastRole(lastWin.seat) : myRole
+      return {
+        actor: role,
+        pose: role === myRole && lastWin.seat !== seat ? 'smile' : 'win',
+        speaker: names[lastWin.seat === enemy && !enemyCouple ? seat : lastWin.seat],
+        line:
+          lastWin.seat === seat
+            ? '决胜局抢先胡牌，这次我赢啦！'
+            : enemyCouple
+              ? '先胡为胜！这局我拿下啦～'
+              : '差一点就抢到了，下次再来！',
+      }
+    }
+    if (winner === null) {
       return {
         actor: 'cat',
         pose: 'cheer',
         speaker: '小橘猫',
-        line: '旗鼓相当的平局喵！要不要加赛一局决胜局？',
+        line: r.suddenDeath ? '决胜流局，平分秋色喵～' : '旗鼓相当的平局喵！要不要加赛一局决胜局？',
       }
     }
-    const iWon = pts[seat] > pts[enemy]
+    const iWon = winner === seat
     if (iWon) {
       return {
         actor: myRole,
         pose: 'win',
         speaker: names[seat],
-        line: '四局大获全胜！今晚的幸运值全点满啦～',
+        line: r.suddenDeath ? '决胜局流局，靠杠分险胜啦！' : '四局大获全胜！今晚的幸运值全点满啦～',
       }
     }
     if (enemyCouple) {
@@ -679,8 +705,6 @@ export function deriveSettlementDrama(
     actor: enemyCouple ? enemyRole : myRole,
     pose: enemyCouple ? 'win' : 'think',
     speaker: enemyCouple ? names[enemy] : names[seat],
-    line: enemyCouple
-      ? `嘿嘿，自摸 +${lastWin.points} 分，下局继续哦～`
-      : '对方手气好旺，下局换个思路稳住节奏！',
+    line: enemyCouple ? `嘿嘿，自摸 +${lastWin.points} 分，下局继续哦～` : '对方手气好旺，下局换个思路稳住节奏！',
   }
 }

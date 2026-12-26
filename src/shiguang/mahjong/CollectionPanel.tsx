@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { catalogue, rateText } from './lessons'
 import { Panorama } from './Scenery'
 import { Piece, Sample } from './Tiles'
-import { catPortraitUrl, humanPortraitUrl } from './portraitAssets'
+import { catPortraitUrl, humanPortraitUrl, portraitFallback } from './portraitAssets'
 import { scenes, type Scene } from './tableStyle'
 import {
+  MAX_MOMENT_CARDS,
   patternProgress,
   type HandSnapshot,
   type MahjongCollection,
@@ -23,6 +24,8 @@ const KIND_THEME: Record<MomentCard['kind'], string> = {
   'big-win': 'gold',
   'rob-kong': 'crimson',
   'chase-flip': 'amber',
+  'chase-tie': 'amber',
+  chase: 'amber',
   decider: 'cobalt',
   manual: 'jade',
 }
@@ -41,8 +44,9 @@ function formatDate(ts: number): string {
 }
 
 function HandStrip({ hand }: { hand: HandSnapshot }) {
+  const count=hand.melds.reduce((n,m)=>n+m.length,hand.hand.length+1)
   return (
-    <div className="mj-cg-hand" aria-label="胡牌手牌快照">
+    <div className="mj-cg-hand" aria-label="胡牌手牌快照" style={{'--cards':count,'--sets':hand.melds.length} as CSSProperties}>
       {hand.melds.map((group, idx) => (
         <span key={idx} className="mj-cg-group">
           {group.map((f, j) => (
@@ -86,6 +90,8 @@ async function exportMomentPoster(card: MomentCard): Promise<boolean> {
       'big-win': ['#3b2109', '#7d4a16', '#16100a'],
       'rob-kong': ['#400f18', '#96222c', '#140c14'],
       'chase-flip': ['#3d1a0d', '#8c3919', '#151014'],
+      'chase-tie': ['#3d1a0d', '#8c3919', '#151014'],
+      chase: ['#3d1a0d', '#8c3919', '#151014'],
       decider: ['#0d2240', '#1c4d66', '#0a1424'],
       manual: ['#0b3029', '#195c4e', '#081a17'],
     }
@@ -209,12 +215,15 @@ async function exportMomentPoster(card: MomentCard): Promise<boolean> {
 
 export function CollectionPanel({
   collection,
+  notice, retry,
   initialTab = 'moments',
   initialCardId = null,
   onTogglePin,
   onRemove,
 }: {
   collection: MahjongCollection
+  notice?: string
+  retry?: () => void
   initialTab?: CollectionTab
   initialCardId?: string | null
   onTogglePin: (id: string) => void
@@ -231,8 +240,8 @@ export function CollectionPanel({
   const filteredMoments = useMemo(() => {
     return collection.moments.filter((m) => {
       if (momentFilter === 'pinned') return Boolean(m.pinned)
-      if (momentFilter === 'big') return m.kind === 'limit' || m.kind === 'big-win'
-      if (momentFilter === 'drama') return m.kind === 'rob-kong' || m.kind === 'chase-flip' || m.kind === 'decider'
+      if (momentFilter === 'big') return m.points >= 4 || m.kind === 'limit'
+      if (momentFilter === 'drama') return m.kind === 'rob-kong' || m.kind.startsWith('chase') || m.kind === 'decider'
       return true
     })
   }, [collection.moments, momentFilter])
@@ -251,6 +260,9 @@ export function CollectionPanel({
 
   return (
     <div className="mj-col" data-testid="mj-collection">
+      {notice&&<p className="mj-cg-note" role={retry?'alert':'status'}>
+        {notice}{retry&&<button className="mj-link" onClick={retry}>重试</button>}
+      </p>}
       <div className="mj-tabs mj-col-tabs" role="tablist" aria-label="收藏分类">
         <button
           type="button"
@@ -295,6 +307,7 @@ export function CollectionPanel({
               <div className={`mj-cg-cast${activeCard.dualPortrait ? ' is-dual' : ''}`}>
                 <img
                   src={humanPortraitUrl(activeCard.winnerRole, activeCard.winnerPose)}
+                  onError={e=>portraitFallback(e.currentTarget,activeCard.winnerRole)}
                   alt=""
                   className="mj-cg-hero-portrait"
                   decoding="async"
@@ -302,6 +315,7 @@ export function CollectionPanel({
                 {activeCard.dualPortrait && (
                   <img
                     src={humanPortraitUrl(activeCard.winnerRole === 'girl' ? 'boy' : 'girl', 'point')}
+                    onError={e=>portraitFallback(e.currentTarget,activeCard.winnerRole==='girl'?'boy':'girl')}
                     alt=""
                     className="mj-cg-hero-portrait second"
                     decoding="async"
@@ -310,6 +324,7 @@ export function CollectionPanel({
                 {!activeCard.dualPortrait && activeCard.loserRole && (
                   <img
                     src={humanPortraitUrl(activeCard.loserRole, 'shock')}
+                    onError={e=>portraitFallback(e.currentTarget,activeCard.loserRole!)}
                     alt=""
                     className="mj-cg-loser-portrait"
                     decoding="async"
@@ -317,6 +332,7 @@ export function CollectionPanel({
                 )}
                 <img
                   src={catPortraitUrl(activeCard.catPose)}
+                  onError={e=>portraitFallback(e.currentTarget,'cat')}
                   alt=""
                   className="mj-cg-cat-portrait"
                   decoding="async"
@@ -333,7 +349,7 @@ export function CollectionPanel({
 
             <div className="mj-cg-meta">
               <h3>{activeCard.title}</h3>
-              <p className="mj-cg-sub">{activeCard.subtitle} · 局分 {activeCard.scores[0]} ∶ {activeCard.scores[1]}</p>
+              <p className="mj-cg-sub">{activeCard.subtitle} · 总分 {activeCard.scores[0]} ∶ {activeCard.scores[1]}</p>
               <div className="mj-cg-tags">
                 {activeCard.patterns.map((p) => (
                   <span key={p}>{p}</span>
@@ -372,13 +388,14 @@ export function CollectionPanel({
           </section>
         ) : (
           <div className="mj-cg-wrap">
+            <p className="mj-cg-note">星标不自动清理，其余保留最新 {MAX_MOMENT_CARDS} 张。</p>
             <div className="mj-col-filters" role="group" aria-label="筛选名场面">
               {(
                 [
                   ['all', '全部'],
                   ['pinned', '★ 星标'],
                   ['big', '大牌满贯'],
-                  ['drama', '逆转截胡'],
+                  ['drama', '追胡与决胜'],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -398,7 +415,7 @@ export function CollectionPanel({
                 <div>
                   <strong>{collection.moments.length ? '该分类暂无名场面' : '还没有定格名场面 CG'}</strong>
                   <p>
-                    打出 <b>4 分以上大牌</b>、<b>抢杠胡</b>、<b>六巡追胡翻盘</b>或<b>平分决胜局</b>会自动定格为精美纪念卡，也可以在任意结算页点「收藏此局名场面」留存喵～
+                    打出 <b>4 分以上大牌</b>、<b>抢杠胡</b>、<b>六巡追胡成功</b>或<b>平分决胜局</b>会自动定格为精美纪念卡，也可以在任意结算页点「收藏此局名场面」留存喵～
                   </p>
                 </div>
               </div>
@@ -419,6 +436,7 @@ export function CollectionPanel({
                       {card.pinned && <span className="mj-cg-star" aria-label="已星标">★</span>}
                       <img
                         src={humanPortraitUrl(card.winnerRole, card.winnerPose)}
+                        onError={e=>portraitFallback(e.currentTarget,card.winnerRole)}
                         alt=""
                         className="mj-cg-thumb-portrait"
                         decoding="async"

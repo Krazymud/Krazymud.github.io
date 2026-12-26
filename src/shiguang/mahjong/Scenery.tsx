@@ -4,6 +4,7 @@ import { backs, scenes, type DramaMode, type Scene, type TableStyle } from './ta
 import type { MotionPace, TableFeelControl } from './motion'
 
 const paces:{id:MotionPace;label:string}[]=[
+  {id:'slow',label:'舒缓'},
   {id:'standard',label:'标准'},
   {id:'fast',label:'快速'},
   {id:'instant',label:'跳过'},
@@ -79,6 +80,14 @@ export function LookPanel({look,feel}:{look:TableStyle;feel?:TableFeelControl}){
           onClick={()=>look.setDrama(d.id)}>{d.label}</button>)}
       </div>
     </div>
+    {look.drama!=='off'&&<div className="mj-style-heading">
+      <h3>立绘停留</h3>
+      <div className="mj-pace-group" role="group" aria-label="立绘停留时间">
+        {([['normal','适中'],['long','慢读'],['manual','点按继续']] as const).map(([id,label])=>
+          <button key={id} type="button" aria-pressed={look.readingTime===id}
+            onClick={()=>look.setReadingTime(id)}>{label}</button>)}
+      </div>
+    </div>}
     {feel&&<div className="mj-feel-box">
       <div className="mj-style-heading">
         <h3>牌局动画</h3>

@@ -25,8 +25,9 @@
   animation: none;
 }
 
-.mj-gal-card {
-  pointer-events: auto;
+.mj-game .mj-gal-card {
+  pointer-events:auto;
+  width:min(100%,470px);
   position: relative;
   display: flex;
   align-items: flex-end;
@@ -42,7 +43,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.mj-gal-portrait-wrap {
+.mj-game .mj-gal-portrait-wrap {
   position: relative;
   flex: none;
   width: clamp(108px, 14.5vw, 166px);
@@ -76,7 +77,7 @@
   animation: none;
 }
 
-.mj-gal-box {
+.mj-game .mj-gal-box {
   position: relative;
   z-index: 1;
   flex: 1;
@@ -103,7 +104,7 @@
   line-height: 1.3;
 }
 
-.mj-gal-name {
+.mj-game .mj-gal-name {
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
@@ -135,7 +136,7 @@
 }
 
 .mj-gal-text {
-  font: 500 clamp(12.5px, 1.8vw, 14px)/1.5 var(--sans);
+  font: 500 clamp(13px, 1.8vw, 15px)/1.5 var(--font-paper,sans-serif);
   color: #fff6e2;
   text-shadow: 0 1px 3px #020c09aa;
   min-height: 1.5em;
@@ -151,8 +152,8 @@
 
 .mj-gal-cat-peek {
   position: absolute;
-  right: -10px;
-  top: -26px;
+  right: 4px;
+  top: -43px;
   width: 54px;
   height: 54px;
   z-index: 3;
@@ -502,7 +503,8 @@
   border: 2.5px solid #ffe08a;
   box-shadow: 0 22px 54px #020908e8, 0 0 34px #f7c7664a;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr);
   animation: mj-slash-slam 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -523,8 +525,8 @@
 }
 
 .mj-vs-portrait {
-  height: 108%;
-  width: auto;
+  height: 96%;
+  width: 100%;
   max-width: 100%;
   object-fit: contain;
   object-position: center bottom;
@@ -541,7 +543,7 @@
 
 .mj-vs-name {
   position: absolute;
-  bottom: 10px;
+  top: 8px;
   padding: 2px 12px;
   border-radius: 999px;
   font: 700 13px/1.4 var(--song);
@@ -577,12 +579,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 4px;
+  padding:0 8px 10px;
+  background:linear-gradient(0deg,#120b0cc9,transparent 43%);
   pointer-events: none;
 }
 
-.mj-vs-line {
+.mj-game .mj-vs-line {
   margin: 0;
   padding: 5px 14px;
   border-radius: 999px;
@@ -590,7 +594,8 @@
   color: #fff7e2;
   background: #051311db;
   border: 1px solid #ffe28c88;
-  max-width: 90%;
+  width:max-content;
+  max-width:100%;
   text-align: center;
 }
 
@@ -899,13 +904,13 @@
     right: 10px;
     bottom: clamp(244px, 34vh, 292px);
   }
-  .mj-gal-portrait-wrap {
-    width: 82px;
-    height: 88px;
+  .mj-game .mj-gal-portrait-wrap {
+    width: clamp(82px,26vw,114px);
+    height: clamp(98px,30vw,128px);
     margin-right: -16px;
   }
-  .mj-gal-box {
-    padding: 8px 11px 9px 22px;
+  .mj-game .mj-gal-box {
+    padding: 9px 11px 9px 20px;
   }
   .mj-ace-slash {
     min-height: 128px;
@@ -956,4 +961,69 @@
   .mj-ace-flash {
     display: none;
   }
+}
+
+/* Keep the playable rack, handoff button and settlement controls outside
+   the scene. A tap on any visible character always belongs to the scene. */
+.mj-game .mj-drama-ace {
+  inset:var(--stage-head,48px) 0 var(--stage-foot,76px);
+  container-type:size;
+  background:radial-gradient(ellipse at center,#09151f84,#03131988 63%,#04191c40);
+  isolation:isolate;
+}
+.mj-game .mj-drama-galgame { bottom:calc(var(--stage-foot,210px) + 6px) }
+.mj-drama-ace :is(.mj-ace-victim,.mj-ace-cat,.mj-ace-victim-bubble) { pointer-events:auto; cursor:pointer }
+.mj-drama-ace .mj-ace-victim,.mj-drama-ace .mj-ace-cat { bottom:clamp(48px,15cqh,134px) }
+.mj-drama-ace .mj-ace-victim { animation-delay:.55s }
+.mj-game .mj-ace-skip {
+  bottom:3px;
+  padding:6px 18px;
+  min-height:34px;
+  font:500 12px/1.4 var(--font-paper,sans-serif);
+  color:#fff6de;
+  background:#07181ee6;
+  border:1px solid #fff1b56e;
+  box-shadow:0 3px 10px #00101045;
+  letter-spacing:.08em;
+}
+.mj-game .mj-ace-caption,.mj-game .mj-ace-victim-bubble { padding:6px 10px }
+.mj-game .mj-ace-caption p,.mj-game .mj-ace-victim-bubble em { font-size:clamp(13px,1.25vw,16px);line-height:1.5 }
+.mj-game .mj-ace-slash { flex:none; box-sizing:border-box; padding-inline:max(6vw,20px) }
+.mj-drama-ace.is-burst:has(.mj-ace-victim) .mj-ace-slash { margin-bottom:clamp(54px,13cqh,110px) }
+.mj-drama-ace.is-static * { animation:none!important }
+.mj-game .mj-vs-stage { height:min(72cqh,280px) }
+@container (max-height:420px) {
+  .mj-drama-ace .mj-ace-slash { min-height:112px; padding-block:8px; gap:6px }
+  .mj-drama-ace .mj-ace-hero,.mj-drama-ace.is-big .mj-ace-hero { height:138px; width:min(120px,34vw); margin-block:-13px }
+  .mj-ace-victim .mj-ace-victim-img { width:66px; height:66px }
+  .mj-ace-cat img {width:52px;height:52px}
+  .mj-ace-copy { gap:3px }
+  .mj-ace-copy .mj-ace-stamp { font-size:24px }
+}
+@container (max-height:310px) {
+  .mj-drama-ace.is-burst:has(.mj-ace-victim) .mj-ace-slash { margin-bottom:86px }
+  .mj-drama-ace .mj-ace-slash { min-height:88px; padding-block:5px }
+  .mj-drama-ace .mj-ace-hero,.mj-drama-ace.is-big .mj-ace-hero { height:97px; width:99px; margin-block:-4px }
+  .mj-ace-slash .mj-ace-copy {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px}
+  .mj-ace-copy .mj-ace-caption {grid-column:1/-1;flex-direction:row;align-items:center;padding:4px 8px}
+  .mj-ace-copy .mj-ace-stamp { font-size:21px }
+  .mj-drama-ace .mj-ace-victim,.mj-drama-ace .mj-ace-cat {bottom:10px}
+  .mj-drama-ace .mj-ace-victim {max-width:38vw}
+  .mj-ace-victim .mj-ace-victim-img {width:58px;height:58px}
+  .mj-drama-ace .mj-eye-band,.mj-drama-ace .mj-vs-stage {margin-bottom:32px}
+  .mj-ace-cat img {width:46px;height:46px}
+}
+@media (max-height:450px) and (orientation:landscape) {
+  .mj-game .mj-drama-galgame {left:4%;right:4%}
+  .mj-gal-card .mj-gal-portrait-wrap {width:88px;height:98px}
+}
+
+.mj-game .mj-vs-emblem { padding:0 6px 9px }
+.mj-game .mj-vs-name {padding:2px 8px; font-size:12px}
+.mj-game .mj-vs-emblem .mj-ace-stamp {font-size:clamp(24px,5vw,34px)}
+@container (max-height:310px){
+  .mj-game .mj-vs-emblem .mj-ace-stamp{font-size:21px}
+  .mj-game .mj-vs-line{font-size:12px;line-height:1.3;padding:3px 10px}
+  .mj-game .mj-vs-emblem{gap:2px;padding-bottom:4px}
+  .mj-game .mj-vs-stage{height:min(80cqh,225px);width:min(82vw,560px)}
 }

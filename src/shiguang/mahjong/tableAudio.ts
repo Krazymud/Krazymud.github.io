@@ -346,6 +346,9 @@ export function createNativeMixer(
       el.muted=!audible
     }
     const applySeek=()=>{
+      // Seeking a cold native reel before metadata can strand WebKit at
+      // HAVE_CURRENT_DATA forever. Start muted and seek on readiness instead.
+      if(offset>0&&el.readyState<1){setAudible(false);return false}
       if(Math.abs(el.currentTime-offset)>0.08){
         setAudible(false)
         try{el.currentTime=offset}catch{ /* Wait for metadata/canplay. */ }
@@ -448,7 +451,19 @@ export function createNativeMixer(
 
   return {
     webAudio:false,
-    unlock(){startBed(false)},
+    unlock(){
+      startBed(false)
+      if(!disposed&&!document.hidden&&levels.voice){
+        for(const name of ['jade','bamboo'] as const){
+          if(sounds.has(name))continue
+          const reel=createAudio(sources[name],'auto')
+          if(reel){
+            sounds.set(name,reel)
+            try{reel.load?.()}catch{ /* Retried when the cue is played. */ }
+          }
+        }
+      }
+    },
     nextTrack,
     setMood(intensity:0|1|2){
       moodRate=intensity===2?1.07:intensity===1?1.04:1
