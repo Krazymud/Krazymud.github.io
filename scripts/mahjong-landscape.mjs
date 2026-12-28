@@ -33,7 +33,7 @@ t.drawn = false
 t.active = 3
 t.offer = { tile: 5, rob: false }
 t.players[0].hand.pop()
-t.choices = [{kind:'胡'},{kind:'碰'},...[3,4,5].map(first=>({kind:'吃',first})),{kind:'过'}]
+t.choices = [{kind:'胡'},{kind:'碰'},{kind:'明杠'},{kind:'过'}]
 fixture.seconds = 12
 
 async function device(phone = true) {

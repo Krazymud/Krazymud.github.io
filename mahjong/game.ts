@@ -1,7 +1,7 @@
-import { counts, faces, score, seats, sequences, sort, type Mode, type Player, type Tile } from './rules.ts'
+import { counts, faces, score, seats, sort, type Mode, type Player, type Tile } from './rules.ts'
 import type { Win } from './patterns.ts'
 
-type Call = { kind: '胡' | '碰' | '明杠' } | { kind: '吃'; first: Tile }
+type Call = { kind: '胡' | '碰' | '明杠' }
 export type Move = Call | { kind: '过' } | { kind: '暗杠' | '补杠'; tile: Tile } | { kind: '打'; index: number }
 interface Offer {
   tile: Tile
@@ -17,7 +17,7 @@ interface Result {
 }
 export interface Event {
   seat: number
-  kind: '打' | '吃' | '碰' | '明杠' | '暗杠' | '补杠' | '胡'
+  kind: '打' | '碰' | '明杠' | '暗杠' | '补杠' | '胡'
   tile: Tile
 }
 export interface Table {
@@ -115,9 +115,6 @@ function offer(t: Table, tile: Tile, rob: boolean) {
       const copies = hand.filter(item => item === tile).length
       if (copies === 3) calls.push({ kind: '明杠' })
       if (copies >= 2) calls.push({ kind: '碰' })
-      if (distance === 1) {
-        for (const first of sequences(hand, tile)) calls.push({ kind: '吃', first })
-      }
     }
     if (calls.length) waiting.push({ seat, calls })
   }
@@ -147,8 +144,7 @@ function resolve(t: Table) {
     return finish(t, seat, rob)
   }
 
-  const tiles = call.kind === '吃' ? [call.first, call.first + 1, call.first + 2]
-    : Array<Tile>(call.kind === '碰' ? 3 : 4).fill(tile)
+  const tiles = Array<Tile>(call.kind === '碰' ? 3 : 4).fill(tile)
   player.hand.push(tile)
   for (const item of tiles) remove(player.hand, item)
   player.melds.push({ kind: call.kind, tiles })
@@ -158,12 +154,11 @@ function resolve(t: Table) {
   if (call.kind === '明杠') draw(t, seat)
 }
 
-const priority = { 胡: 3, 明杠: 2, 碰: 2, 吃: 1 }
+const priority = { 胡: 3, 明杠: 2, 碰: 2 }
 export function play(current: Table, move: Move): Table {
   const valid = moves(current).some(option => option.kind === move.kind &&
     (!('index' in option) || ('index' in move && option.index === move.index)) &&
-    (!('tile' in option) || ('tile' in move && option.tile === move.tile)) &&
-    (!('first' in option) || ('first' in move && option.first === move.first)))
+    (!('tile' in option) || ('tile' in move && option.tile === move.tile)))
   if (!valid) return current
   const t = structuredClone(current)
   const { kind } = move
@@ -171,7 +166,7 @@ export function play(current: Table, move: Move): Table {
   if (t.offer) {
     const { seat } = t.offer.waiting.shift()!
     const best = t.offer.best
-    if (kind === '吃' || kind === '碰' || kind === '明杠' || kind === '胡') {
+    if (kind === '碰' || kind === '明杠' || kind === '胡') {
       if (!best || priority[kind] > priority[best.call.kind]) t.offer.best = { seat, call: move }
     }
     // Seats are asked in turn order. Nobody can override a closer win.

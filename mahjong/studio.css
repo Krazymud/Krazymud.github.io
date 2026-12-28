@@ -1,0 +1,251 @@
+/* Painted scenery, felt and lighting are local choices, independent of seats. */
+.app {
+  --night: #061f1b;
+  --tint: #164f40;
+  --felt: #215e4b;
+  --felt-edge: #0a322a;
+  --shadow: #011b16;
+  --pale: #c6e1cb;
+  --gold: #f6d69c;
+}
+.app[data-scene="lantern"] {
+  --night: #240e14;
+  --tint: #722d2d;
+  --felt: #813436;
+  --felt-edge: #411920;
+  --shadow: #24090c;
+  --pale: #f3d6c4;
+  --gold: #ffdb95;
+}
+.app[data-scene="snow"] {
+  --night: #101934;
+  --tint: #263e66;
+  --felt: #344e78;
+  --felt-edge: #132541;
+  --shadow: #090c25;
+  --pale: #cfdef6;
+  --gold: #ffdfa8;
+}
+.app[data-back="jade"], .backs [data-back="jade"] { --tile-light: #569c79; --tile-dark: #0c4637 }
+.app[data-back="amber"], .backs [data-back="amber"] { --tile-light: #ce6350; --tile-dark: #731f25 }
+.app[data-back="plum"], .backs [data-back="plum"] { --tile-light: #6588bb; --tile-dark: #23395e }
+.scenery .land, .playing .scenery .land { object-fit: cover; opacity: 1 }
+.scenery::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg,#06131644,transparent 46%,#040f126b),
+    radial-gradient(ellipse at 34% 32%,color-mix(in srgb,var(--night) 58%,transparent),transparent 44%),
+    linear-gradient(90deg,transparent,color-mix(in srgb,var(--night) 35%,transparent) 82%,transparent);
+}
+.grain { opacity: .14 }
+.app .top {
+  background: linear-gradient(180deg,color-mix(in srgb,var(--night) 87%,transparent),color-mix(in srgb,var(--night) 69%,transparent));
+  border-bottom: 1px solid #dfc58b55;
+}
+.top .brand { text-shadow: 0 2px 3px #0b12119e }
+.hero-title h1 { text-shadow: 0 2px 0 #a06f37, 0 4px 8px var(--night), 0 10px 26px var(--shadow) }
+.hero-title p { color: #fff1bc; text-shadow: 0 1px 5px #001311,0 0 12px #001311; font-weight: 500 }
+.app .panel, .app .modal {
+  background: linear-gradient(150deg,color-mix(in srgb,var(--tint) 92%,transparent),color-mix(in srgb,var(--night) 95%,transparent) 80%);
+  box-shadow: 0 22px 60px #060f135c, inset 0 1px #fff1ba38, inset 0 0 30px #0002;
+  border-color: #f7dda794; color: #fff9e7;
+}
+.app .panel::before { border-color: #edd28a38 }
+.app .field, .app .join-code input { background: #01070845; border-color: #e6d6ab47 }
+.app .secondary, .app .portrait, .app .portrait b:not(.dealer) { background-color: var(--night) }
+.app .secondary:not(:disabled):hover { background: var(--tint) }
+.app .variant small, .app legend, .app .modal-body, .app .profile small, .app .seat small, .app .invite span,
+.app .setting small, .app .wait-note, .app .wait small { color: var(--pale) }
+.app .variant.chosen { background: linear-gradient(120deg,#ebc88328,#d0a26612); border-color: #f9d28a }
+.app .variant:hover { border-color: var(--gold) }
+.app .variant { box-shadow: inset 0 1px #ffffff0a }
+.app .top .text-btn { color: #fff4d5 }
+.app .primary { background: linear-gradient(110deg,#eabf7a,#ffecb6 48%,#efc682); color: var(--night) }
+.app .full.primary { box-shadow: inset 0 1px #ffeebc,inset 0 -3px #b28347,0 5px 16px #130f1044 }
+.app .avatar {
+  flex: none; display: block; aspect-ratio: 1; width: 100%;
+  border-radius: 50%; background-image: url('./art/cats.webp'); background-size: 200% 200%;
+}
+.avatar[data-portrait="0"] { background-position: 0 0 }
+.avatar[data-portrait="1"] { background-position: 100% 0 }
+.avatar[data-portrait="2"] { background-position: 0 100% }
+.avatar[data-portrait="3"] { background-position: 100% 100% }
+.field .pick-avatar {
+  position: relative; width: 35px; flex: none; padding: 1px; background: var(--gold);
+  border-radius: 50%; margin-left: -7px;
+}
+.pick-avatar .icon {
+  position: absolute; width: 14px; height: 14px; bottom: -1px; right: -3px;
+  padding: 1px; border-radius: 50%; background: #ffe3ab; color: var(--night); stroke-width: 2.5;
+}
+.app .gallery h3 { margin: 0 0 8px; font-size: 16px; color: var(--gold) }
+.scenes, .backs, .cat-picker { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px }
+.scenes { margin-bottom: 18px }
+.gallery button, .cat-picker button:not(.text-btn) {
+  border-radius: 11px; position: relative; overflow: hidden; text-align: center; padding: 2px;
+  border: 1px solid #ddcc9e45; background: #ffffff07; color: #fff1d3;
+}
+.gallery button[aria-pressed=true], .cat-picker button[aria-pressed=true] {
+  border-color: #fce09a; background-color: #d3ab5b26; box-shadow: inset 0 0 0 1px #eac689;
+}
+.scenes img { width: 100%; aspect-ratio: 1.9; border-radius: 8px; object-fit: cover }
+.scenes span { display: block; margin-block: 5px; font-weight: 600 }
+.scenes .icon { position: absolute; top: 6px; right: 6px; background: var(--gold); color: var(--night); border-radius: 50%; padding: 2px; stroke-width: 3 }
+.backs button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 65px }
+.backs .piece { width: 30px; margin-bottom: 4px }
+.cat-picker { grid-template-columns: repeat(4,minmax(0,1fr)) }
+.cat-picker button:not(.text-btn) { padding: 9px 6px; font-size: 14px }
+.cat-picker .avatar { max-width: 96px; box-shadow: 0 0 0 1px var(--gold); margin: 0 auto 8px }
+.cat-picker .text-btn { grid-column: 1/-1; border-radius: 9px }
+.room-tools { display: flex; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px }
+.room-tools .secondary { flex: 1; padding: 4px 7px; min-height: 38px; font-size: 14px }
+.waiting .seat .portrait { box-shadow: 0 0 0 3px #c5b87b10, 0 6px 12px #13091340 }
+.waiting .seat strong { margin-top: 5px }
+.waiting .seat .is-ready { color: var(--gold); font-weight: 600 }
+.waiting .seat .is-ready::before { content: '✓'; margin-right: 4px }
+.waiting .seat.away { opacity: .72 }
+.auto-badge {
+  position: absolute; top: -4px; left: -5px; font-size: 11px; color: #201920;
+  background: #ffdc93; padding: 1px 4px; border-radius: 6px; font-weight: 700;
+  box-shadow: 0 1px 4px #291b13a8; line-height: 1.32;
+}
+.ready-controls p { color: var(--pale); font-size: 14px; margin-bottom: 14px }
+.log .auto-log { padding: 10px 12px; background: #ffd3890d; border: 1px solid #ffe8b62e; border-radius: 9px; margin-bottom: 10px }
+.auto-log summary { cursor: pointer; color: var(--gold) }
+.auto-log > small { display: block; margin-top: 8px }
+.return-note {
+  position: absolute; top: calc(var(--pad-top) + var(--top) + 9px); left: calc(var(--pad-left) + 14px);
+  z-index: 5; border: 1px solid #efca87a1; border-radius: 10px; padding: 8px 14px;
+  max-width: min(75%,350px); font-size: 14px; color: #ffedba; background: var(--night);
+  pointer-events: none; box-shadow: 0 5px 16px #010c1455;
+}
+
+/* The artwork stays outside the active field. A dark wooden rail, a polished
+   bevel and an inset textile mat leave the player controls fully interactive. */
+.playing .scenery::after { background: linear-gradient(180deg,#020a1744,#0005 60%,var(--night)) }
+.playing .table {
+  --inset-x: 9.3%;
+  --rail: clamp(8px,1.3cqh,16px);
+  --edge-y: clamp(7px,1.1cqh,14px);
+  --rounding: clamp(18px,4.6cqh,48px);
+}
+.playing .table::before {
+  inset: var(--edge-y) var(--inset-x) calc(var(--edge-y) + 5px);
+  background:
+    repeating-linear-gradient(7deg,#42201238 0 1px, transparent 2px 6px,#ffdda414 7px 8px,transparent 9px 12px),
+    linear-gradient(135deg,#8c5531,#472315 20%,#7c4524 50%,#4e291e 70%,#945f37);
+  border: 1px solid #ecc083;
+  border-radius: var(--rounding);
+  box-shadow: inset 0 2px 1px #ffdaa5a3,inset 0 -2px 1px #341a13aa,
+    inset 0 0 0 4px #2a120e6e,0 0 0 2px #271913,0 5px 0 1px #2c150f,0 10px 26px #06070899;
+}
+.table-frame {
+  position: absolute; inset: calc(var(--edge-y) + var(--rail)) calc(var(--inset-x) + var(--rail)) calc(var(--edge-y) + var(--rail) + 5px);
+  border-radius: calc(var(--rounding) - var(--rail)); pointer-events: none;
+  background:
+    repeating-linear-gradient(48deg,transparent 0 2px,#fff1ac05 2px 3px),
+    repeating-linear-gradient(135deg,transparent 0 2px,#03160c0a 2px 3px),
+    radial-gradient(ellipse,var(--felt) 10%,var(--felt-edge) 99%);
+  border: 1px solid #f1c983ad;
+  box-shadow: 0 0 0 3px #240e09,0 0 0 4px #b18750,inset 0 3px 20px #0009,inset 0 -2px 6px #ffe5ac1c;
+}
+.table-frame::before {
+  content: ''; position: absolute; inset: 2.4%; border: 1px solid #ffe5ae32; border-radius: inherit;
+}
+.table-frame > svg {
+  position: absolute; width: clamp(48px,9%,112px); fill: none; stroke: currentColor;
+  stroke-width: 1.25; color: #f7d79c84;
+}
+.table-frame .tl { top: 2%; left: 2% }
+.table-frame .tr { top: 2%; right: 2%; transform: scaleX(-1) }
+.table-frame .bl { bottom: 2%; left: 2%; transform: scaleY(-1) }
+.table-frame .br { bottom: 2%; right: 2%; transform: scale(-1,-1) }
+.app .profile .portrait {
+  padding: 2px; border: 2px solid #f4d795; background: var(--night);
+  box-shadow: 0 0 0 2px #332213b0,0 5px 10px #0008;
+}
+.app .profile.active .portrait {
+  border-color: #ffe49d; box-shadow: 0 0 0 2px #ba7e37,0 0 0 4px #ffdf8f6b,0 0 18px #ffd474cf;
+}
+.profile-text { text-shadow: 0 1px 3px #000,0 0 6px #000 }
+.side-1 .profile .profile-text,.side-3 .profile .profile-text {
+  padding: 3px 5px; background: #071515a6; border-radius: 8px;
+  max-width: 100%; min-width: 0;
+}
+.side .profile-text strong { max-width: 100% }
+.side-1 .profile, .side-3 .profile { max-width: 9.2cqw }
+.profile.active strong { color: #ffde87 }
+.app .piece.back {
+  color: #ffe3a6d9;
+  background: radial-gradient(ellipse at 15% 6%,var(--tile-light),var(--tile-dark) 98%);
+  box-shadow: inset 0 0 0 1px #f5ca83b8, inset 2px 2px 3px #e9fdce32,0 2px #877451,0 4px #f5e2b8,0 5px #8a7250,0 7px 6px #0008;
+}
+.app .compass .round { background: radial-gradient(var(--felt),var(--night)); color: var(--gold) }
+.app .compass .dial { background: radial-gradient(var(--tint),var(--night)) }
+.app .compass .round span { color: var(--pale) }
+.app :is(.listen,.reading.reason,.cue.thrown) {
+  background: linear-gradient(130deg,var(--tint),var(--night));
+}
+.hand-tile:not([aria-pressed=true]) .piece:not(.matched) {
+  background: linear-gradient(140deg,#fffff7,#fff8df 60%,#ebdab6);
+  box-shadow: inset 1px 2px 1px #fff,inset -1px -1px 2px #af9166a6,
+    0 2px #eddcb7,0 4px #ba9f72,0 7px var(--tile-dark),0 8px #1a150f,0 11px 8px #091b17a8;
+}
+.playing .hand {
+  position: relative;
+  background: linear-gradient(transparent 78%,#1b0e0900 80%,#32181288 99%);
+}
+.playing .hand::after {
+  content: ''; position: absolute; bottom: -12px; left: -1%; right: -1%; height: 6px;
+  border-radius: 4px; pointer-events: none;
+  background: linear-gradient(#d79a55,#774128 55%,#43241b); box-shadow: 0 3px 5px #0008;
+}
+@container device (max-width: 760px) and (orientation: portrait) {
+  .playing .table { --inset-x: 2%; --edge-y: 4px; --rail: 5px }
+  .side-1 .profile,.side-3 .profile { max-width: 21cqw }
+  .app .top .brand { letter-spacing: .02em; gap: 4px; font-size: 17px }
+  .app:not(.playing) nav { gap: 9px }
+  .app:not(.playing) nav .icon:not(.settings-btn .icon) { display: none }
+  .app:not(.playing) nav span { display: none }
+  .app .top nav .settings-btn { width: 26px }
+  .app .top .room-heading { gap: 5px }
+  .app .top .room-heading b { font-size: 14px }
+  .app .top .room-heading span { display:none }
+  .cat-picker,.gallery .scenes,.gallery .backs { gap: 5px }
+  .backs button { gap: 5px; min-height: 55px }
+  .backs .piece { width: 21px }
+  .cat-picker button:not(.text-btn) { padding: 4px 3px }
+  .ready-controls p { font-size: 13px }
+}
+@container device (max-height: 600px) and (orientation: landscape) {
+  .field .pick-avatar { width: clamp(25px,7.8cqh,35px); margin-left: -5px }
+  .pick-avatar .icon { width: 11px; height: 11px }
+  .ready-controls { display: flex; align-items: center; justify-content: center; gap: 4cqw }
+  .ready-controls p { font-size: 13px; margin: 0 }
+  .ready-controls .full { margin: 0; padding-inline: 14px; width: 34%; min-width: 135px }
+  .seat .is-ready::before { display: none }
+  .waiting .seat strong { margin: 1px 0 }
+  .return-note { font-size: 12px; padding: 4px 8px; top: auto; bottom: calc(var(--pad-bottom) + 32cqh) }
+  .playing:has(.calls) .return-note { top: calc(var(--pad-top) + var(--top) + 6px); bottom: auto }
+  .auto-badge { font-size: 10px; padding: 1px 3px }
+  .playing .table { --inset-x: 10%; --rail: clamp(5px,1.7cqh,9px); --edge-y: 3px; --rounding: 6cqh }
+  .app .profile .portrait { padding: 1px; border-width: 1px }
+  .app .side .piece.back { box-shadow: inset 0 0 0 1px #f3d598a1, 0 2px #dfc48b,0 3px #5b4130,0 5px 5px #0007 }
+  .app .side-1 .profile,.app .side-3 .profile { max-width: 11.2cqw }
+  .table-frame > svg { width: 6.8% }
+  .playing .hand::after { bottom: -10px; height: 4px }
+  .scenes { margin-bottom: 10px }
+  .scenes img { aspect-ratio: 2.8 }
+  .gallery button { font-size: 14px }
+  .backs button { min-height: 48px }
+  .backs .piece { width: 24px }
+  .gallery h3 { font-size: 14px; margin-bottom: 4px }
+  .room-tools .secondary { min-height: 32px }
+}
+@container device (max-height: 330px) and (orientation: landscape) {
+  .waiting .seat small { font-size: 11px }
+  .waiting .panel { padding-block: 7px }
+  .scenes img { aspect-ratio: 4 }
+  .gallery .scenes { margin-bottom: 6px }
+  .gallery h3 { margin-bottom: 3px; font-size: 13px }
+  .app .gallery button { font-size: 13px }
+}

@@ -1,4 +1,4 @@
-import { combine, type Pattern, type Win } from './patterns.ts'
+import { combine, values, type Pattern, type Win } from './patterns.ts'
 
 // Face IDs are shared by the four copies. A hand keeps its draw at the end.
 export type Tile = number
@@ -6,7 +6,7 @@ export const modes = ['classic', 'big', 'red'] as const
 export type Mode = typeof modes[number]
 export const titles = { classic: '大众麻将', big: '大牌麻将', red: '红中变' }
 export interface Meld {
-  kind: '吃' | '碰' | '明杠' | '暗杠' | '补杠'
+  kind: '碰' | '明杠' | '暗杠' | '补杠'
   tiles: Tile[]
 }
 export interface Player {
@@ -73,7 +73,7 @@ function evaluate(n: Uint8Array, total: Uint8Array, melds: Meld[], self: boolean
   const tiles = faces.filter(i => total[i])
   const suits = new Set(tiles.filter(i => i < 27).map(i => Math.floor(i / 9)))
   const honors = tiles.some(i => i >= 27)
-  const allTriplets = !melds.some(m => m.kind === '吃') && n.filter(c => c === 2).length === 1
+  const allTriplets = n.filter(c => c === 2).length === 1
     && n.every(c => !c || c === 2 || c === 3)
   if (orphans) found.add('十三幺')
   if (seven) found.add(pairRanks[n.filter(c => c === 4).length])
@@ -105,6 +105,10 @@ function evaluate(n: Uint8Array, total: Uint8Array, melds: Meld[], self: boolean
 
 export function score(hand: Tile[], melds: Meld[], mode: Mode, self: boolean): Win | null {
   if (hand.length + 3 * melds.length !== 14) return null
+  // Runs are legal only within the hand. Exposed tiles must be a pung or kong.
+  if (melds.some(m => !['碰','明杠','暗杠','补杠'].includes(m.kind)
+      || m.tiles.length !== (m.kind === '碰' ? 3 : 4)
+      || m.tiles.some(tile => tile !== m.tiles[0]))) return null
   const n = counts(hand)
   const total = counts([...hand, ...melds.flatMap(m => m.tiles)])
   if (total.some(count => count > 4)) return null
@@ -119,7 +123,7 @@ export function score(hand: Tile[], melds: Meld[], mode: Mode, self: boolean): W
   function substitute(start: number) {
     if (wild.length === jokers) {
       const win = evaluate(n, total, melds, self, last, wild)
-      if (!win || (win.points === 1 && (!self || mode === 'big'))) return
+      if (!win || (win.points < values.碰碰胡 && (!self || mode === 'big'))) return
       if (!best || win.points > best.points) best = win
       return
     }
@@ -134,16 +138,4 @@ export function score(hand: Tile[], melds: Meld[], mode: Mode, self: boolean): W
   }
   substitute(0)
   return best
-}
-
-export function sequences(hand: Tile[], discard: Tile) {
-  const starts: number[] = []
-  if (discard >= 27) return starts
-  for (let first = discard - 2; first <= discard; first++) {
-    if (first < 0 || first % 9 > 6) continue
-    if ([first, first + 1, first + 2].every(tile => tile === discard || hand.includes(tile))) {
-      starts.push(first)
-    }
-  }
-  return starts
 }

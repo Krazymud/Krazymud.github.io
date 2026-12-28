@@ -5,7 +5,7 @@ const key = 'zhujian.mahjong.options.v1'
 export const switches = {
   assist: ['实战辅助', '选牌看听口、未见张数和同牌标记'],
   confirm: ['防误触', '再点同张取消，按「出牌」确认打出'],
-  voice: ['普通话报牌', '读出弃牌和确认后的吃、碰、杠、胡'],
+  voice: ['普通话报牌', '读出弃牌和确认后的碰、杠、胡'],
   effects: ['牌桌音效', '摸牌、落牌和亮牌声'],
   motion: ['对局动效', '摸打、亮牌和胡牌特效，尊重系统减弱动态设置'],
 }

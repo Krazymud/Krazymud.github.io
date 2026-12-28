@@ -89,7 +89,6 @@
   .top nav { gap: clamp(10px,2.8cqw,28px) }
   .top .text-btn { min-height: var(--top); font-size: 14px; gap: .38em }
   .top .text-btn span { margin-left: -.38em }
-  .branch { width: min(40cqw,74cqh) }
   .lobby {
     display: grid; width: min(94%,1000px); padding: 2cqh 0 3cqh;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);

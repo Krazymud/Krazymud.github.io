@@ -66,14 +66,30 @@ function Face({ f }: { f: Tile }) {
     fill={f === 32 ? jade : ink}>{'東南西北中發'[f - 27]}</text>
 }
 
-export function TileLibrary() {
+export function TileLibrary({ back }: { back: string }) {
   return <svg className="library" aria-hidden="true" width="0" height="0"><defs>
     {faces.map(f => <symbol key={f} id={'tile' + f} viewBox="0 0 72 96"><Face f={f}/></symbol>)}
-    <symbol id="back" viewBox="0 0 72 96">
+    <symbol id="back-jade" viewBox="0 0 72 96">
       <rect x="4" y="4" rx="6" width="64" height="88" fill="none" stroke="currentColor" strokeWidth="1.5"/>
       <path fill="none" stroke="currentColor" strokeWidth="2" d="M23 73Q22 44 49 23M27 54Q41 44 49 48"/>
       <path fill="currentColor" d="M38 36Q14 23 16 18Q32 16 38 36M36 38Q46 21 58 34Q53 39 36 38M28 49Q10 43 15 27Q26 29 28 49M37 49Q54 44 59 61Q46 62 37 49M34 51Q47 60 36 73Q30 64 34 51"/>
     </symbol>
+    <symbol id="back-amber" viewBox="0 0 72 96">
+      <g fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="5" y="5" width="62" height="86" rx="7"/>
+        <path d="M36 7V25M23 25H49M23 63H49M36 63V84M32 70V82M40 70V82"/>
+        <ellipse cx="36" cy="44" rx="24" ry="19"/>
+        <ellipse cx="36" cy="44" rx="14" ry="19"/>
+      </g>
+      <path fill="currentColor" d="M26 21H46V26H26ZM26 62H46V67H26ZM36 29L42 44L36 59L30 44Z"/>
+    </symbol>
+    <symbol id="back-plum" viewBox="0 0 72 96">
+      <rect x="5" y="5" width="62" height="86" rx="7" strokeWidth="2" stroke="currentColor" fill="none"/>
+      <path fill="none" stroke="currentColor" strokeWidth="2" d="M36 11L40 17L36 23L32 17ZM36 73L40 79L36 85L32 79Z"/>
+      {[0,1,2,3,4].map(n=><path key={n} transform={'rotate('+n*72+' 36 48)'} d="M36 43C16 23 54 23 36 43" fill="currentColor"/>)}
+      <circle cx="36" cy="48" r="3.5" fill="currentColor"/>
+    </symbol>
+    <symbol id="back" viewBox="0 0 72 96"><use href={'#back-'+back} width="72" height="96"/></symbol>
   </defs></svg>
 }
 

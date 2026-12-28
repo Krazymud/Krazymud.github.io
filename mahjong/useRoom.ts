@@ -3,9 +3,18 @@ import { actor, deal, play, type Move, type Table } from './game'
 import { practice, type Command, type RoomView, type Session } from './protocol'
 import type { Mode } from './rules'
 import { suggest } from './strategy'
+import { progress, returnNotice, type Progress } from './returnNotice'
 
 const endpoint = import.meta.env.VITE_MAHJONG_API_URL || '/mahjong/api'
 const key = 'zhujian.mahjong.seat.v1'
+const progressKey = 'zhujian.mahjong.progress.v1'
+
+function restoreProgress(): Progress | null {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(progressKey) ?? 'null')
+    return Number.isSafeInteger(data?.count) && Number.isSafeInteger(data?.discards) ? data : null
+  } catch { return null }
+}
 
 function restore(): Session | null {
   try {
@@ -17,7 +26,10 @@ function restore(): Session | null {
 function save(value: Session | null) {
   try {
     if (value) sessionStorage.setItem(key, JSON.stringify(value))
-    else sessionStorage.removeItem(key)
+    else {
+      sessionStorage.removeItem(key)
+      sessionStorage.removeItem(progressKey)
+    }
   } catch { /* Private browsing may disable session storage. */ }
 }
 
@@ -43,13 +55,17 @@ async function request(command: Command, session?: Session | null, lifetime?: Ab
   return result
 }
 
-export function useRoom() {
+export function useRoom(avatar?: number) {
   const [local, setLocal] = useState<Table | null>(null)
   const [remote, setRemote] = useState<RoomView | null>(null)
   const [session, setSession] = useState(restore)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [retrying, setRetrying] = useState(false)
+  const [recap, setRecap] = useState('')
+  const [initial] = useState(restoreProgress)
+  const previous = useRef(initial)
+  const returning = useRef(!!session)
   const working = useRef(false)
   const seq = useRef(0)
 
@@ -60,7 +76,31 @@ export function useRoom() {
     setRemote(null)
     setLocal(null)
     setRetrying(false)
+    setRecap('')
+    previous.current = null
+    returning.current = false
   }
+
+  function accept(room: RoomView | null) {
+    if (room && !document.hidden) {
+      const update = returnNotice(room, previous.current, returning.current)
+      if (update) setRecap(update)
+      returning.current = false
+      const now = progress(room)
+      if (!room.members?.[room.you]?.auto && (now.code !== previous.current?.code || now.count !== previous.current?.count)) {
+        previous.current = now
+        try { sessionStorage.setItem(progressKey, JSON.stringify(now)) } catch { /* Optional. */ }
+      }
+    }
+    setRemote(room)
+    setRetrying(false)
+  }
+
+  useEffect(() => {
+    if (!recap) return
+    const id = setTimeout(() => setRecap(''), 4800)
+    return () => clearTimeout(id)
+  }, [recap])
 
   useEffect(() => {
     if (!session) return
@@ -73,8 +113,7 @@ export function useRoom() {
         try {
           const { room } = await request({ op: 'poll' }, session, signal)
           if (!signal.aborted && stamp === seq.current) {
-            setRemote(room)
-            setRetrying(false)
+            accept(room)
           }
         } catch (err) {
           if (signal.aborted) return
@@ -83,10 +122,13 @@ export function useRoom() {
             setNotice(err.message)
             return
           }
-          if (stamp === seq.current) setRetrying(true)
+          if (stamp === seq.current) {
+            returning.current = true
+            setRetrying(true)
+          }
         }
       }
-      if (!signal.aborted) timer = setTimeout(() => poll(signal), document.hidden ? 4500 : 650)
+      if (!signal.aborted) timer = setTimeout(() => poll(signal), 650)
     }
 
     // WebKit can refuse a new cross-origin fetch between beforeunload and
@@ -97,19 +139,35 @@ export function useRoom() {
       loop = null
     }
     function resume() {
-      if (loop) return
+      if (loop || document.hidden) return
       loop = new AbortController()
       void poll(loop.signal)
     }
+    function away() {
+      returning.current = true
+      pause()
+    }
+    function visibility() {
+      if (document.hidden) away()
+      else resume()
+    }
+    function reconnect() { pause(); resume() }
+    function offline() { setRetrying(true); away() }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('online', reconnect)
+    window.addEventListener('offline', offline)
     window.addEventListener('beforeunload', pause)
-    window.addEventListener('pagehide', pause)
+    window.addEventListener('pagehide', away)
     window.addEventListener('pageshow', resume)
     resume()
     return () => {
       pause()
       window.removeEventListener('beforeunload', pause)
-      window.removeEventListener('pagehide', pause)
+      window.removeEventListener('pagehide', away)
       window.removeEventListener('pageshow', resume)
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('offline', offline)
+      document.removeEventListener('visibilitychange', visibility)
     }
   }, [session])
 
@@ -138,8 +196,8 @@ export function useRoom() {
         setSession(result.session)
         if (location.search) history.replaceState(null, '', location.pathname)
       }
-      setRemote(result.room)
-      setRetrying(false)
+      if (command.op === 'auto' && !command.enabled) returning.current = true
+      accept(result.room)
     } catch (err) {
       if (command.op !== 'leave') {
         setNotice(err instanceof RequestError ? err.message : session
@@ -153,8 +211,12 @@ export function useRoom() {
   }
 
   const room = local ? practice(local) : remote
+  if (local && room && avatar !== undefined) {
+    room.members[avatar].avatar = 0
+    room.members[0].avatar = avatar
+  }
   return {
-    room, busy, notice, setNotice, retrying, reset, connecting: !!session && !remote,
+    room, busy, notice, setNotice, retrying, reset, recap, connecting: !!session && !remote,
     solo: (mode: Mode) => { setNotice(''); setLocal(deal(mode)) },
     send,
     act: (move: Move) => room && send({ op: 'play', version: room.version, move }),

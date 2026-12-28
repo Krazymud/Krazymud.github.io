@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { combine, patterns, type Pattern } from './patterns'
-import { score, sequences, type Meld, type Mode } from './rules'
+import { score, type Meld, type Mode } from './rules'
 
 function tiles(spec: string) {
   return Array.from(spec.matchAll(/([1-9]+)([mpsz])/g)).flatMap(([, numbers, suit]) =>
@@ -75,10 +75,9 @@ describe('三种玩法', () => {
     expect(judge('1112345678999m5z', 'red')?.points).toBe(24)
     expect(judge('111222333444m55z', 'red')?.wild).toHaveLength(2)
   })
-  it('顺子不得跨门或包含字牌，允许同一张牌的多种吃法', () => {
-    expect(sequences([7, 8], 9)).toEqual([])
-    expect(sequences([27, 28], 29)).toEqual([])
-    expect(sequences([1, 2, 4, 5], 3)).toEqual([1, 2, 3])
+  it('手里的顺子不得跨门或包含字牌，副露不接受顺子', () => {
+    expect(judge('89m1234p123789s11z')).toBeNull()
     expect(judge('123m456p789s12344z')).toBeNull()
+    expect(judge('456p789s11122z', 'classic', true, [{kind:'碰',tiles:[0,1,2]}])).toBeNull()
   })
 })

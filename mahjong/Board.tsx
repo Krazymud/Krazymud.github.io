@@ -20,6 +20,7 @@ interface Props {
   act: (move: Move) => void
   next: () => void
   leave: () => void
+  takeBack: () => void
   options: Options
   sound: TableSound
 }
@@ -29,11 +30,14 @@ function Profile({ room, seat }: { room: RoomView; seat: number }) {
   const t = room.table!
   const member = room.members[seat]
   const position = wind(t, seat)
+  const managed = member.auto || member.status === 'away'
   return <div className={'profile' + (!t.result && t.turn === seat ? ' active' : '')}>
-    <div className="portrait"><Avatar seat={seat}/><b className={position ? '' : 'dealer'}>{winds[position]}</b></div>
+    <div className="portrait"><Avatar seat={member.avatar ?? seat}/><b className={position ? '' : 'dealer'}>{winds[position]}</b>
+      {managed && <span className="auto-badge" aria-label="电脑托管中">托</span>}
+    </div>
     <div className="profile-text">
       <strong>{seat === room.you ? '你' : member.name}</strong>
-      <small><span className="role">{member.status === 'bot' ? '电脑 · ' : member.status === 'away' ? '托管 · ' : ''}</span>{signed(t.points[seat])} 分</small>
+      <small><span className="role">{member.status === 'bot' ? '电脑 · ' : managed ? '托管 · ' : ''}</span>{signed(t.points[seat])} 分</small>
     </div>
   </div>
 }
@@ -56,9 +60,7 @@ function Center({ t, you }: { t: GameView; you: number }) {
   </div>
 }
 
-function MoveLabel({ move, multiple }: { move: Move; multiple: boolean }) {
-  if (move.kind === '吃' && multiple) return <>吃 <span className="sequence">
-    {[0,1,2].map(i => <Piece key={i} f={move.first + i}/>)}</span></>
+function MoveLabel({ move }: { move: Move }) {
   if ('tile' in move) return <>{move.kind} {tileName(move.tile)}</>
   return <>{move.kind}</>
 }
@@ -70,15 +72,15 @@ type HandProps = Props & {
   flash: Flash | null
 }
 
-function Hand({ room, busy, act, options, picked, select, mark, flash }: HandProps) {
+function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack }: HandProps) {
   const t = room.table!
+  const managed = room.members[room.you].auto && !t.result
   const { hand, melds } = t.players[room.you]
   const [suggested, setSuggested] = useState(false)
   const [warning, warn] = useState('')
   const press = useRef<{ x: number; y: number; index: number } | null>(null)
   const choices = t.choices.filter(m => m.kind !== '打')
   const canDiscard = t.choices.some(m => m.kind === '打')
-  const multiple = choices.filter(m => m.kind === '吃').length > 1
   const last = t.history.at(-1)
   const highlight = t.offer?.tile ?? (canDiscard && picked >= 0 ? hand[picked] : undefined)
   const seen = publicCounts(t, room.you)
@@ -115,7 +117,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash }: HandPro
     warn('')
     select(discard(hand, melds, visibleTiles(t, room.you), t.mode).index)
   }
-  const status = t.result ? '本局结束' : t.offer && t.turn === room.you
+  const status = t.result ? '本局结束' : managed ? '电脑托管中' : t.offer && t.turn === room.you
     ? <><span className="actor-name">{room.members[t.active].name}</span>{t.offer.rob ? ' 补杠 ' : ' 打出 '}{tileName(t.offer.tile)}</>
     : canDiscard ? picked >= 0 ? '已选 ' + tileName(hand[picked]) : '轮到你出牌'
     : room.members[t.turn].name + (t.offer ? ' 正在回应' : ' 正在出牌')
@@ -132,12 +134,13 @@ function Hand({ room, busy, act, options, picked, select, mark, flash }: HandPro
         {!t.result && room.seconds !== null && t.turn === room.you && <span className="ticker">{room.seconds}s</span>}
       </div>
       <div className="options">
+        {managed && <button className="primary discard" disabled={busy} onClick={takeBack}>接管</button>}
         {canDiscard && options.assist && <button className="text-btn hint" disabled={busy} onClick={hint}><Icon name="tip"/>提示</button>}
         {!!choices.length && <div className="calls" role="group" aria-label="可选操作">
           {choices.map((m, i) => <button key={i} disabled={busy}
             data-confirm={warning === JSON.stringify(m)}
             className={m.kind === '过' ? 'secondary' : m.kind === '胡' ? 'win-btn' : 'primary'} onClick={() => commit(m)}>
-            <MoveLabel move={m} multiple={multiple}/>
+            <MoveLabel move={m}/>
           </button>)}
         </div>}
         {canDiscard && <button className="primary discard" disabled={picked < 0 || busy}
@@ -220,6 +223,12 @@ export function Board(props: Props) {
   const last = t.history.at(-1)
   const action = flash?.action
   return <main className="table">
+    <div className="table-frame" aria-hidden="true">
+      {['tl','tr','bl','br'].map(corner => <svg key={corner} className={corner} viewBox="0 0 110 90">
+        <path d="M6 86V33H23V13H42V5H105M12 74V41H31V21H57V11H89M32 44H43V33H32ZM51 27Q74 32 79 20M24 50Q30 65 19 71"/>
+        <path fill="currentColor" stroke="none" d="M16 12l7 -6 -7 -5 -6 5Zm46 28q13 -9 25 -3 -13 5 -25 3M32 53q4 14 0 20 -9 -10 0 -20"/>
+      </svg>)}
+    </div>
     <section className="stage">
       <Center t={t} you={you}/>
       {seats.map(pos => {

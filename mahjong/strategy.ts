@@ -75,10 +75,8 @@ function target(hand: Tile[], melds: Meld[], mode: Mode) {
     best = Math.min(6 - n.reduce((sum, count) => sum + Math.floor(count / 2), 0),
       13 - terminals.filter(tile => n[tile]).length - Number(terminals.some(tile => n[tile] >= 2)))
   }
-  if (!melds.some(m => m.kind === '吃')) {
-    const sets = melds.length + n.filter(c => c >= 3).length
-    best = Math.min(best, 8 - sets * 2 - Math.min(5 - sets, n.filter(c => c === 2).length))
-  }
+  const sets = melds.length + n.filter(c => c >= 3).length
+  best = Math.min(best, 8 - sets * 2 - Math.min(5 - sets, n.filter(c => c === 2).length))
   for (let suit = 0; suit < 3; suit++) {
     const fits = (tile: Tile) => tile >= 27 || Math.floor(tile / 9) === suit
     if (melds.every(m => fits(m.tiles[0]))) best = Math.min(best, distance(hand.filter(fits), melds.length))
@@ -127,10 +125,8 @@ export function suggest(t: Table): Move {
   let best = target(hand, melds, t.mode)
   let choice: Move = { kind: '过' }
   for (const move of options) {
-    if (move.kind !== '吃' && move.kind !== '碰' && move.kind !== '明杠') continue
-    const used = move.kind === '吃'
-      ? [move.first, move.first + 1, move.first + 2].filter(f => f !== tile)
-      : Array<Tile>(move.kind === '碰' ? 2 : 3).fill(tile)
+    if (move.kind !== '碰' && move.kind !== '明杠') continue
+    const used = Array<Tile>(move.kind === '碰' ? 2 : 3).fill(tile)
     const rest = hand.slice()
     for (const f of used) rest.splice(rest.indexOf(f), 1)
     const away = target(rest, [...melds, { kind: move.kind, tiles: [tile, ...used] }], t.mode)

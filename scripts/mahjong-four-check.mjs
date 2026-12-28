@@ -68,6 +68,11 @@ async function join(page, code) {
   await page.locator('.seating').waitFor()
 }
 
+async function ready(page) {
+  await page.getByRole('button', { name:'准备', exact:true }).click()
+  await page.getByRole('button', { name:'取消准备', exact:true }).waitFor()
+}
+
 async function leave(page) {
   await page.getByLabel('离开牌桌').click()
   await page.getByText('确认离开').click()
@@ -104,6 +109,13 @@ try {
   const code = await create(host)
   await join(guest, code)
   await host.locator('.seat.online').nth(1).waitFor()
+  assert(await host.getByText('开始对局').isDisabled())
+  await ready(guest)
+  await host.getByText('已就绪 2 人 · 电脑补位 2 人').waitFor()
+  await guest.getByText('取消准备').click()
+  await host.getByText('待 1 人准备 · 电脑补位 2 人').waitFor()
+  assert(await host.getByText('开始对局').isDisabled())
+  await ready(guest)
   await host.getByText('开始对局').click()
   for (const page of pages) {
     await page.locator('.table').waitFor()
@@ -113,6 +125,7 @@ try {
   const before = await guest.locator('.hand-tile').evaluateAll(l => l.map(b => b.ariaLabel))
   await guest.reload()
   await guest.locator('.table').waitFor()
+  await guest.getByText(/已回到南家/).waitFor()
   assert.deepEqual(await guest.locator('.hand-tile').evaluateAll(l => l.map(b => b.ariaLabel)), before)
   await host.getByText('提示', { exact: true }).click()
   await host.getByText('出牌', { exact: true }).click()
@@ -124,8 +137,12 @@ try {
 
   const fourCode = await create(host)
   pages.push(await player(844, 390, '/mahjong?room=' + fourCode), await player(320, 568, '/mahjong/index.html'))
-  for (const page of pages.slice(1)) await join(page, fourCode)
+  for (const page of pages.slice(1)) {
+    await join(page, fourCode)
+    await ready(page)
+  }
   await host.locator('.seat.online').nth(3).waitFor()
+  await host.getByText('已就绪 4 人 · 四人满座').waitFor()
   await host.getByText('开始对局').click()
   for (const page of pages) {
     await page.locator('.table').waitFor()
@@ -138,6 +155,7 @@ try {
     let acted = false
     for (const page of pages) {
       const choice = await page.evaluate(() => {
+        if ([...document.querySelectorAll('.calls button')].some(b=>b.textContent.includes('吃'))) throw Error('Forbidden chow')
         const button = label => [...document.querySelectorAll('.options button:enabled')].find(b => b.textContent === label)
         if (document.querySelector('.result-layer')) return ''
         const target = button('胡') || button('过') || button('提示')

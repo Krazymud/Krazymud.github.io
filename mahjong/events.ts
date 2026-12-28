@@ -11,11 +11,11 @@ export type Cue = {
 }
 
 // Voice slots 0..33 are the 34 face IDs in rules.ts.
-const voices = { 吃: 34, 碰: 35, 明杠: 36, 胡: 37, 自摸: 38, 抢杠胡: 39, 流局: 40, 暗杠: 41, 补杠: 42 }
+const voices = { 碰: 35, 明杠: 36, 胡: 37, 自摸: 38, 抢杠胡: 39, 流局: 40, 暗杠: 41, 补杠: 42 }
 
 export function sourceOf(history: Event[], index: number) {
   const current = history[index]
-  if (!current || !['吃', '碰', '明杠', '胡'].includes(current.kind)) return undefined
+  if (!current || !['碰', '明杠', '胡'].includes(current.kind)) return undefined
   const prev = history[index - 1]
   if (prev?.kind === '打' && prev.tile === current.tile && prev.seat !== current.seat) return prev.seat
   return undefined
@@ -38,7 +38,7 @@ export function nextCue(before: Table, after: Table): Cue | null {
     return { action, from: method === '自摸' ? undefined : after.active, call, effect: 4 }
   }
   return {
-    action, draw, call: voices[action.kind], effect: action.kind === '吃' || action.kind === '碰' ? 2 : 3,
+    action, draw, call: voices[action.kind], effect: action.kind === '碰' ? 2 : 3,
     from: sourceOf(after.history, after.history.length - 1),
   }
 }

@@ -12,13 +12,13 @@ it('does not replay snapshots or announce a draw as a discard', () => {
   expect(nextCue(initial,{ ...next, dealer:1 })).toBeNull()
 })
 
-it('coalesces multiple updates and identifies the discard source for chow and pung', () => {
-  for (const kind of ['吃','碰','明杠'] as const) {
+it('coalesces updates and identifies the source of pungs and exposed kongs', () => {
+  for (const kind of ['碰','明杠'] as const) {
     const table = view(deal('classic'),0)
     const after = structuredClone(table)
     after.history.push({seat:1,kind:'打',tile:7},{seat:2,kind,tile:7})
     expect(sourceOf(after.history,1)).toBe(1)
-    expect(nextCue(table,after)).toMatchObject({ action:{kind,seat:2}, from:1, call: {吃:34,碰:35,明杠:36}[kind] })
+    expect(nextCue(table,after)).toMatchObject({ action:{kind,seat:2}, from:1, call: {碰:35,明杠:36}[kind] })
   }
 })
 

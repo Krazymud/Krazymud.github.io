@@ -10,12 +10,14 @@ import { Modal } from './Modal'
 import { switches, useTableOptions, type Options } from './useTableOptions'
 import { sourceOf } from './events'
 import { Board } from './Board'
+import { Gallery, PortraitPicker, scenes, useAppearance } from './Appearance'
 import type { RoomView } from './protocol'
 import bamboo from './bamboo.svg'
 import './style.css'
 import './landscape.css'
 import './wideTable.css'
 import './play.css'
+import './studio.css'
 
 type Client = ReturnType<typeof useRoom>
 const descriptions = {
@@ -25,7 +27,9 @@ const descriptions = {
 }
 const faces = { classic: 18, big: 32, red: 31 }
 
-function Lobby({ client, display }: { client: Client; display: ReturnType<typeof useDisplay> }) {
+function Lobby({ client, display, avatar, pick }: {
+  client: Client; display: ReturnType<typeof useDisplay>; avatar?: number; pick: () => void
+}) {
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room')?.match(/^\d{6}$/)?.[0] ?? '')
   const [join, setJoin] = useState(!!code)
   const [mode, setMode] = useState<Mode>('classic')
@@ -36,13 +40,16 @@ function Lobby({ client, display }: { client: Client; display: ReturnType<typeof
       e.preventDefault()
       if (client.busy) return
       void display.enter()
-      void client.send(join ? { op: 'join', code, name } : { op: 'create', name, mode })
+      void client.send(join ? { op: 'join', code, name, avatar } : { op: 'create', name, mode, avatar })
     }}>
       <div className="tabs">
         {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={join === value}
           onClick={() => { setJoin(value); client.setNotice('') }}>{value ? '加入房间' : '创建房间'}</button>)}
       </div>
-      <label className="field"><Icon name="person"/>
+      <div className="field">
+        <button type="button" className="pick-avatar" aria-label="选择头像" title="选择头像" onClick={pick}>
+          <Avatar seat={avatar ?? 0}/><Icon name="plus"/>
+        </button>
         <input placeholder="昵称（选填）" aria-label="昵称" value={name} maxLength={8} autoComplete="off" enterKeyHint="done"
           onKeyDown={e => {
             if (display.phone && e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -50,12 +57,12 @@ function Lobby({ client, display }: { client: Client; display: ReturnType<typeof
               e.currentTarget.blur()
             }
           }} onChange={e => setName(e.target.value)}/>
-      </label>
+      </div>
       {join ? <label className="join-code">
         <strong>输入好友的房间号</strong>
         <input inputMode="numeric" aria-label="六位房间号" maxLength={6} value={code} placeholder="000000" autoComplete="off"
           onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/>
-        <span>六位数字，入座后由房主开局</span>
+        <span>入座后点「准备」，由房主开局</span>
       </label> : <fieldset>
         <legend>选择玩法</legend>
         {modes.map(m => <label key={m} className={'variant' + (m === mode ? ' chosen' : '')}>
@@ -80,32 +87,51 @@ function Lobby({ client, display }: { client: Client; display: ReturnType<typeof
 
 function Waiting({ room, client }: { room: RoomView; client: Client }) {
   const [copied, setCopied] = useState(false)
+  const url = location.origin + '/mahjong?room=' + room.code
+  const host = room.owner === room.you
+  const guests = room.members.filter((v,i) => i !== room.owner && v.status !== 'open')
+  const pending = guests.filter(m => !m.ready || m.status === 'away').length
+  const bots = 3 - guests.length
+  const ready = room.members[room.you].ready
   async function copy() {
     try {
-      await navigator.clipboard.writeText(location.origin + '/mahjong?room=' + room.code)
+      await navigator.clipboard.writeText(url)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch { client.setNotice('请直接把六位房间号告诉好友。') }
   }
+  async function share() {
+    try {
+      await navigator.share({title:'竹间雀馆', text:titles[room.mode] + ' · 房间号 ' + room.code, url})
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) client.setNotice('请点「复制邀请」分享房间链接。')
+    }
+  }
   return <main className="waiting">
     <section className="panel">
       <p className="eyebrow">{titles[room.mode]} · 四人桌</p>
-      <h1>等待好友入座</h1>
+      <h1>{pending ? '等待好友准备' : bots === 3 ? '邀请好友入座' : '好友已准备'}</h1>
       <div className="invite">
         <span>房间号</span><strong>{room.code}</strong>
         <button className="text-btn" onClick={copy}><Icon name={copied ? 'check' : 'copy'}/>{copied ? '已复制' : '复制邀请'}</button>
+        {!!navigator.share && <button className="text-btn" aria-label="分享邀请" onClick={share}><Icon name="share"/></button>}
       </div>
       <div className="seating">
         {room.members.map((member, i) => <div key={i} className={'seat ' + member.status}>
-          <div className="portrait">{member.status === 'open' ? <Icon name="person"/> : <Avatar seat={i}/>}<b>{winds[i]}</b></div>
+          <div className="portrait">{member.status === 'open' ? <Icon name="person"/> : <Avatar seat={member.avatar ?? i}/>}<b>{winds[i]}</b></div>
           <strong>{member.status === 'open' ? '空位' : member.name}</strong>
-          <small>{member.status === 'open' ? '开局电脑补位' : member.status === 'away' ? '暂离' :
-            [i === room.you && '你', i === room.owner && '房主'].filter(Boolean).join(' · ') || '已入座'}</small>
+          <small className={member.ready ? 'is-ready' : ''}>{member.status === 'open' ? '等待入座' : member.status === 'away' ? '暂离 · 保留座位' :
+            (i === room.you ? '你 · ' : '') + (i === room.owner ? '房主' : member.ready ? '已准备' : '未准备')}</small>
         </div>)}
       </div>
-      {room.you === room.owner
-        ? <button className="primary full" disabled={client.busy} onClick={() => client.send({ op: 'start', version: room.version })}>开始对局<Icon name="arrow"/></button>
-        : <p>已入座，等待房主开局</p>}
+      <div className="ready-controls">
+        <p role="status">{pending ? '待 ' + pending + ' 人准备' : '已就绪 ' + (4-bots) + ' 人'} · {bots ? '电脑补位 ' + bots + ' 人' : '四人满座'}</p>
+        {host
+          ? <button className="primary full" disabled={client.busy || client.retrying || pending>0}
+              onClick={() => client.send({ op: 'start', version: room.version })}>开始对局<Icon name="arrow"/></button>
+          : <button className={(ready ? 'secondary' : 'primary') + ' full'} disabled={client.busy || client.retrying}
+              onClick={() => client.send({op:'ready',ready:!ready})}>{ready ? '取消准备' : '准备'}<Icon name="check"/></button>}
+      </div>
     </section>
   </main>
 }
@@ -138,9 +164,9 @@ function Guide() {
     <p>共 136 张牌，庄家先打。按东、南、西、北顺序摸打。点选手牌，按「出牌」打出。默认再点同张会取消选择，关闭防误触可连点出牌。四组顺子或刻子加一对将，七对、十三幺也能胡。</p>
     <p>打出带「听」的牌可进入听牌。选牌后点听牌条看详情。「未见」扣除了你的手牌、牌河和看得见的副露，包含其他人手中未公开的牌。仅自摸的牌不能接炮。实战辅助和音效可在对局设置里关闭。</p>
     {modes.map(m => <p key={m}><strong>{titles[m]}</strong>　{descriptions[m]}。</p>)}
-    <p>红中变保留风牌和发白。红中在胡牌时可替任意牌，吃碰杠用原牌。按可成立的最高分结算。</p>
-    <h3>吃碰杠与胜负</h3>
-    <p>只能吃上家的牌。胡优先于碰、杠，最后是吃。同级按出牌者的下家起顺序取最近一人。杠后补摸，可抢补杠。最后一张只可胡，无人胡则流局。</p>
+    <p>红中变保留风牌和发白。红中在胡牌时可替任意牌，碰杠用原牌。按可成立的最高分结算。</p>
+    <h3>碰杠与胜负</h3>
+    <p>三种玩法均不允许吃牌，手里的牌仍可组成顺子。只有大牌（碰碰胡 2.5 分起）能接炮或抢杠胡。胡优先于碰、杠。同级按出牌者的下家起顺序取最近一人。杠后补摸，可抢补杠。最后一张只可胡，无人胡则流局。</p>
     <p>自摸由另外三家各付一份，接炮或抢杠由出牌者付一份。流局不计分。每局结束后轮庄，四局后再开一桌清零。</p>
     <h3>番型与分数</h3>
     <p>以主番型所在行列出的项目叠加，取最高总分。鸡胡指无其他番型。七对中一、二、三组四张分别计龙七对、双龙七、三龙七，四张可兼算三元或四喜。</p>
@@ -152,16 +178,19 @@ function Guide() {
       </td></tr>)}</tbody>
     </table>
     <h3>好友联机</h3>
-    <p>开局前好友凭房间号入座，空位由电脑补齐。出牌限时 45 秒，回应限时 15 秒。超时或断线时电脑代打，回到原标签页可以接管。主动离桌会让出座位。</p>
+    <p>凭房号或链接入座，所有好友点「准备」后由房主开局。空位由电脑补齐。离开页面 20 秒后座位暂离，房主暂离时由在线好友接任。开局前暂离会取消准备，90 秒未返回会释放座位。</p>
+    <p>出牌限时 45 秒，回应限时 15 秒。超时或暂离时由电脑代打。回到原标签页自动同步。也可在对局设置里主动托管，点「接管」恢复手动，下一局自动解除。主动离桌会让出座位。</p>
   </div>
 }
 
 function App() {
-  const client = useRoom()
+  const appearance = useAppearance()
+  const {scene,back,avatar}=appearance.style
+  const client = useRoom(avatar)
   const display = useDisplay()
   const prefs = useTableOptions()
   const { room, busy, notice, setNotice } = client
-  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | null>(null)
+  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | '牌桌装扮' | '选择头像' | null>(null)
   const close = () => setModal(null)
   useEffect(() => {
     if (!notice) return
@@ -169,12 +198,17 @@ function App() {
     return () => clearTimeout(id)
   }, [notice, setNotice])
   const table = room?.table
+  const auto = !!room?.members[room.you].auto
+  function toggleAuto() {
+    close()
+    void client.send({op:'auto',enabled:!auto})
+  }
   return <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}
     data-motion={prefs.options.motion ? 'auto' : 'off'} onPointerDownCapture={prefs.unlock} onKeyDownCapture={prefs.unlock}
     onClickCapture={prefs.unlock}>
-    <div className={'app' + (table ? ' playing' : '')}>
-    <TileLibrary/>
-    <Scenery/>
+    <div className={'app' + (table ? ' playing' : '')} data-scene={scene} data-back={back}>
+    <TileLibrary back={back}/>
+    <Scenery src={scenes[scene].image}/>
     <header className="top">
       {room ? <div className="room-heading">
         <button className="text-btn" aria-label="离开牌桌" onClick={() => setModal('离开牌桌')}><Icon name="exit"/></button>
@@ -183,18 +217,29 @@ function App() {
       <nav>
         {table && <button className="text-btn" onClick={() => setModal('对局记录')}><Icon name="list"/>记录</button>}
         <button className="text-btn" onClick={() => setModal('玩法与番表')}><Icon name="book"/>玩法<span>与番表</span></button>
+        {!table && <button className="text-btn decor-btn" aria-label="牌桌装扮" onClick={()=>setModal('牌桌装扮')}><Icon name="scene"/>装扮</button>}
         {display.phone && <button className="text-btn display-button" aria-label="屏幕设置" onClick={() => setModal('屏幕设置')}><Icon name="screen"/>屏幕</button>}
         <button className="text-btn settings-btn" aria-label="对局设置" title="对局设置" onClick={() => setModal('对局设置')}><Icon name="settings"/></button>
       </nav>
     </header>
-    {room ? table ? <Board room={room} busy={busy} act={client.act} options={prefs.options} sound={prefs.sound}
+    {room ? table ? <Board room={room} busy={busy || client.retrying} act={client.act} options={prefs.options} sound={prefs.sound}
+      takeBack={toggleAuto}
       next={() => client.send({ op: 'next', version: room.version })} leave={() => client.send({ op: 'leave' })}/>
       : <Waiting client={client} room={room}/> : client.connecting
         ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
           <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
-        : <Lobby client={client} display={display}/>}
+        : <Lobby client={client} display={display} avatar={avatar} pick={()=>setModal('选择头像')}/>}
     {modal && <Modal title={modal} close={close}>
-      {modal === '对局设置' ? <Settings prefs={prefs}/> : modal === '屏幕设置' ? <div className="display-settings">
+      {modal === '选择头像' ? <PortraitPicker appearance={appearance} close={close}/>
+      : modal === '牌桌装扮' ? <Gallery appearance={appearance}/>
+      : modal === '对局设置' ? <>
+        <div className="room-tools">
+          <button className="secondary" onClick={()=>setModal('牌桌装扮')}><Icon name="scene"/>牌桌装扮</button>
+          {room?.code && table && !table.result && <button className="secondary" disabled={busy || client.retrying}
+            onClick={toggleAuto}>{auto ? '接管牌局' : '交给电脑托管'}</button>}
+        </div>
+        <Settings prefs={prefs}/>
+      </> : modal === '屏幕设置' ? <div className="display-settings">
         <div className="directions">
           {(Object.keys(layouts) as Array<keyof typeof layouts>).map(key => <button key={key}
             className={display.layout === key ? 'primary' : 'secondary'} aria-pressed={display.layout === key}
@@ -208,6 +253,11 @@ function App() {
           {display.fullscreen ? '退出全屏' : '进入全屏'}
         </button>}
       </div> : modal === '玩法与番表' ? <Guide/> : modal === '对局记录' ? <div className="log">
+        {room?.code && <p>房主　{room.members[room.owner].name}{room.owner === room.you ? '（你）' : ''}</p>}
+        {!!room?.automatic?.count && <details className="auto-log"><summary>我的托管记录 · 共 {room.automatic.count} 次</summary>
+          <small>本桌最近六次代操作</small>
+          {room.automatic.recent.slice().reverse().map(step=><p key={step.id}>电脑代选　{step.kind} {step.tile!==undefined && tileName(step.tile)}</p>)}
+        </details>}
         {table?.history.slice().reverse().map(({ kind, seat, tile }, i) => {
           const source = kind === '胡' ? table.active : sourceOf(table.history, table.history.length - 1 - i)
           return <p key={i}>
@@ -223,6 +273,7 @@ function App() {
           <button className="primary" disabled={busy} onClick={() => { close(); void client.send({ op: 'leave' }) }}>确认离开</button></div>
       </>}
     </Modal>}
+    {client.recap && table && !notice && !client.retrying && <div className="return-note" role="status">{client.recap}</div>}
     {(notice || client.retrying) && <div className="toast" role="status" onClick={() => setNotice('')}>{notice || '连接中断，正在重连…'}</div>}
     </div>
   </div>

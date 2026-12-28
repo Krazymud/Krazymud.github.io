@@ -132,8 +132,6 @@
     border: 1px solid #e8c5828f; background: #062821f5; box-shadow: 0 4px 14px #001b1999;
   }
   .calls button { padding: 0 15px; min-width: 52px; min-height: 42px; font-size: 17px }
-  .calls button:has(.sequence) { gap: 5px; padding: 0 8px; font-size: 14px }
-  .calls .sequence .piece { width: 17px }
   .calls .secondary { margin-left: 4px }
   .result-layer { padding: 6px 12px }
   .result {
@@ -163,8 +161,6 @@
   .actor-name { max-width: 3em }
   .calls { padding: 4px; gap: 4px }
   .calls button { min-width: 42px; min-height: 39px; padding-inline: 9px }
-  .calls button:has(.sequence) { padding-inline: 6px; gap: 3px }
-  .calls .sequence .piece { width: 15px }
   .dock:has(.calls) { padding-top: 61px }
 }
 

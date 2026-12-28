@@ -4,8 +4,6 @@
   background: radial-gradient(ellipse at 50% 47%,#21634f,#134b3d 53%,#062e27 95%);
 }
 .playing .top { padding: 0 3.5vw }
-.playing .land { opacity: .3 }
-.playing .branch { opacity: .22 }
 .room-heading { gap: 18px }
 .room-heading .text-btn { font-size: 20px; color: var(--gold) }
 .room-heading b { font: bold 21px var(--serif); color: #ffe6b5; letter-spacing: .07em }
@@ -46,7 +44,7 @@
   flex-direction: row; text-align: left; gap: 12px; left: calc(50% - var(--rack-size) * 7.6 - 12px);
   top: calc(var(--top-gap) + var(--rack-size) * .62); transform: translate(-100%, -50%)
 }
-.rack, .hand, .set, .winning-hand, .sequence { display: flex; align-items: flex-end; justify-content: center; gap: var(--space) }
+.rack, .hand, .set, .winning-hand { display: flex; align-items: flex-end; justify-content: center; gap: var(--space) }
 .rack { top: 50%; gap: 2px; transform-origin: center; user-select: none }
 .rack > span { flex: none; width: var(--rack-size) }
 .side-1 .rack { left: calc(100% - var(--offset)); transform: translate(-50%, -50%) rotate(-90deg) }
@@ -98,7 +96,7 @@
   display: grid; grid-template-columns: repeat(6, var(--river-size)); gap: 4px 2px;
   width: max-content; transform: translateX(-50%);
 }
-.river .piece, .set .piece, .winning-hand .piece, .sequence .piece {
+.river .piece, .set .piece, .winning-hand .piece {
   box-shadow: inset 0 -1px 1px #c5ae83,0 1.6px #af9365,0 3px 3px #04221abd;
 }
 .recent { position: relative; animation: place .18s ease-out }
@@ -119,8 +117,6 @@
 .options .hint { margin-right: 9px }
 .options .discard { min-width: 105px; font-size: 18px }
 .win-btn { background: #c54c33; color: #ffefc6; border: 1px solid #eab56e }
-.sequence .piece { width: 18px }
-.sequence { gap: 1px }
 .hand { width: 100%; min-height: calc(var(--mine) / .746); user-select: none }
 .hand-tile { width: var(--mine); position: relative; flex: none; border-radius: 10% }
 .hand-tile.drawn { margin-left: calc(var(--mine) * .24) }

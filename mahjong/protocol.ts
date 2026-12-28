@@ -3,16 +3,27 @@ import { names, seats, type Mode } from './rules.ts'
 
 export interface Session { code: string; token: string }
 export type Command =
-  | { op: 'create'; mode: Mode; name: string }
-  | { op: 'join'; code: string; name: string }
+  | { op: 'create'; mode: Mode; name: string; avatar?: number }
+  | { op: 'join'; code: string; name: string; avatar?: number }
   | { op: 'poll' }
   | { op: 'leave' }
+  | { op: 'ready'; ready: boolean }
+  | { op: 'auto'; enabled: boolean }
   | { op: 'start' | 'next'; version: number }
   | { op: 'play'; version: number; move: Move }
 
 export interface Member {
   name: string
+  avatar: number
+  ready: boolean
+  auto: boolean
   status: 'open' | 'bot' | 'online' | 'away'
+}
+
+export interface Autoplay {
+  count: number
+  discards: number
+  recent: { id: number; kind: Move['kind']; tile?: number }[]
 }
 
 export interface RoomView {
@@ -24,6 +35,7 @@ export interface RoomView {
   members: Member[]
   table: ReturnType<typeof view> | null
   seconds: number | null
+  automatic?: Autoplay
 }
 
 // Only serialize an allowlist. Never send the wall, another seat's legal
@@ -51,6 +63,6 @@ export function view(t: Table, you: number) {
 export function practice(t: Table): RoomView {
   return {
     code: '', you: 0, owner: 0, mode: t.mode, version: 0, table: view(t, 0), seconds: null,
-    members: seats.map(i => ({ name: names[i], status: i ? 'bot' : 'online' })),
+    members: seats.map(i => ({ name: names[i], status: i ? 'bot' : 'online', avatar: i, ready: true, auto: false })),
   }
 }

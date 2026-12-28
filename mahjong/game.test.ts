@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actor, deal, moves, play, type Table } from './game'
+import { actor, deal, moves, play, type Move, type Table } from './game'
 import { counts, faces, modes } from './rules'
 import { view } from './protocol'
 import { suggest } from './strategy'
@@ -17,14 +17,54 @@ function throwFive(t: Table) {
 }
 
 describe('四家裁决', () => {
-  it('仅下家可吃，碰优先吃，胡优先碰，截走的牌不留在牌河', () => {
+  it.each(modes)('%s 下家不能吃顺子，旧请求无效，轮到下家正常摸牌', mode => {
+    const t = create()
+    t.mode = mode
+    t.players[1].hand = [2,3,5,6,...filler.slice(4)]
+    const next = throwFive(t)
+    expect(next.offer).toBeNull()
+    expect(next.players[0].river).toEqual([4])
+    expect(next.players[1].hand).toHaveLength(14)
+    expect(next.wall).toHaveLength(t.wall.length-1)
+    expect(play(next, { kind:'吃', first:2 } as unknown as Move)).toBe(next)
+  })
+
+  it.each(modes)('%s 弃牌可完成大牌顺子并直接胡，不能吃下来继续打', mode => {
+    const t = create()
+    t.mode = mode
+    t.players[1].hand = wait
+    const next = throwFive(t)
+    expect(moves(next)).toEqual([{ kind: '胡' }, { kind: '过' }])
+    expect(play(next, { kind:'吃', first:3 } as unknown as Move)).toBe(next)
+    expect(play(next,{kind:'胡'}).result?.winner).toBe(1)
+  })
+
+  it.each(modes)('%s 顺子鸡胡不能接炮或抢杠，已成副露的碰碰胡可以接炮', mode => {
+    const t=create()
+    t.mode=mode
+    // 345m 456p 789s EEE SS
+    t.players[1].hand=[2,3,12,13,14,24,25,26,27,27,27,28,28]
+    const pass=throwFive(t)
+    expect(pass.offer).toBeNull()
+    expect(pass.players[0].river).toEqual([4])
+    t.players[0].melds=[{kind:'碰',tiles:[4,4,4]}]
+    t.players[0].hand.splice(0,3)
+    expect(play(t,{kind:'补杠',tile:4}).offer).toBeNull()
+    const big=create()
+    big.mode=mode
+    big.players[1].hand=[4,10,10,10,21,21,21,27,27,27]
+    big.players[1].melds=[{kind:'碰',tiles:[8,8,8]}]
+    const claim=throwFive(big)
+    expect(moves(claim)).toContainEqual({kind:'胡'})
+    expect(play(claim,{kind:'胡'}).result?.delta).toEqual([-2.5,2.5,0,0])
+  })
+
+  it('没有吃牌响应，胡优先碰，被拿走的牌不留在牌河', () => {
     const t = create()
     t.players[1].hand[0] = 2
     t.players[2].hand = [4, 4, 2, 3, ...filler.slice(4)]
     t.players[3].hand = [4, 9, 9, 10, 10, 12, 12, 14, 14, 18, 18, 20, 20]
-    const a = throwFive(t)
-    expect(actor(a)).toBe(1)
-    const b = play(a, { kind: '吃', first: 2 })
+    const b = throwFive(t)
     expect(actor(b)).toBe(2)
     expect(moves(b)).toEqual([{ kind: '碰' }, { kind: '过' }])
     const c = play(b, { kind: '碰' })

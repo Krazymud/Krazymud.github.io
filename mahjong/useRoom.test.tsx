@@ -11,8 +11,47 @@ beforeEach(() => {
 })
 afterEach(() => {
   sessionStorage.removeItem(key)
+  sessionStorage.removeItem('zhujian.mahjong.progress.v1')
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('pauses background heartbeats, synchronizes immediately on return and reports a takeover only once', async () => {
+  const response = (count:number) => Response.json({room:{
+    code:'123456',you:1,version:count,members:[{},{}],table:{dealer:0},
+    automatic:{count,discards:count,recent:count?[{id:1,kind:'打',tile:30}]:[]},
+  }})
+  const fetch = vi.fn(async () => response(1)).mockResolvedValueOnce(response(0))
+  vi.stubGlobal('fetch',fetch)
+  let hidden=false
+  const visibility=vi.spyOn(document,'hidden','get').mockImplementation(()=>hidden)
+  const {result,unmount}=renderHook(useRoom)
+  try {
+    await act(()=>vi.advanceTimersByTimeAsync(0))
+    hidden=true
+    window.document.dispatchEvent(new Event('visibilitychange'))
+    await act(()=>vi.advanceTimersByTimeAsync(24000))
+    expect(fetch).toHaveBeenCalledTimes(1)
+    hidden=false
+    await act(async()=>{
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(result.current.recap).toContain('已回到南家 · 电脑代打 1 张')
+    expect(result.current.recap).toContain('北风')
+    await act(()=>vi.advanceTimersByTimeAsync(5200))
+    expect(result.current.recap).toBe('')
+    window.dispatchEvent(new Event('pagehide'))
+    await act(async()=>{
+      window.dispatchEvent(new Event('pageshow'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.recap).toBe('已回到南家 · 已同步')
+  } finally {
+    unmount()
+    visibility.mockRestore()
+  }
 })
 
 function snapshot(version: number) {
