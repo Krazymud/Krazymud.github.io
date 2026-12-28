@@ -157,6 +157,7 @@ describe('isOptionalUpload', () => {
     expect(isOptionalUpload('darkroom/music/satie-gymnopedie-1.mp3')).toBe(true)
     expect(isOptionalUpload('assets/index-abc.js')).toBe(false)
     expect(isOptionalUpload('index.html')).toBe(false)
+    expect(isOptionalUpload('mahjong/assets/announcer-1234.mp3')).toBe(false)
   })
 })
 

@@ -77,8 +77,8 @@ export function TileLibrary() {
   </defs></svg>
 }
 
-export const Piece = memo(function Piece({ f }: { f: Tile }) {
-  return <span className={'piece' + (f < 0 ? ' back' : '')} role="img" aria-label={f < 0 ? '暗牌' : tileName(f)}>
+export const Piece = memo(function Piece({ f, matched = false }: { f: Tile; matched?: boolean }) {
+  return <span className={'piece' + (f < 0 ? ' back' : '') + (matched ? ' matched' : '')} role="img" aria-label={f < 0 ? '暗牌' : tileName(f)}>
     <svg aria-hidden="true"><use href={f < 0 ? '#back' : '#tile' + f}/></svg>
   </span>
 })

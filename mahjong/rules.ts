@@ -66,7 +66,7 @@ export const red = 31
 
 function evaluate(n: Uint8Array, total: Uint8Array, melds: Meld[], self: boolean, last: number, wild: number[]) {
   const closed = !melds.length
-  const orphans = closed && terminals.every(tile => n[tile])
+  const orphans = closed && terminals.every(tile => n[tile]) && terminals.some(tile => n[tile] === 2)
   const seven = closed && n.every(count => count % 2 === 0)
   if (!orphans && !seven && !regular(n)) return null
   const found = new Set<Pattern>()

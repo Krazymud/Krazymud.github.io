@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Avatar, Hero, Icon, Scenery } from './Art'
 import { Piece, TileLibrary } from './Tiles'
@@ -6,12 +6,16 @@ import { additions, extra, patterns, values } from './patterns'
 import { modes, titles, tileName, winds, type Mode } from './rules'
 import { useRoom } from './useRoom'
 import { layouts, useDisplay } from './useDisplay'
+import { Modal } from './Modal'
+import { switches, useTableOptions, type Options } from './useTableOptions'
+import { sourceOf } from './events'
 import { Board } from './Board'
 import type { RoomView } from './protocol'
 import bamboo from './bamboo.svg'
 import './style.css'
 import './landscape.css'
 import './wideTable.css'
+import './play.css'
 
 type Client = ReturnType<typeof useRoom>
 const descriptions = {
@@ -106,26 +110,33 @@ function Waiting({ room, client }: { room: RoomView; client: Client }) {
   </main>
 }
 
-function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const node = ref.current!
-    node.showModal()
-    return () => node.close()
-  }, [])
-  return <dialog className="modal" ref={ref} aria-label={title} onCancel={close}
-    onClick={e => { if (e.target === ref.current) close() }}>
-    <article>
-      <header><h2>{title}</h2><button onClick={close} aria-label="关闭" className="text-btn"><Icon name="close"/></button></header>
-      <div className="modal-body">{children}</div>
-    </article>
-  </dialog>
+function Settings({ prefs }: { prefs: ReturnType<typeof useTableOptions> }) {
+  const { options, toggle, sound } = prefs
+  const [warning, setWarning] = useState(false)
+  return <div className="table-settings">
+    {(Object.keys(switches) as (keyof Options)[]).map(key =>
+      <button type="button" role="switch" className="setting" key={key} aria-label={switches[key][0]}
+        aria-checked={options[key]} onClick={() => toggle(key)}>
+        <span><strong>{switches[key][0]}</strong>
+          <small>{key === 'confirm' && !options.confirm ? '已选手牌再点一次即可打出' : switches[key][1]}</small></span>
+        <i aria-hidden="true"/>
+      </button>)}
+    <div className="sound-controls">
+      <button type="button" className="secondary" onClick={prefs.toggleSound}>
+        {options.voice || options.effects ? '全部静音' : '开启声音'}
+      </button>
+      <button type="button" className="primary" disabled={!options.voice && !options.effects}
+        onClick={async () => setWarning(!await sound.preview(options))}><Icon name="speaker"/>试听</button>
+    </div>
+    {warning && <p role="status">声音暂未就绪，请检查浏览器声音权限或网络。</p>}
+  </div>
 }
 
 function Guide() {
   return <div className="guide">
     <h3>一桌四局，轮流坐庄</h3>
-    <p>共 136 张牌，庄家先打。按东、南、西、北顺序摸打。点选手牌后再点一次，或按「出牌」。四组顺子或刻子加一对将，七对、十三幺也能胡。</p>
+    <p>共 136 张牌，庄家先打。按东、南、西、北顺序摸打。点选手牌，按「出牌」打出。默认再点同张会取消选择，关闭防误触可连点出牌。四组顺子或刻子加一对将，七对、十三幺也能胡。</p>
+    <p>打出带「听」的牌可进入听牌。选牌后点听牌条看详情。「未见」扣除了你的手牌、牌河和看得见的副露，包含其他人手中未公开的牌。仅自摸的牌不能接炮。实战辅助和音效可在对局设置里关闭。</p>
     {modes.map(m => <p key={m}><strong>{titles[m]}</strong>　{descriptions[m]}。</p>)}
     <p>红中变保留风牌和发白。红中在胡牌时可替任意牌，吃碰杠用原牌。按可成立的最高分结算。</p>
     <h3>吃碰杠与胜负</h3>
@@ -148,8 +159,9 @@ function Guide() {
 function App() {
   const client = useRoom()
   const display = useDisplay()
+  const prefs = useTableOptions()
   const { room, busy, notice, setNotice } = client
-  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | null>(null)
+  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | null>(null)
   const close = () => setModal(null)
   useEffect(() => {
     if (!notice) return
@@ -157,7 +169,9 @@ function App() {
     return () => clearTimeout(id)
   }, [notice, setNotice])
   const table = room?.table
-  return <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}>
+  return <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}
+    data-motion={prefs.options.motion ? 'auto' : 'off'} onPointerDownCapture={prefs.unlock} onKeyDownCapture={prefs.unlock}
+    onClickCapture={prefs.unlock}>
     <div className={'app' + (table ? ' playing' : '')}>
     <TileLibrary/>
     <Scenery/>
@@ -170,16 +184,17 @@ function App() {
         {table && <button className="text-btn" onClick={() => setModal('对局记录')}><Icon name="list"/>记录</button>}
         <button className="text-btn" onClick={() => setModal('玩法与番表')}><Icon name="book"/>玩法<span>与番表</span></button>
         {display.phone && <button className="text-btn display-button" aria-label="屏幕设置" onClick={() => setModal('屏幕设置')}><Icon name="screen"/>屏幕</button>}
+        <button className="text-btn settings-btn" aria-label="对局设置" title="对局设置" onClick={() => setModal('对局设置')}><Icon name="settings"/></button>
       </nav>
     </header>
-    {room ? table ? <Board room={room} busy={busy} act={client.act}
+    {room ? table ? <Board room={room} busy={busy} act={client.act} options={prefs.options} sound={prefs.sound}
       next={() => client.send({ op: 'next', version: room.version })} leave={() => client.send({ op: 'leave' })}/>
       : <Waiting client={client} room={room}/> : client.connecting
         ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
           <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
         : <Lobby client={client} display={display}/>}
     {modal && <Modal title={modal} close={close}>
-      {modal === '屏幕设置' ? <div className="display-settings">
+      {modal === '对局设置' ? <Settings prefs={prefs}/> : modal === '屏幕设置' ? <div className="display-settings">
         <div className="directions">
           {(Object.keys(layouts) as Array<keyof typeof layouts>).map(key => <button key={key}
             className={display.layout === key ? 'primary' : 'secondary'} aria-pressed={display.layout === key}
@@ -193,9 +208,14 @@ function App() {
           {display.fullscreen ? '退出全屏' : '进入全屏'}
         </button>}
       </div> : modal === '玩法与番表' ? <Guide/> : modal === '对局记录' ? <div className="log">
-        {table?.history.slice().reverse().map(({ kind, seat, tile }, i) => <p key={i}>
-          <span>{room!.members[seat].name}</span><b>{kind}</b>{tile >= 0 && tileName(tile)}
-        </p>)}
+        {table?.history.slice().reverse().map(({ kind, seat, tile }, i) => {
+          const source = kind === '胡' ? table.active : sourceOf(table.history, table.history.length - 1 - i)
+          return <p key={i}>
+            <span>{room!.members[seat].name}</span><b>{kind === '胡' && table.result?.method === '自摸' ? '自摸' : kind}</b>
+            {tile >= 0 && tileName(tile)}
+            {source !== undefined && source !== seat && <small>来自 {room!.members[source].name}</small>}
+          </p>
+        })}
         {!table?.history.length && <p>本局刚开始，还没有出牌记录。</p>}
       </div> : <>
         <p>{!room?.code ? '离开后本次练习将结束。' : table ? '离开后，你的座位会由电脑接手。' : '退出后可凭房间号重新加入尚未开局的牌桌。'}</p>

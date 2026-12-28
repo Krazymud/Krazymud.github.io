@@ -51,6 +51,12 @@ describe('基本番型与叠加', () => {
 })
 
 describe('三种玩法', () => {
+  it('十三幺的第十四张必须组成幺九或字牌对子，红中可以替代缺少的对子', () => {
+    expect(judge('19m19p19s1234567z5m')).toBeNull()
+    expect(judge('19m19p19s1234567z5m', 'big', false)).toBeNull()
+    expect(judge('19m19p19s1234567z5z', 'red')?.points).toBe(13)
+    expect(judge('19m19p19s1234567z9p', 'big', false)?.points).toBe(13)
+  })
   it('大众和红中变鸡胡限自摸，大牌自摸也不接受鸡胡', () => {
     const spec = '123m456p789s11122z'
     for (const mode of ['classic', 'red', 'big'] as const) {

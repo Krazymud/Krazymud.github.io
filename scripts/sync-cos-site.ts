@@ -130,6 +130,7 @@ export function uploadOrder(relPaths: string[]): string[] {
 /** Optional fonts and media can lag a release. The unlock manifest cannot. */
 export function isOptionalUpload(rel: string): boolean {
   if (rel === 'vault/vault.json') return false
+  if (rel.startsWith('mahjong/assets/')) return false
   const ext = path.posix.extname(rel).toLowerCase()
   if (ext === '.woff' || ext === '.woff2' || ext === '.ttf' || ext === '.otf' || ext === '.bin') return true
   if (ext === '.mp3' || ext === '.mp4' || ext === '.webm' || ext === '.wav') return true

@@ -1,0 +1,198 @@
+/* Settings live with the table, separately from the site's other preferences. */
+.top nav .settings-btn {
+  display: grid; place-items: center; width: 36px; min-height: 36px; color: var(--gold);
+}
+.top nav .settings-btn .icon { display: block; width: 20px; height: 20px }
+.setting {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%;
+  border-bottom: 1px solid var(--line); text-align: left; padding: 12px 0;
+}
+.setting:first-child { padding-top: 0 }
+.setting strong { font-size: 16px; color: #fff3d3; font-weight: 500 }
+.setting small, .wait-note { display: block; color: var(--muted); font-size: 13px; line-height: 1.65 }
+.setting i { border-radius: 20px; padding: 3px; width: 44px; background: #304d46; box-shadow: inset 0 0 0 1px #e5c9904d; flex-shrink: 0 }
+.setting i::after {
+  content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #c1d3c9;
+  box-shadow: 0 1px 4px #011d1780; transition: transform .15s;
+}
+.setting[aria-checked=true] i { background: #48876c }
+.setting[aria-checked=true] i::after { transform: translateX(18px); background: #ffe0a6 }
+.sound-controls { display: flex; align-items: center; gap: 12px; margin: 17px auto 0 }
+.sound-controls button { flex: 1; font-size: 15px; padding: 0 10px }
+.table-settings p { margin-top: .8em; color: #ffdfa0; font-size: 14px }
+.log small { color: var(--muted); margin-left: auto }
+.log p { align-items: baseline; flex-wrap: wrap; gap: 5px 12px }
+.log span { width: min(8em,31%) }
+
+/* Matches apply only to visible faces. A proposed discard stays selected. */
+.table .piece.matched {
+  outline: 2px solid #ffcc64; outline-offset: -1px;
+  background: linear-gradient(145deg,#fff7c3,#ffdc8c);
+}
+.matched::before {
+  content: ''; position: absolute; pointer-events: none; inset: 0;
+  border-radius: inherit; box-shadow: 0 0 9px 2px #ffd2659e;
+}
+.hand .matched::after {
+  content: ''; position: absolute; left: 38%; width: 24%; height: 4px;
+  bottom: -4px; background: #ffb435; border-radius: 3px;
+}
+.unseen { color: #cce0d1; font-size: .83em; white-space: nowrap }
+.ready-mark {
+  position: absolute; left: 0; top: -7px; pointer-events: none;
+  line-height: 1.15; font-size: clamp(10px,2.3cqw,13px); font-weight: 600;
+  color: #fff1b3; background: #205f47; border-radius: 4px;
+  border: 1px solid #f8d384; padding: 0 2px; box-shadow: 0 1px 3px #15352655;
+}
+.options [data-confirm=true] { outline: 2px solid #ffa88b; outline-offset: 2px }
+.reading {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  z-index: 1; min-width: 0; margin: 0 auto 5px; font-size: 14px;
+}
+.listen, .reading.reason {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  min-height: 40px; border: 1px solid #daba7a80; border-radius: 12px;
+  color: #f8eccc; background: linear-gradient(120deg,#103f36,#0a2e29);
+  box-shadow: 0 4px 10px #021c1436; padding: 5px 13px;
+}
+.listen { white-space: nowrap }
+.reading.reason { width: fit-content; max-width: 100%; text-align: left; line-height: 1.45 }
+.listen strong { color: #ffdf94; font-size: 1.12em; font-family: var(--serif) }
+.listen em { font-size: .88em; color: #b9ebcd; font-style: normal }
+.listen .icon, .reason .icon { color: var(--gold) }
+.short-waits, .short-waits > span { display: flex; align-items: center; gap: 7px }
+.short-waits > span { gap: 3px }
+.short-waits small { font: 12px system-ui; color: #ffe2a9 }
+.short-waits .piece { width: 19px; margin-bottom: 2px; box-shadow: 0 2px #b19968 }
+.wait-grid { display: grid; gap: 8px; margin-top: 12px; grid-template-columns: repeat(auto-fit,minmax(121px,1fr)) }
+.wait { display: flex; align-items: center; gap: 10px; border-radius: 9px; background: #c3ebc40d; padding: 10px }
+.wait .piece { width: 26px; margin-bottom: 4px }
+.wait b { display: block; font-weight: 500; color: var(--gold) }
+.wait small { display: block; color: var(--muted); font-size: 12px }
+.exhausted { opacity: .65 }
+
+/* The avatar and wind identify the source even with motion and sound muted. */
+.cue {
+  position: absolute; z-index: 2; left: 50%; top: 52%; transform: translate(-50%,-50%);
+  pointer-events: none; user-select: none; display: flex; align-items: center;
+  background: linear-gradient(135deg,#194d3c,#072d27); color: #fbdda4; border: 1px solid #d6b575;
+  padding: 7px 12px; gap: 7px; border-radius: 13px; white-space: nowrap;
+  box-shadow: 0 6px 20px #011e1ab0, inset 0 0 0 3px #ffefa615;
+}
+.cue-from { font-size: 13px; letter-spacing: .04em }
+.cue .piece { width: clamp(21px,3cqw,32px); box-shadow: 0 2px #97825d; margin-bottom: 2px }
+.cue strong { font: bold 22px var(--brush) }
+.cue.thrown { animation: cue-rise .82s ease both }
+.cue.thrown[data-side="0"] { top: 89%; left: 20% }
+.cue.thrown[data-side="1"] { top: 30%; left: 91% }
+.cue.thrown[data-side="2"] { top: 11%; left: 75% }
+.cue.thrown[data-side="3"] { top: 30%; left: 9% }
+.cue.claimed {
+  background: radial-gradient(ellipse at top,#a6482a,#631f19);
+  padding: 10px 20px; gap: 12px; animation: cue-claim 1.15s ease both;
+}
+.cue.claimed strong { font-size: clamp(26px,4.6cqw,43px); color: #ffecae; text-shadow: 0 2px 1px #622410 }
+.cue.claimed::before, .cue.claimed::after {
+  content: ''; position: absolute; width: 36px; height: 1px; right: 100%;
+  background: linear-gradient(90deg,transparent,#ffd98d);
+}
+.cue.claimed::after { right: auto; left: 100%; transform: rotate(180deg) }
+.side[data-claim=true] .set:last-child { animation: reveal-set .32s ease both }
+.side[data-claim=true] .portrait { box-shadow: 0 0 0 3px #ffdb81,0 0 24px #fecb7b9c }
+.river .recent { animation: none }
+.river [data-dropping=true].recent { animation: land-tile .245s cubic-bezier(.15,.68,.26,1) both }
+[data-drawing=true] > .piece { animation: draw-tile .25s cubic-bezier(.15,.8,.2,1) both }
+.win-seal {
+  position: absolute; top: 18px; right: 20px; z-index: 1; pointer-events: none;
+  display: grid; place-items: center; width: 46px; aspect-ratio: 1; transform: rotate(10deg);
+  font: bold 29px var(--brush); background: #a23925; color: #ffedc0; border-radius: 9px;
+  border: 3px double #f1c481; box-shadow: 0 2px 10px #0829209c; animation: seal .4s ease-out both;
+}
+.winning-hand > .piece:last-child { outline: 2px solid var(--gold); box-shadow: 0 0 15px #ffd074a8 }
+@keyframes land-tile {
+  0% { transform: translateY(140%) scale(1.24) rotate(-4deg); opacity: 0 }
+  70% { transform: translateY(-5%) scale(.98) }
+  100% { transform: none; opacity: 1 }
+}
+@keyframes draw-tile {
+  from { transform: translate(38%,-45%) rotate(6deg); opacity: .35 }
+  to { transform: none; opacity: 1 }
+}
+@keyframes reveal-set { from { transform: translateY(-25%); filter: brightness(1.7) } }
+@keyframes cue-rise {
+  0% { opacity: 0; transform: translate(-50%,-34%) scale(.94) }
+  15%,80% { opacity: 1; transform: translate(-50%,-50%) }
+  100% { opacity: 0; transform: translate(-50%,-64%) }
+}
+@keyframes cue-claim {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(1.35) }
+  16%,78% { opacity: 1; transform: translate(-50%,-50%) scale(1) }
+  100% { opacity: 0; transform: translate(-50%,-54%) scale(.95) }
+}
+@keyframes seal { from { opacity: .3; transform: scale(1.6) rotate(-7deg) } }
+@container device (max-width: 760px) {
+  .top nav { gap: 9px }
+  .top nav .settings-btn { width: 30px }
+  .top nav .settings-btn .icon { width: 17px }
+  .short-waits > span:nth-child(n+3), .short-waits > small { display: none }
+  .reading { font-size: 12px }
+  .listen, .reading.reason { gap: 7px; padding-inline: 9px; min-height: 33px }
+  .short-waits .piece { width: 16px }
+  .short-waits { gap: 5px }
+  .wait { padding: 9px 6px; gap: 7px }
+  .prompt { gap: 5px }
+}
+@container device (orientation: portrait) and (max-width: 760px) {
+  .prompt { max-width: 40% }
+  .cue { padding: 5px; gap: 3px }
+  .cue strong { font-size: 17px }
+  .cue.thrown[data-side="1"] { top: 35%; left: 84% }
+  .cue.thrown[data-side="3"] { top: 35%; left: 16% }
+  .cue.thrown[data-side="2"] { top: 14%; left: 82% }
+  .win-seal { width: 32px; font-size: 21px; top: 10px; right: 10px }
+}
+@container device (orientation: landscape) and (max-height: 600px) {
+  .playing .top nav { gap: clamp(7px,1.55cqw,18px) }
+  .playing .top nav .settings-btn { width: 31px }
+  .table-settings { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; row-gap: 2px }
+  .table-settings p { grid-column: 1/-1 }
+  .table-settings .setting { padding-block: 8px; gap: 8px }
+  .setting strong { font-size: 14px }
+  .setting small { font-size: 12px; line-height: 1.38 }
+  .sound-controls { margin: 0; gap: 7px }
+  .sound-controls button { min-height: 36px; font-size: 13px; padding-inline: 4px }
+  .dock:has(.reading) { grid-template-rows: auto auto; row-gap: 10px; padding-top: 2px }
+  .dock:has(.reading):has(.calls) { row-gap: 4px }
+  .dock:has(.reading):has(.calls) .reading { justify-self: start; margin: 0; min-height: 60px }
+  .dock:has(.calls) .listen :is(.short-waits,em) { display: none }
+  .dock:has(.reading):has(.calls button:nth-child(3)) { row-gap: 64px }
+  .dock:has(.reading):has(.calls button:nth-child(3)) .reading { min-height: 0; justify-self: center }
+  .dock:has(.reading) :is(.command-row .profile,.hand,.options) { grid-row: 2 }
+  .reading { grid-area: 1 / 1 / 2 / 4; margin: 0 auto; font-size: 13px }
+  .listen, .reading.reason { min-height: 31px; padding-block: 3px; gap: 10px }
+  .short-waits .piece { width: 16px }
+  .reading.reason { text-align: center }
+  .cue { padding: 4px 7px; gap: 5px; border-radius: 9px }
+  .cue-from { font-size: clamp(10px,1.9cqh,13px) }
+  .cue strong { font-size: 17px }
+  .cue .piece { width: clamp(16px,2.75cqw,25px) }
+  .cue.thrown[data-side="0"] { top: 83%; left: 10% }
+  .cue.thrown[data-side="1"] { top: 22%; left: 93% }
+  .cue.thrown[data-side="2"] { top: 10%; left: 72% }
+  .cue.thrown[data-side="3"] { top: 22%; left: 7% }
+  .cue.claimed { padding: 5px 14px }
+  .result .win-seal { top: 10px; left: 10px; width: 32px; font-size: 21px }
+}
+@container device (orientation: landscape) and (max-height: 600px) and (max-width: 740px) {
+  .prompt { max-width: 43% }
+  .prompt .unseen { font-size: 11px }
+  .top nav .text-btn { font-size: 12px }
+  .playing .top nav .settings-btn { width: 26px }
+  .result .win-seal { width: 27px; font-size: 18px; top: 6px; left: 6px }
+}
+@container device (orientation: landscape) and (min-width: 741px) and (max-width: 900px) and (max-height: 600px) {
+  .playing .top nav .icon:not(.settings-btn .icon) { display: none }
+}
+.device[data-motion="off"] *, .device[data-motion="off"] *::before, .device[data-motion="off"] *::after {
+  animation: none !important; transition: none !important;
+}

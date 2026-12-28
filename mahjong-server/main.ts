@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { createHandler, endpoint } from './http.ts'
 
 const types: Record<string, string> = {
-  js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', webp: 'image/webp', html: 'text/html',
+  js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', webp: 'image/webp', html: 'text/html', mp3: 'audio/mpeg',
 }
 export function createTableServer() {
   const api = createHandler()
@@ -13,7 +13,7 @@ export function createTableServer() {
     const path = req.url?.split('?')[0] || ''
     if (path === endpoint) return api(req, res)
     const isEntry = ['/mahjong', '/mahjong/', '/mahjong/index.html'].includes(path)
-    const asset = /^\/mahjong\/assets\/([a-zA-Z0-9_-]+\.(js|css|svg|webp))$/.exec(path)
+    const asset = /^\/mahjong\/assets\/([a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(js|css|svg|webp|mp3))$/.exec(path)
     if ((isEntry || asset) && (req.method === 'GET' || req.method === 'HEAD')) {
       const file = asset ? 'assets/' + asset[1] : 'index.html'
       try {
