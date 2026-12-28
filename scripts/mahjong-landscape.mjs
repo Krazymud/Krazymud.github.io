@@ -170,6 +170,9 @@ try {
   await tiles.nth(6).tap()
   const names=()=>tiles.evaluateAll(items=>items.map(e=>e.getAttribute('aria-label')))
   const initial=await names()
+  const chosenFace = await tiles.nth(6).locator('.piece').getAttribute('aria-label')
+  assert.equal(await page.locator('.last-tile .piece').getAttribute('aria-label'),chosenFace)
+  assert((await page.locator('.prompt b').innerText()).includes(chosenFace))
   const widths=[]
   for (const dims of sizes) {
     await size(page,dims)
@@ -216,6 +219,10 @@ try {
     await guest.reload()
     await guest.locator('button[type=submit]').tap()
     await guest.locator(result?'.result':'.calls').waitFor()
+    if (!result) {
+      assert.equal(await guest.locator('.last-tile .piece').getAttribute('aria-label'),'六万')
+      assert((await guest.locator('.prompt b').innerText()).includes('六万'))
+    }
     for(const dims of sizes){
       await size(guest,dims)
       await inspect(guest,result?'result':'calls',dims,result?'.result,.result button':'.calls button,.hand-tile,.top button,.prompt')

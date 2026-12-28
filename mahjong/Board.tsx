@@ -63,7 +63,7 @@ function Hand({ room, busy, act }: Props) {
   const canDiscard = t.choices.some(m => m.kind === '打')
   const multiple = choices.filter(m => m.kind === '吃').length > 1
   const last = t.history.at(-1)
-  const highlight = t.offer?.tile ?? (last?.kind === '打' && canDiscard ? last.tile : undefined)
+  const highlight = t.offer?.tile ?? (canDiscard && picked >= 0 ? hand[picked] : undefined)
   function playTile(index: number) {
     if (canDiscard && !busy) act({ kind: '打', index })
   }
