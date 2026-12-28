@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { arrange, useHandGesture } from './handGesture'
+import { Opening, Celebration } from './Ceremony'
 import { Avatar, Icon } from './Art'
 import { Piece } from './Tiles'
-import { wind, type Move } from './game'
+import { lastHand, roundName, wind, type Move } from './game'
 import type { RoomView } from './protocol'
 import { red, seats, tileName, winds, type Meld } from './rules'
 import { discard, visibleTiles } from './strategy'
@@ -20,6 +22,9 @@ interface Props {
   busy: boolean
   act: (move: Move) => void
   next: () => void
+  ready: () => void
+  resume: () => void
+  report?: () => void
   leave: () => void
   takeBack: () => void
   options: Options
@@ -62,7 +67,7 @@ function Center({ t, you }: { t: GameView; you: number }) {
         const seat = (pos + you) % 4
         return <span key={pos} className={'wind w' + pos + (seat === t.turn && !t.result ? ' lit' : '')}>{winds[wind(t, seat)]}</span>
       })}
-      <div className="round"><b>东{'一二三四'[t.dealer]}局</b><span>余 <strong>{t.remaining}</strong> 张</span></div>
+      <div className="round"><b>{roundName(t)}</b><span>余 <strong>{t.remaining}</strong> 张</span></div>
     </div>
   </div>
 }
@@ -73,19 +78,22 @@ function MoveLabel({ move }: { move: Move }) {
 }
 
 type HandProps = Props & {
+  order: number[]
+  sort: (order:number[])=>void
   picked: number
   select: (index: number) => void
   mark?: number
   flash: Flash | null
 }
 
-function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack }: HandProps) {
+function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack, order, sort }: HandProps) {
   const t = room.table!
   const managed = room.members[room.you].auto && !t.result
   const { hand, melds } = t.players[room.you]
   const [suggested, setSuggested] = useState(false)
   const [warning, warn] = useState('')
-  const press = useRef<{ x: number; y: number; index: number } | null>(null)
+  const separated = t.drawn && room.you===t.active
+  const indices = arrange(hand,order,separated)
   const choices = t.choices.filter(m => m.kind !== '打')
   const canDiscard = t.choices.some(m => m.kind === '打')
   const last = t.history.at(-1)
@@ -124,6 +132,15 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack 
     warn('')
     select(discard(hand, melds, visibleTiles(t, room.you), t.mode).index)
   }
+  const {bind,peek}=useHandGesture(options,hand.length,choose,i=>{
+    if (canDiscard) { select(i);commit({kind:'打',index:i}) }
+  },(from,to)=>{
+    const arranged=indices.map(i=>hand[i])
+    const last=arranged.length-(separated?2:1)
+    if (from>last) return
+    arranged.splice(Math.min(to,last),0,...arranged.splice(from,1))
+    sort(arranged.slice(0,last+1))
+  })
   const status = t.result ? '本局结束' : managed ? '电脑托管中' : t.offer && t.turn === room.you
     ? <><span className="actor-name">{room.members[t.active].name}</span>{t.offer.rob ? ' 补杠 ' : ' 打出 '}{tileName(t.offer.tile)}</>
     : canDiscard ? picked >= 0 ? '已选 ' + tileName(hand[picked]) : '轮到你出牌'
@@ -157,23 +174,21 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack 
     </div>
     <div className="hand" aria-label="我的手牌">
       <Sets melds={melds} mark={mark}/>
-      {hand.map((f, i) => {
+      {indices.map((i,slot) => {
+        const f=hand[i]
         const drawn = t.drawn && room.you === t.active && i === hand.length - 1
         const joker = room.mode === 'red' && f === red
         return <button key={i} className={'hand-tile' + (drawn ? ' drawn' : '') + (joker ? ' joker' : '')}
           data-drawing={drawn && flash?.draw === room.you}
           aria-label={tileName(f) + (joker ? ' 百搭' : '') + (drawn ? ' 摸牌' : '')}
           aria-description={ready.includes(f) ? '打出后可听牌' : undefined}
-          aria-pressed={picked === i} disabled={!canDiscard || busy}
-          onPointerDown={e => { press.current = { x: e.clientX, y: e.clientY, index: i } }}
-          onPointerCancel={() => { press.current = null }}
-          onClick={e => {
-            const start = press.current
-            press.current = null
-            if (e.detail && start && (i !== start.index || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12)) return
-            choose(i)
-          }}>
+          aria-pressed={picked === i} disabled={!!t.result || busy || room.paused}
+          data-drop={peek?.slot===slot} style={{'--slot':slot} as CSSProperties}
+          {...bind(i,slot)}>
           <Piece f={f} matched={mark === f && picked !== i}/>
+          {peek?.slot===slot && <span className="tile-peek" aria-hidden="true">
+            <Piece f={hand[peek.index]}/><small>{peek.held || !canDiscard ? tileName(hand[peek.index]) : '松开打出'}</small>
+          </span>}
           {picked < 0 && ready.includes(f) && <span className="ready-mark" aria-hidden="true">听</span>}
         </button>
       })}
@@ -181,16 +196,21 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack 
   </section>
 }
 
-function Result({ room, next, busy, leave, review }: Props) {
+function Result({ room, next, busy, leave, review, ready, report }: Props) {
   const t = room.table!
   const { winner, win, method, delta } = t.result!
-  const last = t.dealer === 3
+  const last = lastHand(t)
+  const pending=room.members.filter((m,i)=>i!==room.owner && m.status==='online' && !m.ready).length
   const player = winner !== null ? t.players[winner] : null
   const label = (i: number) => i === room.you ? '你' : room.members[i].name
   return <div className="result-layer">
+    {win && <Celebration name={win.parts[0].name} score={win.points}/>}
     <section className="panel result" role="dialog" aria-label="本局结算">
       {win && <span className="win-seal" aria-hidden="true">胡</span>}
-      <p className="eyebrow">东{'一二三四'[t.dealer]}局 · {last ? '全桌结算' : '本局结算'}</p>
+      <p className="eyebrow">{roundName(t)} · {last ? '全桌结算' : '本局结算'}
+        {!!room.queue?.length && ' · 候补 '+room.queue.length+' 人'}
+        {pending>0 && ' · 待 '+pending+' 人准备'}
+        {report && <button className="open-report" onClick={report}>本桌战报 ›</button>}</p>
       <h2>{winner === null ? '流局' : label(winner) + (method === '点炮' ? ' 接炮胡' : ' ' + method)}</h2>
       {player && win && <>
         <div className="winning-hand"><Sets melds={player.melds}/>
@@ -210,8 +230,8 @@ function Result({ room, next, busy, leave, review }: Props) {
         <button className="secondary" disabled={busy} onClick={leave}>离桌</button>
         {review && <button className="secondary open-review" onClick={()=>review()}>本局复盘</button>}
         {room.owner === room.you
-          ? <button className="primary" disabled={busy} onClick={next}>{last ? '再来一桌' : '下一局'}<Icon name="arrow"/></button>
-          : <b>等待房主开局</b>}
+          ? <button className="primary" disabled={busy || pending>0} onClick={next}>{last ? '再来一桌' : '下一局'}<Icon name="arrow"/></button>
+          : <button className="primary" disabled={busy} onClick={ready}>{room.members[room.you].ready?'取消准备':'准备下一局'}</button>}
       </div>
     </section>
   </div>
@@ -221,17 +241,20 @@ export function Board(props: Props) {
   const { room, options, sound } = props
   const t = room.table!
   const { you } = room
+  const [custom,arrangeHand]=useState<{id:string;tiles:number[]}>()
+  const order=custom?.id===t.handId?custom.tiles:[]
   const flash = useCues(room, sound)
   // A reader can keep the details open as the three opponents play.
   const turnKey = t.turn === you || t.result
-    ? [t.dealer,t.history.length,t.turn,t.remaining].join('-') : t.dealer + '-waiting'
+    ? [t.handId,t.dealer,t.history.length,t.turn,t.remaining].join('-') : t.dealer + '-waiting'
   const [selection, setSelection] = useState({ turnKey, index: -1 })
   const picked = selection.turnKey === turnKey ? selection.index : -1
   const mark = options.assist && !t.result && t.turn === you
     ? t.offer?.tile ?? t.players[you].hand[picked] : undefined
   const last = t.history.at(-1)
   const action = flash?.action
-  return <main className="table">
+  return <main className="table" data-opening={!t.history.length && !t.result}>
+    {options.motion && !t.history.length && !t.result && t.dice && <Opening key={t.handId} dice={t.dice}/>}
     <div className="table-frame" aria-hidden="true">
       {['tl','tr','bl','br'].map(corner => <svg key={corner} className={corner} viewBox="0 0 110 90">
         <path d="M6 86V33H23V13H42V5H105M12 74V41H31V21H57V11H89M32 44H43V33H32ZM51 27Q74 32 79 20M24 50Q30 65 19 71"/>
@@ -274,8 +297,14 @@ export function Board(props: Props) {
         {action.tile >= 0 && <Piece f={action.tile}/>}
       </div>}
     </section>
-    <Hand key={turnKey} {...props} picked={picked} mark={mark} flash={flash}
+    {!!order.length && !t.result && <button className="reset-sort" onClick={()=>arrangeHand(undefined)}>自动理牌</button>}
+    <Hand key={t.handId+'-'+turnKey} {...props} picked={picked} mark={mark} flash={flash}
+      order={order} sort={tiles=>arrangeHand({id:t.handId,tiles})}
       select={index => setSelection({ turnKey, index })}/>
     {t.result && <Result {...props}/>}
+    {room.paused && <section className="pause-screen"><div className="panel">
+      <h2>牌局暂停中</h2><p>已暂停计时，最多休息两分钟。</p>
+      {room.you===room.owner && <button className="primary" disabled={props.busy} onClick={props.resume}>继续对局</button>}
+    </div></section>}
   </main>
 }

@@ -3,15 +3,17 @@ import { Icon } from './Art'
 import { Piece } from './Tiles'
 import { atStep, statistics, type Replay } from './replay'
 import { breakdown, contributes, description } from './breakdown'
-import { wind } from './game'
+import { roundName, wind } from './game'
 import { red, seats, tileName, titles, winds } from './rules'
 import { values, type Pattern } from './patterns'
 import { historyLimit, type useArchive } from './archive'
+import { tables } from './honors'
+import { MedalCase, TableReport, Trend } from './Reports'
 
 type Shelf = ReturnType<typeof useArchive>
 const signed = (n:number) => n>0 ? '+'+n : String(n)
 const position = (r:Replay,seat:number) => winds[wind(r,seat)]+'家'+(r.you===seat?'（你）':'')
-const round = (r:Replay) => '东'+'一二三四'[r.dealer]+'局'
+const round = roundName
 const label = (r:Replay) => r.result.winner===null ? '流局'
   : position(r,r.result.winner) + (r.result.method==='点炮'?'接炮胡':r.result.method)
 const outcome = (r:Replay) => r.result.winner===null ? '流局'
@@ -21,12 +23,19 @@ const outcome = (r:Replay) => r.result.winner===null ? '流局'
 export function RecordBook({ shelf, open }: { shelf: Shelf; open:(record:Replay)=>void }) {
   const [mode, select]=useState('全部')
   const [confirm, ask]=useState(false)
+  const [page,tab]=useState('牌谱')
   const shown=shelf.records.filter(r=>mode==='全部'||(mode==='练习')===r.practice)
   const stats=statistics(shown)
   return <section className="record-book">
+    <div className="book-head">
     <div className="book-filter">
       {['全部','联机','练习'].map(f=><button key={f} aria-pressed={mode===f} onClick={()=>select(f)}>{f}</button>)}
     </div>
+    <div className="book-filter">
+      {['牌谱','整桌','成就'].map(f=><button key={f} aria-pressed={page===f} onClick={()=>tab(f)}>{f}</button>)}
+    </div>
+    </div>
+    {page==='成就' ? <MedalCase honors={shelf.honors} mode={mode}/> : <>
     <div className="book-stats">
       {[['对局',stats.hands],['胡牌率',stats.hands?Math.round(stats.wins*100/stats.hands)+'%':'—'],
         ['胡牌',stats.wins],['自摸',stats.self],['点炮',stats.dealtIn],['流局',stats.draws],['净分',signed(stats.points)]]
@@ -34,6 +43,8 @@ export function RecordBook({ shelf, open }: { shelf: Shelf; open:(record:Replay)
     </div>
     <p className="book-help">{shelf.temporary?'浏览器未能保存牌谱，本次记录暂留在页面中。':'仅保留本机最近 '+historyLimit+' 局。牌谱只还原你的手牌、公开动作和结算时亮出的胡牌。'}</p>
     {!shown.length && <div className="empty-book">还没有{mode==='全部'?'':mode}牌谱，完成一局后会自动收录。</div>}
+    {page==='整桌' ? tables(shown).map(rows=><TableReport key={rows[0].id} rows={rows} honors={shelf.honors} open={open}/>) : <>
+    {shown.length>1 && <Trend rows={shown.slice().reverse()}/>}
     {shown.map(r=><button key={r.id} className="record-row" onClick={()=>open(r)}>
       <span className="book-wind">{winds[wind(r,r.you)]}</span>
       <span className="record-info"><b>{titles[r.mode]} · {round(r)}</b>
@@ -42,8 +53,9 @@ export function RecordBook({ shelf, open }: { shelf: Shelf; open:(record:Replay)
       <span className="outcome">{outcome(r)}</span>
       <strong className={r.result.delta[r.you]>0?'positive':''}>{signed(r.result.delta[r.you])}</strong><Icon name="arrow"/>
     </button>)}
+    </>}</>}
     {!!shelf.records.length && (confirm ? <div className="clear-records">
-      <span>清空本机全部牌谱和统计？</span>
+      <span>清空本机全部牌谱、统计和已解锁成就？</span>
       <button className="text-btn" onClick={()=>ask(false)}>取消</button>
       <button className="secondary" onClick={()=>{shelf.update('clear');ask(false)}}>确认清空</button>
     </div> : <button className="text-btn clear-link" onClick={()=>ask(true)}>清空本机记录</button>)}

@@ -1,11 +1,13 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import { actor, deal, play, type Table } from '../mahjong/game.ts'
-import { expressions, gestures, view, type Autoplay, type Command, type RoomView, type Session, type Signal } from '../mahjong/protocol.ts'
+import { actor, deal, lengths, play, type Length, type Table } from '../mahjong/game.ts'
+import { expressions, gestures, phrases, view, type Autoplay, type Command, type RoomView, type Session, type Signal, type VoiceBatch, type VoiceCommand } from '../mahjong/protocol.ts'
 import { modes, names, seats, type Mode } from '../mahjong/rules.ts'
 import { suggest } from '../mahjong/strategy.ts'
 import { recordHand, type Replay } from '../mahjong/replay.ts'
 
 interface Visitor {
+  voice?: { channel:string; seen:number; mic:boolean; seq:number; start:number }
+  voiceRate?: { start:number; count:number }
   name: string
   token: string
   seen: number
@@ -16,6 +18,11 @@ interface Visitor {
   lastSent?: number
 }
 interface Room {
+  audio: (VoiceBatch['frames'][number] & {at:number})[]
+  voiceId:number
+  limit: Length
+  observers: Visitor[]
+  pausedAt?: number
   code: string
   mode: Mode
   members: (Visitor | null)[]
@@ -31,6 +38,8 @@ interface Room {
 
 const away = 20_000
 const lifetime = 60 * 60_000
+const audioTTL = 640
+const voiceTTL = 4000
 export class RoomError extends Error {
   status: number
   constructor(message: string, status = 400) {
@@ -62,6 +71,7 @@ function setGame(room: Room, game: Table, now: number) {
     // table of masked records for each occupied seat, bounded even on rematch.
     for (const seat of seats) {
       if (!room.members[seat]) continue
+      room.members[seat]!.ready = false
       const records = room.finished[seat]
       records.push(recordHand(game, seat, false))
       if (records.length > 4) records.shift()
@@ -81,6 +91,12 @@ function advance(room: Room, now: number) {
       room.version++
     }
   }
+  if (room.pausedAt !== undefined) {
+    if (now - room.pausedAt < 120_000) return
+    room.changed += 120_000
+    room.pausedAt = undefined
+    room.version++
+  }
   if (!room.game || room.game.result || now < deadline(room, now)) return
   const game = room.game
   const seat = actor(game)
@@ -97,20 +113,40 @@ function advance(room: Room, now: number) {
   setGame(room, next, now)
 }
 
-function snapshot(room: Room, you: number, now: number, cursor?: string): RoomView {
+function queue(room: Room, now: number) {
+  return room.observers.filter(v => v.ready && now - v.seen < away)
+}
+
+function promote(room: Room, now: number) {
+  for (const visitor of queue(room, now)) {
+    const seat = room.members.indexOf(null)
+    if (seat === -1) break
+    room.observers.splice(room.observers.indexOf(visitor),1)
+    room.members[seat] = visitor
+    room.finished[seat] = []
+    room.version++
+  }
+}
+
+function snapshot(room: Room, you: number, now: number, cursor?: string, observer?: Visitor): RoomView {
   const { code, mode, owner, version, game } = room
-  const table = game && view(game, you)
-  const own = room.members[you]!
-  if (table && own.auto) table.choices = []
+  const table = !observer && game ? view(game, you) : null
+  const own = observer ?? room.members[you]!
+  if (table && (own.auto || room.pausedAt !== undefined)) table.choices = []
   const unused = seats.filter(id => !room.members.some(v => v?.avatar === id))
-  const records = room.finished[you]
+  const records = observer ? [] : room.finished[you]
   const start = records.findIndex(record => record.id === cursor) + 1
   room.signals = room.signals.filter(s => now - s.at < 5000)
-  const signals = room.signals.filter(s => s.to === null || s.from === you || s.to === you)
+  const signals = room.signals.filter(s => !observer && (s.to === null || s.from === you || s.to === you))
     .map(({id,from,to,kind}) => ({id,from,to,kind}))
   return {
-    code, mode, owner, version, you,
+    code, mode, owner, version, you, limit: room.limit, paused: room.pausedAt !== undefined,
+    watchers: room.observers.filter(v => now-v.seen < away).length, queue: queue(room, now).map(v=>v.name),
+    ...(observer && { watching: { publicTable: game && view(game, -1), position: queue(room, now).indexOf(observer)+1 } }),
     members: room.members.map((visitor, i) => ({
+      ...(!observer && visitor?.voice && now-visitor.voice.seen < voiceTTL && {
+        voice: visitor.voice.mic ? 'speaker' as const : 'listener' as const,
+      }),
       name: visitor?.name ?? names[i],
       avatar: visitor?.avatar ?? unused.shift() ?? i,
       ready: !!visitor && online(room, i, now) && (owner === i || visitor.ready),
@@ -122,7 +158,7 @@ function snapshot(room: Room, you: number, now: number, cursor?: string): RoomVi
     ...(signals.length > 0 && { signals }),
     automatic: structuredClone(own.automatic),
     seconds: game && !game.result && manual(room, actor(game), now)
-      ? Math.max(0, Math.ceil((deadline(room, now) - now) / 1000)) : null,
+      ? Math.max(0, Math.ceil((deadline(room, now) - (room.pausedAt ?? now)) / 1000)) : null,
   }
 }
 
@@ -131,26 +167,90 @@ function playerName(name: unknown, seat: number) {
   return clean || names[seat]
 }
 
-function enter(room: Room, name: unknown, now: number, avatar?: number) {
-  if (room.game) throw new RoomError('这桌已经开局，请等下一桌。')
-  const you = room.members.indexOf(null)
-  if (you === -1) throw new RoomError('四个座位都有人了。')
+function enter(room: Room, name: unknown, now: number, avatar?: number, allowWatch = false) {
+  const you = room.game ? -1 : room.members.indexOf(null)
+  if (you < 0 && !allowWatch) throw new RoomError(room.game ? '这桌已经开局，请等下一桌。' : '四个座位都有人了。')
+  if (you < 0 && room.observers.length >= 8) throw new RoomError('旁观席已满。')
   const token = randomBytes(24).toString('hex')
   const unused = seats.filter(id => !room.members.some(v => v?.avatar === id))
-  room.members[you] = {
-    name: playerName(name, you), token, seen: now, ready: false, auto: false,
-    avatar: typeof avatar === 'number' && seats.includes(avatar) ? avatar : unused.includes(you) ? you : unused[0],
+  const visitor = {
+    name: playerName(name, you) || '观战好友', token, seen: now, ready: false, auto: false,
+    avatar: typeof avatar === 'number' && seats.includes(avatar) ? avatar : unused.includes(you) ? you : unused[0] ?? 0,
     automatic: { count: 0, discards: 0, recent: [] },
   }
-  room.version++
-  room.touched = now
-  advance(room, now)
-  return { session: { code: room.code, token }, room: snapshot(room, you, now) }
+  if (you < 0) room.observers.push(visitor)
+  else {
+    room.members[you] = visitor
+    room.version++
+    room.touched = now
+    advance(room, now)
+  }
+  return { session: { code: room.code, token }, room: snapshot(room, you, now, undefined, you < 0 ? visitor : undefined) }
 }
 
 export class RoomService {
   private rooms = new Map<string, Room>()
   private nextSweep = 0
+
+  // A separate, opt-in duplex channel. Audio never enters the game's event
+  // history, regular snapshots, reconnect records, or persistent storage.
+  voice(cmd: VoiceCommand & Partial<Session>, now=Date.now()) {
+    const room=cmd.code && this.rooms.get(cmd.code)
+    if (!room || now-room.touched>=lifetime) throw new RoomError('房间已结束。',404)
+    const seat=room.members.findIndex(v=>v && v.token===cmd.token)
+    const v=room.members[seat]
+    if (!v || !online(room,seat,now)) throw new RoomError('仅在线玩家可以使用语音。',403)
+    if (typeof cmd.channel!=='string' || !/^[a-f0-9]{24}$/.test(cmd.channel) || !Number.isSafeInteger(cmd.seq) || cmd.seq<0)
+      throw new RoomError('语音请求无效。')
+    if (!v.voiceRate || now-v.voiceRate.start>=1000) v.voiceRate={start:now,count:0}
+    if (++v.voiceRate.count>12) throw new RoomError('语音发送过于频繁。',429)
+    const empty:VoiceBatch={cursor:room.voiceId,frames:[]}
+    if (cmd.action==='join') {
+      v.voice={channel:cmd.channel,seen:now,mic:false,seq:cmd.seq,start:room.voiceId}
+      return {batch:empty,changed:true}
+    }
+    const state=v.voice
+    if (!state || state.channel!==cmd.channel || now-state.seen>=voiceTTL) throw new RoomError('语音已断开，请重新加入。',409)
+    if (cmd.action==='leave') {
+      v.voice=undefined
+      room.audio=room.audio.filter(f=>f.from!==seat)
+      return {batch:empty,changed:true}
+    }
+    if (cmd.action!=='sync' || typeof cmd.mic!=='boolean' || !Number.isSafeInteger(cmd.after) ||
+        (cmd.packet!==undefined && (!cmd.mic || typeof cmd.packet!=='string' || !/^(?:[A-Za-z0-9+/]{1284}|[A-Za-z0-9+/]{858}==)$/.test(cmd.packet)))) {
+      throw new RoomError('语音帧无效。')
+    }
+    if (cmd.seq<=state.seq) return {batch:{cursor:cmd.after!,frames:[]},changed:false}
+    const changed=state.mic!==cmd.mic
+    state.mic=cmd.mic
+    state.seq=cmd.seq
+    state.seen=now
+    room.audio=room.audio.filter(f=>now-f.at<audioTTL && (state.mic || f.from!==seat))
+    if (cmd.packet) {
+      const frame={id:++room.voiceId,from:seat,packet:cmd.packet,at:now}
+      room.audio.push(frame)
+      // Erase the last packet even if everyone closes the tab at once.
+      setTimeout(()=>{
+        const index=room.audio.indexOf(frame)
+        if (index!==-1) room.audio.splice(index,1)
+      },audioTTL).unref()
+    }
+    const after=Math.max(cmd.after!,state.start)
+    const frames=room.audio.filter(f=>f.from!==seat && f.id>after).map(({id,from,packet})=>({id,from,packet}))
+    return {batch:{cursor:room.voiceId,frames},changed}
+  }
+
+  // Wake a waiting request for the next due move, pause expiry or presence change.
+  untilChange(code: string, now = Date.now()) {
+    const room = this.rooms.get(code)
+    if (!room) return 0
+    const events = [...room.members,...room.observers].flatMap(v=>v && now-v.seen < away ? [v.seen+away] : [])
+    for (const v of room.members) if (v?.voice && now-v.voice.seen<voiceTTL) events.push(v.voice.seen+voiceTTL)
+    if (room.game && !room.game.result && seats.some(i=>online(room,i,now))) {
+      events.push(room.pausedAt !== undefined ? room.pausedAt+120_000 : deadline(room, now))
+    }
+    return Math.max(10,Math.min(5000,...events.map(time=>time-now)))
+  }
 
   request(input: unknown, now = Date.now()) {
     if (!input || typeof input !== 'object') throw new RoomError('请求无效。')
@@ -167,6 +267,7 @@ export class RoomService {
       let code: string
       do { code = String(randomInt(100000, 1000000)) } while (this.rooms.has(code))
       const room: Room = {
+        observers: [], limit: 4, audio:[],voiceId:0,
         code, mode: cmd.mode, owner: 0, version: 0, members: seats.map(() => null),
         game: null, changed: now, touched: now, finished: seats.map(() => []), signals: [], signalId: 0,
       }
@@ -176,6 +277,7 @@ export class RoomService {
 
     const room = cmd.code && this.rooms.get(cmd.code)
     if (!room || now - room.touched >= lifetime) throw new RoomError('房间不存在或已结束。', 404)
+    room.observers = room.observers.filter(v => now-v.seen < 90_000)
     if (!room.game) {
       room.members.forEach((v, i) => {
         if (v && now - v.seen >= 90_000) {
@@ -187,14 +289,31 @@ export class RoomService {
         }
       })
     }
-    if (cmd.op === 'join') return enter(room, cmd.name, now, cmd.avatar)
+    if (cmd.op === 'join') return enter(room, cmd.name, now, cmd.avatar, cmd.allowWatch === true)
     const you = room.members.findIndex(v => v && v.token === cmd.token)
-    if (you === -1) throw new RoomError('座位已失效，请重新加入。', 403)
+    if (you === -1) {
+      const watcher = room.observers.find(v=>v.token===cmd.token)
+      if (!watcher) throw new RoomError('座位已失效，请重新加入。', 403)
+      if (cmd.op === 'leave') {
+        room.observers.splice(room.observers.indexOf(watcher),1)
+        return {room:null}
+      }
+      if (cmd.op === 'queue' && typeof cmd.ready === 'boolean') {
+        if (cmd.ready && !watcher.ready) {
+          room.observers.splice(room.observers.indexOf(watcher),1)
+          room.observers.push(watcher)
+        }
+        watcher.ready = cmd.ready
+      } else if (cmd.op !== 'poll') throw new RoomError('观战中不能操作牌局。')
+      watcher.seen = now
+      return {room:snapshot(room,-1,now,undefined,watcher)}
+    }
     room.touched = now
     const visitor = room.members[you]!
     visitor.seen = now
     if (cmd.op === 'leave') {
       room.members[you] = null
+      room.audio=room.audio.filter(f=>f.from!==you)
       room.finished[you] = []
       room.signals = room.signals.filter(s => s.from !== you && s.to !== you)
       room.version++
@@ -208,7 +327,7 @@ export class RoomService {
     if (cmd.op === 'react') {
       if (!room.game || room.game.handId !== cmd.handId) throw new RoomError('本局已经结束。')
       if (typeof cmd.kind !== 'string' ||
-        !(Object.hasOwn(expressions,cmd.kind) || Object.hasOwn(gestures,cmd.kind))) throw new RoomError('互动无效。')
+        !(Object.hasOwn(expressions,cmd.kind) || Object.hasOwn(gestures,cmd.kind) || Object.hasOwn(phrases,cmd.kind))) throw new RoomError('互动无效。')
       if (cmd.to !== null && (!seats.includes(cmd.to) || cmd.to === you || !online(room,cmd.to,now))) {
         throw new RoomError('请选择在线好友。')
       }
@@ -232,8 +351,15 @@ export class RoomService {
       visitor.auto = cmd.enabled
     }
     advance(room, now)
+    if (cmd.op === 'length') {
+      if (room.owner !== you || room.game || !lengths.includes(cmd.limit)) throw new RoomError('仅房主可在开局前选择局数。')
+      room.limit = cmd.limit
+      for (const v of room.members) if (v) v.ready = false
+      room.version++
+      return {room:snapshot(room,you,now,cmd.cursor)}
+    }
     if (cmd.op === 'ready') {
-      if (room.game || room.owner === you || typeof cmd.ready !== 'boolean') throw new RoomError('当前不能切换准备状态。')
+      if ((room.game && !room.game.result) || room.owner === you || typeof cmd.ready !== 'boolean') throw new RoomError('当前不能切换准备状态。')
       if (visitor.ready !== cmd.ready) {
         visitor.ready = cmd.ready
         room.version++
@@ -241,17 +367,27 @@ export class RoomService {
       return { room: snapshot(room, you, now, cmd.cursor) }
     }
     if (cmd.op === 'auto' || cmd.op === 'poll') return { room: snapshot(room, you, now, cmd.cursor) }
-    if (cmd.version !== room.version) throw new RoomError('牌局已有变化，正在更新。', 409)
+    if (!('version' in cmd) || cmd.version !== room.version) throw new RoomError('牌局已有变化，正在更新。', 409)
     const game = room.game
-    if (cmd.op === 'start' || cmd.op === 'next') {
+    if (cmd.op === 'pause') {
+      if (room.owner !== you || !game || game.result || typeof cmd.paused !== 'boolean' || cmd.paused === (room.pausedAt !== undefined))
+        throw new RoomError('只有房主可以暂停或恢复本局。')
+      if (cmd.paused) room.pausedAt = now
+      else {
+        room.changed += now - room.pausedAt!
+        room.pausedAt = undefined
+      }
+      room.version++
+    } else if (cmd.op === 'start' || cmd.op === 'next') {
       if (room.owner !== you) throw new RoomError('请等房主开局。')
       if (cmd.op === 'start' ? !!game : !game?.result) throw new RoomError('现在无法开局。')
-      if (!game && room.members.some((v,i) => v && i !== you && (!v.ready || !online(room,i,now)))) {
+      if (room.members.some((v,i) => v && i !== you && (!game ? !v.ready || !online(room,i,now) : online(room,i,now) && !v.ready))) {
         throw new RoomError('请等待其他玩家准备。')
       }
+      promote(room,now)
       for (const player of room.members) if (player) player.auto = false
-      setGame(room, deal(room.mode, game ?? undefined), now)
-    } else if (cmd.op === 'play' && game && !game.result && !visitor.auto && actor(game) === you && cmd.move) {
+      setGame(room, deal(room.mode, game ?? undefined, undefined, room.limit), now)
+    } else if (cmd.op === 'play' && game && room.pausedAt === undefined && !game.result && !visitor.auto && actor(game) === you && cmd.move) {
       const next = play(game, cmd.move)
       if (next === game) throw new RoomError('这一步不能这样打。')
       setGame(room, next, now)

@@ -3,6 +3,7 @@ import { seats, sort, type Meld, type Mode, type Tile } from './rules.ts'
 
 export type Step = Event | { kind: '摸' | '流局'; seat: number; tile: Tile }
 export interface Replay {
+  series?: Table['series']
   id: string
   started: number
   mode: Mode
@@ -38,7 +39,7 @@ export function recordHand(game: Table, you: number, practice: boolean): Replay 
   if (result.method === '流局') steps.push({ seat: game.active, kind: '流局', tile: -1 })
   const winner = result.winner === null ? null : game.players[result.winner]
   return {
-    id: game.handId + '.' + you, started: game.started, mode: game.mode, practice,
+    id: game.handId + '.' + you, series: game.series, started: game.started, mode: game.mode, practice,
     dealer: game.dealer, you, source: game.active, initial: game.initial[you].slice(),
     steps, points: game.points.slice(), result: structuredClone(result),
     winning: winner ? structuredClone({hand: winner.hand, melds: winner.melds}) : undefined,

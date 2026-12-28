@@ -1,4 +1,4 @@
-import { actor, moves, type Move, type Table } from './game.ts'
+import { actor, moves, type Move, type Table, type Length } from './game.ts'
 import { names, seats, type Mode } from './rules.ts'
 import type { Replay } from './replay.ts'
 
@@ -6,7 +6,21 @@ export const expressions = {
   smile: '开心', wow: '惊讶', think: '思考', sigh: '可惜', bravo: '好牌', luck: '好运',
 }
 export const gestures = { tea: '敬茶', clap: '击掌', flower: '送花', cheer: '喝彩' }
-export type Reaction = keyof typeof expressions | keyof typeof gestures
+export const phrases = { hello:'大家好', minute:'等我一下', praise:'打得漂亮', again:'再来一局' }
+export type Reaction = keyof typeof expressions | keyof typeof gestures | keyof typeof phrases
+export interface VoiceCommand {
+  op:'voice'
+  action:'join'|'sync'|'leave'
+  channel:string
+  after?:number
+  seq:number
+  mic?:boolean
+  packet?:string
+}
+export interface VoiceBatch {
+  cursor:number
+  frames:{id:number;from:number;packet:string}[]
+}
 export interface Signal {
   id: number
   from: number
@@ -17,8 +31,11 @@ export interface Signal {
 export interface Session { code: string; token: string }
 export type Command =
   | { op: 'create'; mode: Mode; name: string; avatar?: number }
-  | { op: 'join'; code: string; name: string; avatar?: number }
-  | { op: 'poll' }
+  | { op: 'join'; code: string; name: string; avatar?: number; allowWatch?: boolean }
+  | { op: 'length'; limit: Length }
+  | { op: 'pause'; paused: boolean; version: number }
+  | { op: 'queue'; ready: boolean }
+  | { op: 'poll'; since?: string }
   | { op: 'leave' }
   | { op: 'ready'; ready: boolean }
   | { op: 'profile'; name: string; avatar: number }
@@ -28,6 +45,7 @@ export type Command =
   | { op: 'play'; version: number; move: Move }
 
 export interface Member {
+  voice?: 'speaker'|'listener'
   name: string
   avatar: number
   ready: boolean
@@ -42,6 +60,11 @@ export interface Autoplay {
 }
 
 export interface RoomView {
+  limit?: Length
+  paused?: boolean
+  watchers?: number
+  queue?: string[]
+  watching?: { publicTable: ReturnType<typeof view> | null; position: number }
   code: string
   you: number
   owner: number
@@ -60,7 +83,7 @@ export interface RoomView {
 export function view(t: Table, you: number) {
   const turn = actor(t)
   return {
-    handId: t.handId, mode: t.mode, dealer: t.dealer, remaining: t.wall.length,
+    handId: t.handId, series: t.series, dice: t.dice, mode: t.mode, dealer: t.dealer, remaining: t.wall.length,
     points: t.points, active: t.active, turn, drawn: t.drawn, result: t.result,
     offer: t.offer && { tile: t.offer.tile, rob: t.offer.rob },
     choices: turn === you ? moves(t) : [],

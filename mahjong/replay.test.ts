@@ -6,6 +6,7 @@ import { suggest } from './strategy'
 import { view } from './protocol'
 import { atStep, recordHand, statistics } from './replay'
 import { archive, historyLimit } from './archive'
+import { earned, collect, tables, type Honors } from './honors'
 import { breakdown, contributes } from './breakdown'
 
 function deck(seed: number) {
@@ -66,6 +67,29 @@ function won() {
   t.players[0].hand=[0,0,0,1,2,3,4,5,6,7,8,8,8,31]
   return recordHand(play(t,{kind:'胡'}),0,true)
 }
+
+it('同桌连胜需连续记录，离桌不误并，徽章跨40局保留且清空时移除',async()=>{
+  vi.stubGlobal('indexedDB',new IDBFactory())
+  try {
+    const base=won()
+    const rows=Array.from({length:4},(_,i)=>({...base,id:'win'+i,series:{...base.series!,number:i+1},started:30+i}))
+    const other={...won(),started:2}
+    expect(tables([...rows,other])).toHaveLength(2)
+    expect(earned(collect({},rows.slice(1)),'名列榜首','练习')).toBeUndefined()
+    expect(earned(collect({},[rows[0],rows[2],rows[3]]),'三连捷','练习')).toBeUndefined()
+    let h:Honors={}
+    await archive(rows,v=>h=v)
+    expect(earned(h,'三连捷','练习')).toBe(32)
+    expect(earned(h,'名列榜首','练习')).toBe(33)
+    expect(earned(h,'九莲宝灯','联机')).toBeUndefined()
+    await archive(Array.from({length:43},(_,i)=>({...won(),id:'loss'+i,you:1,started:i+99})))
+    const rest=await archive([],v=>h=v)
+    expect(rest.every(r=>r.you===1)).toBe(true)
+    expect(earned(h,'九莲宝灯','练习')).toBe(30)
+    await archive('clear',v=>h=v)
+    expect(h).toEqual({})
+  } finally { vi.unstubAllGlobals() }
+})
 
 it('九莲宝灯按红中实际替牌拆分，切换展示保留原牌，七对与特殊叠加正常',()=>{
   const record=won()

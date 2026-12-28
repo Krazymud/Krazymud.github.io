@@ -1,0 +1,48 @@
+.book-head,.trend,.report-title,.honor-title,.round-links,.share-card { display:flex; align-items:center; gap:10px; justify-content:space-between }
+.book-head,.round-links { flex-wrap:wrap }
+.trend { padding:6px 12px; background:#02161147; border-radius:10px; margin:.7em 0; white-space:nowrap }
+.trend svg { width:100%; min-width:0; height:auto; max-height:86px }
+.trend strong { font:bold 23px var(--serif); min-width:3em; text-align:right }
+.table-report { margin-block:14px; padding:14px; background:linear-gradient(130deg,#daba7020,#14352c5c 80%); border:1px solid #d3bd8747; border-radius:13px }
+.table-report small,.trend small,.honor-case small { display:block; color:var(--muted); font-size:12px }
+.table-report b,.trend strong,.honor-title h3 { color:var(--gold) }
+.table-report .secondary { min-height:34px; padding:0 12px; font-size:13px; flex:none }
+.table-report p,.honor-case p,.share-card p { font-size:13px; margin-top:8px; line-height:1.6 }
+.report-ranks { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; text-align:center }
+.report-ranks>div { border-right:1px solid var(--line) }
+.report-ranks>div:last-child { border:none }
+.report-ranks strong { font:bold 21px var(--serif) }
+.report-ranks [data-mine=true] strong { color:var(--gold) }
+.round-links { margin-top:12px; justify-content:flex-start; gap:6px }
+.share-card { justify-content:center; padding:10px; background:#091f1c6e; border-radius:10px; gap:clamp(10px,3cqw,32px); margin-top:10px }
+.share-card img { width:min(50%,44cqh,300px); border-radius:6px; -webkit-touch-callout:default }
+.share-card>div { max-width:220px }
+.share-card .secondary,.share-card .primary { text-decoration:none; font-size:14px; margin-top:10px; min-height:37px; padding:4px 14px; width:100% }
+.share-card .text-btn { font-size:13px; margin:auto }
+.open-report { color:#fce0a6; margin-left:.85em; letter-spacing:0; text-decoration:underline; text-underline-offset:3px; font-size:13px }
+.result .eyebrow:has(.open-report) { display:block }
+.honor-title { padding:14px 4px; background:radial-gradient(ellipse at left,#d9a34e16,transparent 72%) }
+.honor-title h3 { font: bold clamp(19px,3cqw,25px) var(--brush); margin-top:4px }
+.honor-title b { font-size:14px }
+.honor-title progress { display:block; height:7px; margin-top:7px; accent-color:#e3c384; width:min(32cqw,190px) }
+.badges,.album { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(144px,45%),1fr)); gap:8px }
+.badges>div,.album>div { padding:10px; border:1px solid var(--line); border-radius:10px; background:#031c1855; color:#aec1b6 }
+.badges>div { display:flex; align-items:center; gap:10px }
+.badges [data-lit=true],.album [data-lit=true] { color:var(--gold); border-color:#e5c68570; background:linear-gradient(135deg,#a47d3c45,#2d423345) }
+.badges b {
+  display:grid; place-items:center; flex:none; width:36px; height:40px; background:#7293832e;
+  clip-path:polygon(50% 0,96% 25%,96% 75%,50% 100%,4% 75%,4% 25%); font:bold 21px var(--brush)
+}
+.badges [data-lit=true] b { color:#62401e; background:linear-gradient(125deg,#c69853,#fff3ba 42%,#d6aa60 75%,#ffdc8c) }
+.album { grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); margin-top:10px; text-align:center }
+.album>div { padding:8px 3px }
+.album strong { font: bold 16px var(--brush) }
+@container (max-width:430px) {
+  .badges>div { gap:6px; padding:6px }
+  .badges b { width:29px; height:34px }
+  .share-card { flex-wrap:wrap }
+  .share-card img { width:80% }
+  .trend { white-space:normal; padding:6px }
+  .trend>div { flex:none }
+  .table-report { padding:9px }
+}

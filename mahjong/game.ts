@@ -21,6 +21,8 @@ export interface Event {
   tile: Tile
 }
 export interface Table {
+  dice?: [number,number]
+  series?: Series
   handId: string
   started: number
   initial: Tile[][]
@@ -46,14 +48,35 @@ export function shuffle() {
   return deck
 }
 
-export function deal(mode: Mode, previous?: Table, deck = shuffle()): Table {
+export const lengths = [4, 8, 16, 0] as const
+export type Length = typeof lengths[number]
+export interface Series { id: string; number: number; limit: Length }
+export function roundName(t: {dealer: number; series?: Series}) {
+  const n = t.series?.number ?? t.dealer + 1
+  return n > 16 ? '第' + n + '局' : '东南西北'[Math.floor((n-1)/4)] + '一二三四'[t.dealer] + '局'
+}
+export function lastHand(t: {dealer: number; series?: Series}) {
+  return t.series ? t.series.number === t.series.limit : t.dealer === 3
+}
+
+export function deal(mode: Mode, previous?: Table, preset?: number[], limit: Length = 4): Table {
   const dealer = previous?.result ? (previous.dealer + 1) % 4 : 0
+  const roll = ()=>1+Math.floor(Math.random()*6)
+  const dice:[number,number]=[roll(),roll()]
+  const sum=dice[0]+dice[1]
+  const cut=34*((dealer+sum-1)%4)+2*sum
+  const deck=preset ?? shuffle()
+  if (!preset) deck.push(...deck.splice(0,cut))
+  const prior = previous?.result && !lastHand(previous) ? previous : undefined
+  const handId = crypto.getRandomValues(new Uint32Array(4)).join('-')
   const initial = seats.map(i => sort(deck.slice(i * 13, i * 13 + 13)))
   const table: Table = {
-    handId: crypto.getRandomValues(new Uint32Array(4)).join('-'), started: Date.now(), initial, draws: [],
-    mode, dealer, active: dealer, drawn: false,
+    handId, started: Date.now(), initial, draws: [],
+    series: { id: prior?.series?.id ?? handId, number: prior ? (prior.series?.number ?? prior.dealer + 1) + 1 : 1,
+      limit: prior?.series?.limit ?? limit },
+    mode, dealer, dice, active: dealer, drawn: false,
     players: initial.map(hand => ({ hand: hand.slice(), melds: [], river: [] })),
-    points: dealer ? previous!.points.slice() : [0, 0, 0, 0],
+    points: prior ? prior.points.slice() : [0, 0, 0, 0],
     wall: deck.slice(52), offer: null, result: null, history: [],
   }
   draw(table, dealer)

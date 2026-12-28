@@ -1,0 +1,37 @@
+.app .top .voice-btn { position:relative; width:28px; flex:none; color:var(--gold) }
+.device .app .top nav .voice-btn .icon { display:block; width:21px; height:21px }
+.voice-btn[data-state=off]::after { content:""; position:absolute; width:24px; height:2px; transform:rotate(-49deg); background:var(--gold); box-shadow:0 -1px var(--night) }
+.voice-btn[data-state=listen]::before,.voice-btn[data-state=mic]::before { content:""; position:absolute; width:7px; height:7px; border-radius:50%; background:#91d6ff; top:23%; right:0 }
+.voice-btn[data-state=mic]::before { background:#8cffbf; box-shadow:0 0 7px #46f69c }
+.app .top .voice-btn[data-speaking=true] { color:#9ffac0; filter:drop-shadow(0 0 6px #58ffa0) }
+.voice-panel p { font-size:13px; margin:.6em 0; color:var(--pale) }
+.voice-panel [role=status] { color:#ffce81 }
+.voice-toolbar,.voice-list>div,.quick-talk { display:flex; align-items:center; justify-content:center; gap:9px; flex-wrap:wrap }
+.voice-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:14px 0 }
+.voice-list>div { border:1px solid var(--line); padding:9px 10px; border-radius:11px; flex-wrap:nowrap; justify-content:start; background:#071d1738 }
+.voice-list [data-speaking=true] { border-color:#a9e6ad; color:#c3edc7 }
+.voice-list .avatar { width:37px; flex:none }
+.voice-list>div>div { min-width:0; flex:1 }
+.voice-list b,.voice-list small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.voice-list small { color:var(--muted); font-size:12px }
+.voice-list button,.quick-talk .secondary { padding:5px 8px; font-size:13px; min-height:34px; flex:none }
+.voice-list button[aria-pressed=true] { background:#614e32 }
+.quick-talk { justify-content:start; gap:6px }
+.floating-signal>.icon { width:28px; height:28px; color:var(--gold) }
+@container device (max-width:760px) {
+  .app .top nav:has(.voice-btn) {gap:6px}
+  .app .top:has(.voice-btn) .room-heading span {display:none}
+  .app .top:has(.voice-btn) .room-heading {gap:5px}
+  .app .top:has(.voice-btn) nav span {display:none}
+}
+@container device (max-width:500px) {
+  .voice-list {grid-template-columns:1fr}
+  .app .top:has(.voice-btn) .room-heading b {display:none}
+  .app .top nav:has(.voice-btn) .text-btn {font-size:12px; min-height:34px; gap:0}
+}
+@container device (max-height:450px) {
+  .voice-list {margin:7px 0}
+  .voice-list>div {padding:4px 6px}
+  .voice-panel .primary,.voice-panel .secondary {min-height:34px}
+  .voice-panel p {font-size:12px; margin:4px 0}
+}

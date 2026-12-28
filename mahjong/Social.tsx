@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { Avatar, Icon } from './Art'
-import { expressions, gestures, type Reaction, type RoomView, type Signal } from './protocol'
+import { expressions, gestures, phrases, type Reaction, type RoomView, type Signal } from './protocol'
 import { wind } from './game'
 import { winds } from './rules'
 
-const labels = { ...expressions, ...gestures }
-const kinds = Object.keys(labels) as Reaction[]
+const labels = { ...expressions, ...gestures, ...phrases }
+const kinds = [...Object.keys(expressions), ...Object.keys(gestures)] as Reaction[]
 
 function Stamp({kind}:{kind:Reaction}) {
+  if (Object.hasOwn(phrases,kind)) return <Icon name="speaker"/>
   if (Object.hasOwn(expressions,kind)) {
     const happy = kind==='smile'||kind==='bravo'
     return <svg className="stamp" viewBox="0 0 68 68" aria-hidden="true">
@@ -63,6 +64,8 @@ interface Props {
   setTarget: Dispatch<SetStateAction<Target>>
   send: (kind:Reaction, to:number|null)=>void
   enabled: boolean
+  readAloud: boolean
+  muted: number[]
 }
 
 function travel(seat:number, you:number) {
@@ -84,26 +87,34 @@ function Floating({signal:s, room, finish}:{signal:Signal;room:RoomView;finish:(
   </div>
 }
 
-export function Social({room,target,setTarget,send,enabled}:Props) {
+export function Social({room,target,setTarget,send,enabled,muted,readAloud}:Props) {
   const [active,show]=useState<Signal[]>([])
   const panel=useRef<HTMLDivElement>(null)
   const last=useRef(room.signals?.at(-1)?.id ?? 0)
   const returning=useRef(false)
   const finish=useRef((id:number)=>show(current=>current.filter(s=>s.id!==id))).current
   useEffect(()=>{
-    function clear() { returning.current=true; show([]); setTarget(undefined) }
+    function clear() { returning.current=true; show([]); setTarget(undefined);window.speechSynthesis?.cancel() }
     document.addEventListener('visibilitychange',clear)
-    return ()=>document.removeEventListener('visibilitychange',clear)
+    return ()=>{document.removeEventListener('visibilitychange',clear);window.speechSynthesis?.cancel()}
   },[setTarget])
   useEffect(()=>{
     const fresh=(room.signals??[]).filter(s=>s.id>last.current)
     if (fresh.length) last.current=fresh.at(-1)!.id
     if (enabled && !returning.current && !document.hidden && fresh.length) {
       show(current=>[...current,...fresh].slice(-4))
+      const phrase=fresh.findLast(s=>Object.hasOwn(phrases,s.kind) && !muted.includes(s.from))
+      if (phrase && readAloud && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        const speak = new SpeechSynthesisUtterance(labels[phrase.kind])
+        speak.lang='zh-CN'
+        speechSynthesis.cancel()
+        speechSynthesis.speak(speak)
+      }
     }
     returning.current=false
     if (!enabled) { show([]);setTarget(undefined) }
-  },[room,enabled,setTarget])
+    if (!enabled || !readAloud) window.speechSynthesis?.cancel()
+  },[room,enabled,setTarget,readAloud,muted])
   useEffect(()=>{
     if (target===undefined) return
     function outside(e:PointerEvent) {

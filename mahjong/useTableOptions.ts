@@ -5,6 +5,8 @@ const key = 'zhujian.mahjong.options.v1'
 export const switches = {
   assist: ['实战辅助', '选牌看听口、未见张数和同牌标记'],
   confirm: ['防误触', '再点同张取消，按「出牌」确认打出'],
+  swipe: ['上滑出牌', '向牌桌中心上滑并松手直接打出。长按放大，左右拖动理牌'],
+  vibrate: ['触感反馈', '选牌和理牌时轻震，需设备支持'],
   voice: ['普通话报牌', '读出弃牌和确认后的碰、杠、胡'],
   effects: ['牌桌音效', '摸牌、落牌和亮牌声'],
   social: ['好友互动', '关闭后不显示互动，也不能发送表情和动作'],
@@ -13,7 +15,7 @@ export const switches = {
 export type Options = Record<keyof typeof switches, boolean>
 
 function readOptions(): Options {
-  const values: Options = { assist: true, confirm: true, voice: true, effects: true, motion: true, social: true }
+  const values: Options = { assist: true, confirm: true, swipe:false, vibrate:true, voice: true, effects: true, motion: true, social: true }
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     for (const name of Object.keys(values) as (keyof Options)[]) {

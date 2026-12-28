@@ -14,6 +14,10 @@ import { Gallery, PortraitPicker, scenes, useAppearance, cats } from './Appearan
 import { useArchive } from './archive'
 import { RecordBook, Review } from './Review'
 import { Social } from './Social'
+import { RoomDetails, Spectator } from './RoomExtras'
+import { useVoice, VoicePanel } from './VoicePanel'
+import { TableReport } from './Reports'
+import { tables } from './honors'
 import type { Replay } from './replay'
 import type { RoomView } from './protocol'
 import bamboo from './bamboo.svg'
@@ -24,6 +28,10 @@ import './play.css'
 import './studio.css'
 import './review.css'
 import './social.css'
+import './room.css'
+import './ceremony.css'
+import './reports.css'
+import './voice.css'
 
 type Client = ReturnType<typeof useRoom>
 const descriptions = {
@@ -46,7 +54,7 @@ function Lobby({ client, display, avatar, pick }: {
       e.preventDefault()
       if (client.busy) return
       void display.enter()
-      void client.send(join ? { op: 'join', code, name, avatar } : { op: 'create', name, mode, avatar })
+      void client.send(join ? { op: 'join', code, name, avatar, allowWatch:true } : { op: 'create', name, mode, avatar })
     }}>
       <div className="tabs">
         {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={join === value}
@@ -68,7 +76,7 @@ function Lobby({ client, display, avatar, pick }: {
         <strong>输入好友的房间号</strong>
         <input inputMode="numeric" aria-label="六位房间号" maxLength={6} value={code} placeholder="000000" autoComplete="off"
           onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/>
-        <span>入座后点「准备」，由房主开局</span>
+        <span>已开局或满座时可先观战，再申请入座</span>
       </label> : <fieldset>
         <legend>选择玩法</legend>
         {modes.map(m => <label key={m} className={'variant' + (m === mode ? ' chosen' : '')}>
@@ -107,7 +115,7 @@ function EditProfile({ room, client, done }: {room: RoomView;client:Client;done:
   </form>
 }
 
-function Waiting({ room, client, edit }: { room: RoomView; client: Client; edit:()=>void }) {
+function Waiting({ room, client, edit, details }: { room: RoomView; client: Client; edit:()=>void; details:()=>void }) {
   const [copied, setCopied] = useState(false)
   const url = location.origin + '/mahjong?room=' + room.code
   const host = room.owner === room.you
@@ -135,6 +143,8 @@ function Waiting({ room, client, edit }: { room: RoomView; client: Client; edit:
       <h1>{pending ? '等待好友准备' : bots === 3 ? '邀请好友入座' : '好友已准备'}</h1>
       <div className="invite">
         <span>房间号</span><strong>{room.code}</strong>
+        <button className="text-btn room-qr" onClick={details} aria-label="房间与邀请">
+          {room.limit===0?'自由局':(room.limit ?? 4)+' 局'} · 二维码</button>
         <button className="text-btn" onClick={copy}><Icon name={copied ? 'check' : 'copy'}/>{copied ? '已复制' : '复制邀请'}</button>
         {!!navigator.share && <button className="text-btn" aria-label="分享邀请" onClick={share}><Icon name="share"/></button>}
       </div>
@@ -184,14 +194,14 @@ function Settings({ prefs }: { prefs: ReturnType<typeof useTableOptions> }) {
 
 function Guide() {
   return <div className="guide">
-    <h3>一桌四局，轮流坐庄</h3>
+    <h3>一圈四局，轮流坐庄</h3>
     <p>共 136 张牌，庄家先打。按东、南、西、北顺序摸打。点选手牌，按「出牌」打出。默认再点同张会取消选择，关闭防误触可连点出牌。四组顺子或刻子加一对将，七对、十三幺也能胡。</p>
     <p>打出带「听」的牌可进入听牌。选牌后点听牌条看详情。「未见」扣除了你的手牌、牌河和看得见的副露，包含其他人手中未公开的牌。仅自摸的牌不能接炮。实战辅助和音效可在对局设置里关闭。</p>
     {modes.map(m => <p key={m}><strong>{titles[m]}</strong>　{descriptions[m]}。</p>)}
     <p>红中变保留风牌和发白。红中在胡牌时可替任意牌，碰杠用原牌。按可成立的最高分结算。</p>
     <h3>碰杠与胜负</h3>
     <p>三种玩法均不允许吃牌，手里的牌仍可组成顺子。只有大牌（碰碰胡 2.5 分起）能接炮或抢杠胡。胡优先于碰、杠。同级按出牌者的下家起顺序取最近一人。杠后补摸，可抢补杠。最后一张只可胡，无人胡则流局。</p>
-    <p>自摸由另外三家各付一份，接炮或抢杠由出牌者付一份。流局不计分。每局结束后轮庄，四局后再开一桌清零。</p>
+    <p>自摸由另外三家各付一份，接炮或抢杠由出牌者付一份。流局不计分。每局结束后轮庄，打满约定局数后再开一桌清零，自由局持续累计。</p>
     <h3>番型与分数</h3>
     <p>以主番型所在行列出的项目叠加，取最高总分。鸡胡指无其他番型。七对中一、二、三组四张分别计龙七对、双龙七、三龙七，四张可兼算三元或四喜。</p>
     <p>蓝一色只用东南西北、白板、八饼。绿一色只用二三四六八条和发财。四暗刻计入暗杠，接炮须单骑胡将。红字为特殊加分。</p>
@@ -201,10 +211,15 @@ function Guide() {
         {!additions[p].length && '—'}
       </td></tr>)}</tbody>
     </table>
+    <h3>手势与理牌</h3>
+    <p>长按手牌放大，按住左右移动可以调整牌序。新摸的牌单独放在最右。可在对局设置开启上滑出牌，快速向桌面上滑松手即可打出，滑回原位可取消。</p>
     <h3>好友联机</h3>
+    <p>点击等待室「局数 · 二维码」选择一圈、两圈、四圈或自由局。局间在线好友准备后房主续局。已开局或满座时，凭房号观战，可申请在下一局接替电脑。各座积分继续累计。房主可在对局设置暂停两分钟。</p>
     <p>凭房号或链接入座，所有好友点「准备」后由房主开局。空位由电脑补齐。离开页面 20 秒后座位暂离，房主暂离时由在线好友接任。开局前暂离会取消准备，90 秒未返回会释放座位。</p>
     <p>出牌限时 45 秒，回应限时 15 秒。超时或暂离时由电脑代打。回到原标签页自动同步。也可在对局设置里主动托管，点「接管」恢复手动，下一局自动解除。主动离桌会让出座位。</p>
     <h3>复盘与互动</h3>
+    <p>结算页可查看本桌战报和保存匿名分享图。战绩中的「整桌」可回看走势和各局得分，「成就」记录点亮的番型、徽章和称号。首次解锁日期一直保留到清空记录为止。</p>
+    <p>点击麦克风加入语音后默认只听，再点开启麦克风才会申请权限。可单独静音好友，离桌或退到后台自动退出语音。快捷语音用设备朗读，受互动和报牌开关控制。</p>
     <p>结算后点「本局复盘」回看摸打，点番型查看组成和分值。大厅「战绩」保留本浏览器最近 40 局，可按练习或联机筛选和清空。本机记录不会同步到主站。</p>
     <p>等待室点自己的昵称修改名片。开局后点笑脸发全桌表情，点在线好友头像可定向敬茶、击掌或送花。互动不进入牌谱，可在对局设置关闭。</p>
   </div>
@@ -218,7 +233,10 @@ function App() {
   const display = useDisplay()
   const prefs = useTableOptions()
   const { room, busy, notice, setNotice } = client
-  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | '牌桌装扮' | '选择头像' | '编辑名片' | '本机战绩' | '牌局复盘' | null>(null)
+  const [modal, setModal] = useState<'好友语音' | '本桌战报' | '房间与邀请' | '玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | '牌桌装扮' | '选择头像' | '编辑名片' | '本机战绩' | '牌局复盘' | null>(null)
+  const canTalk=!!room?.code && !room.watching
+  const voice=useVoice(client.voice,canTalk,(room?.members.filter(m=>m.voice).length ?? 0)>=3)
+  useEffect(()=>{ if(!room) setModal(m=>m==='好友语音' || m==='本桌战报' || m==='房间与邀请'?null:m) },[room])
   const [review, inspect] = useState<{ record:Replay; pattern?:Pattern } | null>(null)
   const [target, setTarget] = useState<number | null | undefined>()
   const close = () => setModal(null)
@@ -237,7 +255,7 @@ function App() {
   useEffect(()=>{
     setTarget(undefined)
     if (table && !table.result) {
-      setModal(m => m==='牌局复盘' || m==='编辑名片' || m==='本机战绩' ? null : m)
+      setModal(m => m==='牌局复盘' || m==='本桌战报' || m==='编辑名片' || m==='本机战绩' || m==='房间与邀请' ? null : m)
     }
   },[table?.handId,table?.result?.method])
   useEffect(()=>{
@@ -248,7 +266,11 @@ function App() {
     // A new timed decision takes priority over the interaction palette.
     if (decision !== null) setTarget(undefined)
   },[decision])
-  const auto = !!room?.members[room.you].auto
+  const auto = !!room?.members[room.you]?.auto
+  function pause(paused:boolean) {
+    close()
+    if (room) void client.send({op:'pause',paused,version:room.version})
+  }
   function toggleAuto() {
     close()
     void client.send({op:'auto',enabled:!auto})
@@ -266,6 +288,9 @@ function App() {
       </div> : <div className="brand"><img src={bamboo} alt=""/>竹间雀馆</div>}
       <nav>
         {!room && <button className="text-btn history-btn" aria-label="本机战绩" onClick={()=>setModal('本机战绩')}><Icon name="review"/>战绩</button>}
+        {canTalk && <button className="text-btn voice-btn" aria-label="好友语音" title="好友语音"
+          data-state={voice.mic?'mic':voice.joined?'listen':'off'} data-speaking={!!voice.speaking.length}
+          onClick={()=>setModal('好友语音')}><Icon name="mic"/></button>}
         {social && <button className="text-btn social-toggle" aria-label="好友互动" aria-expanded={target!==undefined}
           onClick={()=>setTarget(target===undefined?null:undefined)}><Icon name="smile"/></button>}
         {table && <button className="text-btn" onClick={() => setModal('对局记录')}><Icon name="list"/>记录</button>}
@@ -275,19 +300,25 @@ function App() {
         <button className="text-btn settings-btn" aria-label="对局设置" title="对局设置" onClick={() => setModal('对局设置')}><Icon name="settings"/></button>
       </nav>
     </header>
-    {room ? table ? <Board room={room} busy={busy || client.retrying} act={client.act} options={prefs.options} sound={prefs.sound}
+    {room ? room.watching ? <Spectator room={room} client={client}/> : table ? <Board room={room} busy={busy || client.retrying} act={client.act} options={prefs.options} sound={prefs.sound}
       review={current ? pattern => openRecord(current,pattern) : undefined}
+      report={current ? ()=>setModal('本桌战报'):undefined}
       interact={social ? setTarget : undefined}
       takeBack={toggleAuto}
+      ready={()=>client.send({op:'ready',ready:!room.members[room.you].ready})}
+      resume={()=>pause(false)}
       next={() => client.send({ op: 'next', version: room.version })} leave={() => client.send({ op: 'leave' })}/>
-      : <Waiting client={client} room={room} edit={()=>setModal('编辑名片')}/> : client.connecting
+      : <Waiting client={client} room={room} details={()=>setModal('房间与邀请')} edit={()=>setModal('编辑名片')}/> : client.connecting
         ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
           <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
         : <Lobby client={client} display={display} avatar={avatar} pick={()=>setModal('选择头像')}/>}
     {room?.code && table && <Social key={table.handId} room={room} target={target} setTarget={setTarget}
-      enabled={prefs.options.social} send={client.react}/>}
+      enabled={prefs.options.social} readAloud={prefs.options.voice} muted={voice.muted} send={client.react}/>}
     {modal && <Modal title={modal} close={close}>
-      {modal === '本机战绩' ? <RecordBook shelf={shelf} open={openRecord}/>
+      {modal === '好友语音' && room ? <VoicePanel room={room} voice={voice} send={client.react} enabled={prefs.options.social} close={close}/>
+      : modal === '本桌战报' && current ? <TableReport rows={tables(shelf.records).find(rows=>rows.includes(current))!} honors={shelf.honors} open={openRecord}/>
+      : modal === '房间与邀请' && room ? <RoomDetails room={room} client={client}/>
+      : modal === '本机战绩' ? <RecordBook shelf={shelf} open={openRecord}/>
       : modal === '牌局复盘' && review ? <Review key={review.record.id} record={review.record} initial={review.pattern}
           back={!room ? ()=>setModal('本机战绩') : undefined}/>
       : modal === '编辑名片' && room ? <EditProfile room={room} client={client}
@@ -296,6 +327,9 @@ function App() {
       : modal === '牌桌装扮' ? <Gallery appearance={appearance}/>
       : modal === '对局设置' ? <>
         <div className="room-tools">
+          {room?.code && <button className="secondary" onClick={()=>setModal('房间与邀请')}>房间与邀请</button>}
+          {room?.code && room.you===room.owner && table && !table.result && <button className="secondary"
+            disabled={busy || client.retrying} onClick={()=>pause(!room.paused)}>{room.paused?'继续对局':'暂停对局'}</button>}
           <button className="secondary" onClick={()=>setModal('牌桌装扮')}><Icon name="scene"/>牌桌装扮</button>
           {room?.code && table && !table.result && <button className="secondary" disabled={busy || client.retrying}
             onClick={toggleAuto}>{auto ? '接管牌局' : '交给电脑托管'}</button>}
@@ -330,7 +364,7 @@ function App() {
         })}
         {!table?.history.length && <p>本局刚开始，还没有出牌记录。</p>}
       </div> : <>
-        <p>{!room?.code ? '离开后本次练习将结束。' : table ? '离开后，你的座位会由电脑接手。' : '退出后可凭房间号重新加入尚未开局的牌桌。'}</p>
+        <p>{!room?.code ? '离开后本次练习将结束。' : room.watching ? '离开观战席会取消候补。' : table ? '离开后，你的座位会由电脑接手。' : '退出后可凭房间号重新加入尚未开局的牌桌。'}</p>
         <div className="actions"><button className="secondary" onClick={close}>留下</button>
           <button className="primary" disabled={busy} onClick={() => { close(); void client.send({ op: 'leave' }) }}>确认离开</button></div>
       </>}

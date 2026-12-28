@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { VoiceBatch, VoiceCommand } from './protocol'
+import { readBatch } from './voiceCodec'
 import { actor, deal, play, type Move, type Table } from './game'
 import { practice, type Command, type RoomView, type Session, type Reaction } from './protocol'
 import { recordHand, type Replay } from './replay'
@@ -47,7 +49,7 @@ async function request(command: Command, session?: Session | null, lifetime?: Ab
     signal: lifetime && AbortSignal.any ? AbortSignal.any([lifetime, timeout]) : timeout,
   })
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error()
-  const result = await response.json() as { error?: string; session?: Session; room: RoomView | null }
+  const result = await response.json() as { error?: string; session?: Session; room: RoomView | null; tag?: string; unchanged?: boolean; seconds?: number | null }
   if (!response.ok) {
     const error = new RequestError(result.error || '房间暂时不可用。')
     error.status = response.status
@@ -71,6 +73,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
   const cursor = useRef<string | undefined>(undefined)
   const sendingReaction = useRef(false)
   const seq = useRef(0)
+  const refresh = useRef<((tag?:string) => void) | null>(null)
 
   function reset() {
     cursor.current = undefined
@@ -115,14 +118,24 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     if (!session) return
     let loop: AbortController | null = null
     let timer: ReturnType<typeof setTimeout>
+    let tag: string | undefined
+    let failures = 0
     async function poll(signal: AbortSignal) {
       if (signal.aborted) return
+      let delay = 650
       const stamp = seq.current
       if (!working.current) {
         try {
-          const { room } = await request({ op: 'poll' }, session, signal, cursor.current)
+          const result = await request({ op: 'poll', since:tag }, session, signal, cursor.current)
           if (!signal.aborted && stamp === seq.current) {
-            accept(room)
+            tag = result.tag
+            failures = 0
+            if (tag) delay = 25
+            if (!result.unchanged) accept(result.room)
+            else {
+              setRetrying(false)
+              if (typeof result.seconds === 'number') setRemote(r=>r && {...r,seconds:result.seconds!})
+            }
           }
         } catch (err) {
           if (signal.aborted) return
@@ -132,18 +145,21 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
             return
           }
           if (stamp === seq.current) {
+            tag = undefined
+            delay = Math.min(5000,650 * 2**Math.min(3,failures++))
             returning.current = true
             setRetrying(true)
           }
         }
       }
-      if (!signal.aborted) timer = setTimeout(() => poll(signal), 650)
+      if (!signal.aborted) timer = setTimeout(() => poll(signal), delay)
     }
 
     // WebKit can refuse a new cross-origin fetch between beforeunload and
     // pagehide. Pause only the poller, keeping the seat for a reload or BFCache.
     function pause() {
       clearTimeout(timer)
+      tag = undefined
       loop?.abort()
       loop = null
     }
@@ -161,6 +177,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
       else resume()
     }
     function reconnect() { pause(); resume() }
+    refresh.current = received => { pause();tag=received;resume() }
     function offline() { setRetrying(true); away() }
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('online', reconnect)
@@ -170,6 +187,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     window.addEventListener('pageshow', resume)
     resume()
     return () => {
+      refresh.current = null
       pause()
       window.removeEventListener('beforeunload', pause)
       window.removeEventListener('pagehide', away)
@@ -202,8 +220,10 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     working.current = true
     setBusy(true)
     seq.current++
+    let tag:string|undefined
     try {
       const result = await request(command, session, undefined, cursor.current)
+      tag = result.tag
       if (result.session) {
         save(result.session)
         setSession(result.session)
@@ -221,6 +241,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
       if (command.op === 'leave') reset()
       working.current = false
       setBusy(false)
+      if (command.op !== 'leave') refresh.current?.(tag)
     }
   }
 
@@ -238,6 +259,22 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     }
   }
 
+  const ticking = !!remote?.table && !remote.paused && remote.seconds !== null
+  const voice = useCallback(async(command:VoiceCommand,signal?:AbortSignal):Promise<VoiceBatch>=>{
+    if (!session) throw Error('请先入座。')
+    const response=await fetch(endpoint,{
+      method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({...session,...command}),
+      keepalive:command.action==='leave',signal,
+    })
+    if (!response.ok) throw Error('语音中断，请重新加入。')
+    return readBatch(await response.arrayBuffer())
+  },[session])
+  useEffect(()=>{
+    if (!ticking) return
+    const timer = setInterval(()=>setRemote(r=>r && r.seconds ? {...r,seconds:r.seconds-1} : r),1000)
+    return ()=>clearInterval(timer)
+  },[ticking,remote?.version])
   const room = local ? practice(local) : remote
   if (local && room && avatar !== undefined) {
     room.members[avatar].avatar = 0
@@ -246,7 +283,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
   return {
     room, busy, notice, setNotice, retrying, reset, recap, connecting: !!session && !remote,
     solo: (mode: Mode) => { setNotice(''); setLocal(deal(mode)) },
-    send, react,
+    send, react, voice,
     act: (move: Move) => room && send({ op: 'play', version: room.version, move }),
   }
 }

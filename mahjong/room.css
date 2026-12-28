@@ -1,0 +1,41 @@
+.room-tools { flex-wrap:wrap }
+.room-tools .secondary { flex:1 0 40%; padding-inline:8px }
+.waiting .invite { flex-wrap:wrap; column-gap:clamp(7px,1.6cqw,14px); row-gap:0 }
+.invite .room-qr { color:var(--gold); border-bottom:1px dashed #e1c98880 }
+.room-info { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:22px }
+.room-code { display:grid; justify-items:center; gap:8px }
+.room-code svg { border-radius:10px; max-width:36cqw; height:auto }
+.room-code strong { font-size:21px; color:var(--gold); letter-spacing:.15em }
+.room-info p { margin:10px 0; line-height:1.6; font-size:13px }
+.room-info h3 { margin:4px 0; color:var(--gold) }
+.length-choice { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:12px }
+.length-choice button { padding:2px 5px; font-size:14px; min-height:36px }
+.length-choice [aria-pressed=true] { color:var(--ink); background:var(--gold) }
+.pause-screen { position:absolute; inset:0; z-index:8; display:grid; place-items:center; background:#031f1ac9 }
+.pause-screen .panel { width:min(84%,360px); text-align:center }
+.pause-screen p { color:var(--muted); margin:.7em 0 }
+.pause-screen button { margin:auto }
+.waiting.spectator { max-width:min(94%,870px); padding-block:1cqh }
+.spectate-head,.queue-action { display:flex; justify-content:space-between; gap:10px; align-items:center; text-align:left }
+.queue-action button { flex:none; padding:0 16px }
+.queue-action small { display:block; color:var(--muted) }
+.public-rivers { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin:2cqh 0 }
+.public-rivers>div { border:1px solid var(--line); background:#0c231f77; border-radius:10px; padding:8px; text-align:left; font-size:14px }
+.public-rivers [data-active=true] { border-color:var(--gold); color:var(--gold) }
+.public-rivers small { float:right }
+.public-rivers div div,.public-rivers b { display:flex; flex-wrap:wrap; gap:1px }
+.public-rivers b { margin-right:5px }
+.public-rivers .piece { width:clamp(15px,2.9cqw,25px) }
+@container (max-width:520px) {
+  .room-info,.public-rivers { grid-template-columns:1fr }
+  .room-info { gap:8px }
+  .waiting .invite>span { display:none }
+  .invite .room-qr { font-size:12px }
+}
+@container (max-height:450px) and (orientation:landscape) {
+  .waiting.spectator .panel { padding:10px 16px }
+  .spectate-head h2 { font-size:17px }
+  .public-rivers>div { padding:4px 8px; font-size:12px }
+  .public-rivers { gap:5px; max-height:45cqh; overflow:auto }
+  .queue-action { font-size:13px }
+}

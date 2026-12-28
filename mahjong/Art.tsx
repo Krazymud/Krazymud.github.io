@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { Piece } from './Tiles'
 
 const paths = {
+  mic: 'M8 6a4 4 0 1 1 8 0v5a4 4 0 1 1-8 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
   smile: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7 10q1.5-3 3 0M14 10q1.5-3 3 0M7.5 14q4.5 6 9 0',
   review: 'M4 10a9 9 0 1 1 1 7M3 4v6h6M12 7v6l4 2',
   scene: 'M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM3 16L9 10L14 15L17 12L21 16M17 7.5A1.5 1.5 0 1 1 14 7.5A1.5 1.5 0 1 1 17 7.5',
