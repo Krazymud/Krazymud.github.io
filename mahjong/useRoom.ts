@@ -25,12 +25,13 @@ class RequestError extends Error {
   status = 0
 }
 
-async function request(command: Command, session?: Session | null) {
+async function request(command: Command, session?: Session | null, lifetime?: AbortSignal) {
+  const timeout = AbortSignal.timeout(8000)
   const response = await fetch(endpoint, {
     method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...session, ...command }),
-    signal: AbortSignal.timeout(8000),
+    signal: lifetime && AbortSignal.any ? AbortSignal.any([lifetime, timeout]) : timeout,
   })
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error()
   const result = await response.json() as { error?: string; session?: Session; room: RoomView | null }
@@ -63,30 +64,53 @@ export function useRoom() {
 
   useEffect(() => {
     if (!session) return
-    let closed = false
+    let loop: AbortController | null = null
     let timer: ReturnType<typeof setTimeout>
-    async function poll() {
+    async function poll(signal: AbortSignal) {
+      if (signal.aborted) return
       const stamp = seq.current
       if (!working.current) {
         try {
-          const { room } = await request({ op: 'poll' }, session)
-          if (!closed && stamp === seq.current) {
+          const { room } = await request({ op: 'poll' }, session, signal)
+          if (!signal.aborted && stamp === seq.current) {
             setRemote(room)
             setRetrying(false)
           }
         } catch (err) {
-          if (!closed && stamp === seq.current && err instanceof RequestError && [403, 404].includes(err.status)) {
+          if (signal.aborted) return
+          if (stamp === seq.current && err instanceof RequestError && [403, 404].includes(err.status)) {
             reset()
             setNotice(err.message)
             return
           }
-          if (!closed && stamp === seq.current) setRetrying(true)
+          if (stamp === seq.current) setRetrying(true)
         }
       }
-      if (!closed) timer = setTimeout(poll, document.hidden ? 4500 : 650)
+      if (!signal.aborted) timer = setTimeout(() => poll(signal), document.hidden ? 4500 : 650)
     }
-    void poll()
-    return () => { closed = true; clearTimeout(timer) }
+
+    // WebKit can refuse a new cross-origin fetch between beforeunload and
+    // pagehide. Pause only the poller, keeping the seat for a reload or BFCache.
+    function pause() {
+      clearTimeout(timer)
+      loop?.abort()
+      loop = null
+    }
+    function resume() {
+      if (loop) return
+      loop = new AbortController()
+      void poll(loop.signal)
+    }
+    window.addEventListener('beforeunload', pause)
+    window.addEventListener('pagehide', pause)
+    window.addEventListener('pageshow', resume)
+    resume()
+    return () => {
+      pause()
+      window.removeEventListener('beforeunload', pause)
+      window.removeEventListener('pagehide', pause)
+      window.removeEventListener('pageshow', resume)
+    }
   }, [session])
 
   useEffect(() => {
