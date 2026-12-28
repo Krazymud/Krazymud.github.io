@@ -9,7 +9,7 @@ interface Offer {
   waiting: { seat: number; calls: Call[] }[]
   best?: { seat: number; call: Call }
 }
-interface Result {
+export interface Result {
   winner: number | null
   win: Win | null
   method: '自摸' | '点炮' | '抢杠胡' | '流局'
@@ -21,6 +21,10 @@ export interface Event {
   tile: Tile
 }
 export interface Table {
+  handId: string
+  started: number
+  initial: Tile[][]
+  draws: { after: number; seat: number; tile: Tile }[]
   mode: Mode
   dealer: number
   points: number[]
@@ -44,9 +48,11 @@ export function shuffle() {
 
 export function deal(mode: Mode, previous?: Table, deck = shuffle()): Table {
   const dealer = previous?.result ? (previous.dealer + 1) % 4 : 0
+  const initial = seats.map(i => sort(deck.slice(i * 13, i * 13 + 13)))
   const table: Table = {
+    handId: crypto.getRandomValues(new Uint32Array(4)).join('-'), started: Date.now(), initial, draws: [],
     mode, dealer, active: dealer, drawn: false,
-    players: seats.map(i => ({ hand: sort(deck.slice(i * 13, i * 13 + 13)), melds: [], river: [] })),
+    players: initial.map(hand => ({ hand: hand.slice(), melds: [], river: [] })),
     points: dealer ? previous!.points.slice() : [0, 0, 0, 0],
     wall: deck.slice(52), offer: null, result: null, history: [],
   }
@@ -65,7 +71,9 @@ function draw(t: Table, seat: number) {
   }
   t.drawn = true
   const player = t.players[seat]
-  sort(player.hand).push(t.wall.pop()!)
+  const tile = t.wall.pop()!
+  t.draws.push({ after: t.history.length, seat, tile })
+  sort(player.hand).push(tile)
 }
 
 export function moves(t: Table): Move[] {

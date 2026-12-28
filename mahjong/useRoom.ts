@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { actor, deal, play, type Move, type Table } from './game'
-import { practice, type Command, type RoomView, type Session } from './protocol'
+import { practice, type Command, type RoomView, type Session, type Reaction } from './protocol'
+import { recordHand, type Replay } from './replay'
 import type { Mode } from './rules'
 import { suggest } from './strategy'
 import { progress, returnNotice, type Progress } from './returnNotice'
@@ -37,12 +38,12 @@ class RequestError extends Error {
   status = 0
 }
 
-async function request(command: Command, session?: Session | null, lifetime?: AbortSignal) {
+async function request(command: Command, session?: Session | null, lifetime?: AbortSignal, cursor?: string) {
   const timeout = AbortSignal.timeout(8000)
   const response = await fetch(endpoint, {
     method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...session, ...command }),
+    body: JSON.stringify({ ...session, ...command, cursor }),
     signal: lifetime && AbortSignal.any ? AbortSignal.any([lifetime, timeout]) : timeout,
   })
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error()
@@ -55,7 +56,7 @@ async function request(command: Command, session?: Session | null, lifetime?: Ab
   return result
 }
 
-export function useRoom(avatar?: number) {
+export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => void) {
   const [local, setLocal] = useState<Table | null>(null)
   const [remote, setRemote] = useState<RoomView | null>(null)
   const [session, setSession] = useState(restore)
@@ -67,9 +68,12 @@ export function useRoom(avatar?: number) {
   const previous = useRef(initial)
   const returning = useRef(!!session)
   const working = useRef(false)
+  const cursor = useRef<string | undefined>(undefined)
+  const sendingReaction = useRef(false)
   const seq = useRef(0)
 
   function reset() {
+    cursor.current = undefined
     seq.current++
     save(null)
     setSession(null)
@@ -82,6 +86,11 @@ export function useRoom(avatar?: number) {
   }
 
   function accept(room: RoomView | null) {
+    const records = room?.completed
+    if (records?.length) {
+      saveRecords?.(records)
+      cursor.current = records.at(-1)!.id
+    }
     if (room && !document.hidden) {
       const update = returnNotice(room, previous.current, returning.current)
       if (update) setRecap(update)
@@ -111,7 +120,7 @@ export function useRoom(avatar?: number) {
       const stamp = seq.current
       if (!working.current) {
         try {
-          const { room } = await request({ op: 'poll' }, session, signal)
+          const { room } = await request({ op: 'poll' }, session, signal, cursor.current)
           if (!signal.aborted && stamp === seq.current) {
             accept(room)
           }
@@ -172,6 +181,10 @@ export function useRoom(avatar?: number) {
   }, [session])
 
   useEffect(() => {
+    if (local?.result) saveRecords?.([recordHand(local,0,true)])
+  }, [local,saveRecords])
+
+  useEffect(() => {
     if (!local || local.result || actor(local) === 0) return
     const timer = setTimeout(() => setLocal(play(local, suggest(local))), local.offer ? 260 : 880)
     return () => clearTimeout(timer)
@@ -190,7 +203,7 @@ export function useRoom(avatar?: number) {
     setBusy(true)
     seq.current++
     try {
-      const result = await request(command, session)
+      const result = await request(command, session, undefined, cursor.current)
       if (result.session) {
         save(result.session)
         setSession(result.session)
@@ -198,6 +211,7 @@ export function useRoom(avatar?: number) {
       }
       if (command.op === 'auto' && !command.enabled) returning.current = true
       accept(result.room)
+      return true
     } catch (err) {
       if (command.op !== 'leave') {
         setNotice(err instanceof RequestError ? err.message : session
@@ -210,6 +224,20 @@ export function useRoom(avatar?: number) {
     }
   }
 
+  // Social delivery is independent of the turn lock. Only the regular poll
+  // updates the board, so a late reaction response cannot roll back a move.
+  async function react(kind: Reaction, to: number | null) {
+    if (!session || !remote?.table || sendingReaction.current) return
+    sendingReaction.current = true
+    try {
+      await request({op:'react',kind,to,handId:remote.table.handId},session,undefined,cursor.current)
+    } catch (err) {
+      setNotice(err instanceof RequestError ? err.message : '互动未送达，请稍后再试。')
+    } finally {
+      sendingReaction.current = false
+    }
+  }
+
   const room = local ? practice(local) : remote
   if (local && room && avatar !== undefined) {
     room.members[avatar].avatar = 0
@@ -218,7 +246,7 @@ export function useRoom(avatar?: number) {
   return {
     room, busy, notice, setNotice, retrying, reset, recap, connecting: !!session && !remote,
     solo: (mode: Mode) => { setNotice(''); setLocal(deal(mode)) },
-    send,
+    send, react,
     act: (move: Move) => room && send({ op: 'play', version: room.version, move }),
   }
 }

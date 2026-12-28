@@ -17,7 +17,7 @@ npm run mahjong:server
 
 前端目录为 `dist/mahjong/`，所有资源 URL 都以 `/mahjong/` 开头。主站不提供导航、账号或同步。两个页面位于同一源，浏览器不会按路径强制隔离存储，隔离依赖各自的代码。构建与房间服务均无需主站凭据。
 
-1. 用单个常驻 Node.js 24 进程运行 `node mahjong-server/main.ts`，设置 `HOST` 和 `PORT` 适配运行环境。默认监听 `127.0.0.1:8787`。仅提供 API 时，只需根目录的 `package.json`、`mahjong-server/{main,http,rooms}.ts` 与 `mahjong/{game,patterns,protocol,rules,strategy}.ts`，保留相对路径。服务端不需要安装第三方依赖。进程也可以直接托管 `dist/mahjong/`。
+1. 用单个常驻 Node.js 24 进程运行 `node mahjong-server/main.ts`，设置 `HOST` 和 `PORT` 适配运行环境。默认监听 `127.0.0.1:8787`。仅提供 API 时，只需根目录的 `package.json`、`mahjong-server/{main,http,rooms}.ts` 与 `mahjong/{game,patterns,protocol,replay,rules,strategy}.ts`，保留相对路径。服务端不需要安装第三方依赖。进程也可以直接托管 `dist/mahjong/`。
 2. 发布工作流将四人麻将的接口设为 `https://mj-api.erinamae.site/mahjong/api`，可用 GitHub Actions 变量 `VITE_MAHJONG_API_URL` 覆盖。该值会公开打包，不能含凭据。接口接受 JSON POST 和 OPTIONS，禁用缓存和请求正文记录。线上只允许来自 `https://erinamae.site` 的浏览器请求。切换站点时，需同步修改反向代理的来源限制和房间服务的 `MAHJONG_ORIGINS`。
 3. COS 发布脚本把同一入口写入 `mahjong`、`mahjong/` 和 `mahjong/index.html` 三个对象，均按 HTML 重新验证。发布后检查这三条路径及带房号的邀请链接，并核对 CDN 没有用主站首页兜底。静态部署本身只能运行单人练习。
 4. 从两台设备加入同一房间，确认双方只看到自己的手牌、另两个座位自动补齐，刷新可以继续。上线前避免多实例轮转，所有房间只驻留内存，进程重启会清空房间。无人访问一小时的房间会过期。
@@ -29,6 +29,14 @@ npm run mahjong:server
 回桌摘要按服务端记录和本机已读计数生成。只向该座位返回本人最近六次代操作，不广播别人的决策明细。回桌时提示代打张数和最近牌名，「对局记录」可查看托管选择。后台期间没有其他人在线时房间会休眠。
 
 在大厅点击昵称旁的头像选择猫咪。头像随座位同步。大厅和等待室的「装扮」、对局设置里的「牌桌装扮」可以选择竹溪晚照、桂月灯市或雪庭听梅，切换场景后也能单独更换牌背。这些偏好只保存在当前标签页。图片位于 `mahjong/art/`。
+
+## 复盘和好友互动
+
+结算页可打开「本局复盘」，点番型直接查看牌型组成与实际加分。回放可单步、拖动进度条或按 1、2、4 倍速播放。展示本家的起手和摸牌、各家公开的弃牌与副露、结算时亮出的赢家手牌。他家摸牌和暗杠在时间线上隐藏。红中变支持在原牌与替牌之间切换。
+
+大厅「战绩」按联机或练习筛选。最近 40 局和统计使用当前浏览器的 IndexedDB 库 `zhujian.mahjong.history.v1`，同一浏览器资料下的其他使用者也能看到。归档不含房间号、凭证、昵称、互动或完整牌墙。存储不可用时仅留页面内存。清空本机记录需二次确认。服务端在房间存续期间为每个座位保留最近四局的脱敏牌谱，用于断线补领，离桌时清除此座位缓存。
+
+等待室中点自己的昵称可编辑名片。开局后点击笑脸向全桌发表情或动作，点在线好友头像指定接收人。仅允许预设种类，每位玩家每 2.2 秒可发送一次。定向互动只传给双方，消息保留 5 秒，不改变牌局版本和计时。下一局不重播。可在对局设置里关闭互动。
 
 ## 独立服务器
 
@@ -65,6 +73,8 @@ node scripts/mahjong-four-check.mjs
 node scripts/mahjong-four-check.mjs --webkit
 node scripts/mahjong-friends-check.mjs
 node scripts/mahjong-friends-check.mjs --webkit
+node scripts/mahjong-review-check.mjs
+node scripts/mahjong-review-check.mjs --webkit
 ```
 
-浏览器回归需安装对应的 Playwright 浏览器或 Chrome。默认在未设置外部 API 地址的本机构建上运行，只连接临时回环地址。获授权验证线上版本时，可显式加 `--published` 访问正式站点。横屏与实战辅助检查使用单人练习或模拟桌，测试音频使用页面实际加载的文件。联机检查创建专用测试房间，测试两人补位、离桌、刷新重连、四人整局与轮庄，退出时释放座位。
+浏览器回归需安装对应的 Playwright 浏览器或 Chrome。默认在未设置外部 API 地址的本机构建上运行，只连接临时回环地址。获授权验证线上版本时，可显式加 `--published` 访问正式站点。横屏、复盘和实战辅助专项检查使用单人练习或模拟桌，测试音频使用页面实际加载的文件。联机检查创建专用测试房间，测试好友互动、补位、离桌、刷新重连、四人整局、牌谱回看与轮庄，退出时释放座位。清空操作只在隔离的测试浏览器内进行。

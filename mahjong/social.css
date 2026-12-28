@@ -1,0 +1,101 @@
+.friend-portrait { width: 100%; border-radius: 50% }
+.friend-portrait + b,.friend-portrait ~ .auto-badge { pointer-events: none }
+.app .top .social-toggle {
+  display: grid; place-items: center; color: var(--gold); width: 34px; height: var(--top);
+}
+.app .top .social-toggle .icon { display: block; width: 21px; height: 21px }
+.app .top .social-toggle[aria-expanded=true] { color: #fff7e0; filter: drop-shadow(0 0 5px #fff4b6a8) }
+.social-box {
+  position: absolute; z-index: 7; right: calc(var(--pad-right) + 15px);
+  top: calc(var(--top) + var(--pad-top) + 5px);
+  max-height: calc(var(--screen-h) - var(--top) - var(--pad-top) - var(--pad-bottom) - 16px);
+  width: min(409px,calc(var(--screen-w) - 30px - var(--pad-left) - var(--pad-right)));
+  padding: 14px; border: 1px solid #e5bc76ad; border-radius: 18px; overflow: auto;
+  background: linear-gradient(135deg,var(--tint),var(--night) 76%); box-shadow: 0 9px 25px #0810129c;
+}
+.social-top,.recipients,.recipients button,.edit-name { display: flex; align-items: center; gap: 6px }
+.social-top { justify-content: space-between; color: var(--gold); font: bold 17px var(--serif) }
+.social-top button { width: 31px; height: 31px; display: grid; place-items: center }
+.recipients { margin: 8px 0 10px; padding-bottom: 11px; border-bottom: 1px solid var(--line) }
+.recipients button {
+  border-radius: 7px; white-space: nowrap; color: #fff3d8; padding: 5px 7px;
+  font-size: 13px; height: 34px; min-width: 0; border: 1px solid #ffe8b428;
+}
+.recipients button:first-child { flex: none }
+.recipients button[aria-pressed=true] { background: #ffffff15; border-color: var(--gold) }
+.recipients .avatar { width: 21px }
+.recipients span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 4em }
+.signal-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px }
+.signal-grid button { display: grid; justify-items: center; font-size: 13px; gap: 2px; border-radius: 9px; padding: 4px 0 }
+.signal-grid button:hover,.signal-grid button:focus-visible { background: #ffe39a21 }
+.stamp { width: 46px; aspect-ratio: 1; filter: drop-shadow(0 2px 2px #0003) }
+.floating-signal {
+  position: absolute; z-index: 5; left: var(--x); top: var(--y); transform: translate(-50%,-50%);
+  text-align: center; display: grid; justify-items: center; gap: 3px; pointer-events: none;
+  animation: send-token 2.25s both cubic-bezier(.2,.65,.2,1);
+}
+.floating-signal .stamp { width: clamp(38px,7cqw,76px); filter: drop-shadow(0 3px 6px #0006) }
+.floating-signal span {
+  background: var(--night); border-radius: 9px; color: #ffe6ae; padding: 4px 10px;
+  border: 1px solid var(--gold); font-size: 13px; white-space: nowrap;
+}
+@keyframes send-token {
+  0% { opacity: 0; left:var(--sx); top:var(--sy); transform: translate(-50%,-50%) scale(.5) }
+  10% { opacity: 1; left:var(--sx); top:var(--sy); transform: translate(-50%,-50%) scale(1) }
+  21% { transform: translate(-50%,-75%) scale(1.12) rotate(-7deg) }
+  37%,84% { left:var(--x); top:var(--y); opacity: 1; transform: translate(-50%,-50%) scale(1) }
+  100% { opacity: 0; transform: translate(-50%,-65%) scale(.95) }
+}
+.edit-name { color: var(--gold); font: inherit; max-width: 100%; min-width: 0; justify-content: center }
+.edit-name span { color: #fcd380; font-size: 15px }
+.edit-profile { display: grid; gap: 15px }
+.edit-profile input { padding: 9px 12px; border-radius: 8px; border: 1px solid #ecd3926b; background: #0002; font-size: 16px }
+.edit-profile input:focus { border-color: var(--gold) }
+.edit-profile p { color: #f5c991; font-size: 13px }
+.device[data-keyboard] .edit-profile .cat-picker { display: none }
+
+@container device (max-height: 600px) and (orientation: landscape) {
+  .app.playing .top nav { gap: clamp(5px,1.3cqw,13px) }
+  .app .top .social-toggle { width: 25px }
+  .app .top .social-toggle .icon { width: 18px; height: 18px }
+  .app .top nav:has(.social-toggle) .text-btn:not(.settings-btn,.social-toggle) .icon { display: none }
+  .social-box { width: min(355px,64cqw); padding: 8px 12px; right: calc(var(--pad-right) + 12px) }
+  .playing:not(:has(.result)) .social-box {
+    max-height: calc(var(--screen-h) - var(--top) - var(--pad-top) - var(--pad-bottom) - 100px);
+  }
+  .playing:has(.calls) .social-box {
+    max-height: calc(var(--screen-h) - var(--top) - var(--pad-top) - var(--pad-bottom) - 158px);
+  }
+  .social-top { font-size: 14px }
+  .social-top button { height: 26px }
+  .recipients { margin: 3px 0; padding-bottom: 6px }
+  .recipients button { height: 28px; padding: 2px 6px; font-size: 12px }
+  .signal-grid { gap: 3px }
+  .signal-grid button { padding-block: 3px; font-size: 12px; gap: 0 }
+  .signal-grid .stamp { width: clamp(28px,9.6cqh,42px) }
+  .floating-signal .stamp { width: clamp(30px,13cqh,55px) }
+  .floating-signal span { font-size: 11px; padding: 2px 5px }
+  .edit-profile { gap: 8px }
+  .edit-profile .avatar { width: min(18cqh,84px) }
+  .edit-profile input { padding-block: 5px }
+  .edit-profile .primary { min-height: 36px }
+  .app .waiting .seat .edit-name { max-width: 18cqw }
+  .app .waiting .seat .edit-name strong { min-width: 0 }
+}
+@container device (max-width: 670px) {
+  .app.playing .top nav:has(.social-toggle) { gap: 5px }
+  .app.playing .top nav:has(.social-toggle) .text-btn { font-size: 12px }
+  .app.playing .top nav:has(.social-toggle) .settings-btn { width: 23px }
+  .app .top .social-toggle .icon { width: 17px; height: 17px }
+  .app.playing .top nav:has(.social-toggle) .social-toggle { width: 25px }
+  .app .top nav:has(.history-btn) .text-btn:not(.settings-btn) .icon { display: none }
+  .app .top nav:has(.history-btn) { gap: 10px }
+  .app .top nav:has(.history-btn) span { display: none }
+  .app .room-heading:has(+ nav .social-toggle) .text-btn { width: 27px }
+}
+@container device (max-width: 480px) and (orientation: portrait) {
+  .app.playing .top .room-heading b { font-size: 13px }
+  .app .top nav:has(.history-btn) { gap: 7px }
+  .app .top .brand { font-size: 16px }
+  .floating-signal span { font-size: 10px; padding: 3px }
+}

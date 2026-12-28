@@ -1,0 +1,186 @@
+/* A range input lives inside the rotated dialog, in the same coordinate
+   system as the board. Keep playback controls within the short screen. */
+.modal:has(.review,.record-book), .device[data-layout] .modal:has(.review,.record-book) {
+  width: min(880px,calc(var(--screen-w) - 24px - var(--pad-left) - var(--pad-right)));
+}
+.modal:has(.review,.record-book) .modal-body {
+  padding: 14px 22px 22px;
+  scrollbar-width: thin;
+}
+.record-book,.review { container: review / inline-size }
+.book-filter,.review-nav,.review-buttons,.clear-records,.trace-info,.review-heading,.delta-row {
+  display: flex; align-items: center; gap: 8px;
+}
+.book-filter { width: fit-content; background: #06141152; border-radius: 10px; padding: 3px; gap: 3px }
+.book-filter button,.review-buttons button,.score-parts button {
+  font-size: 14px; padding: 7px 16px; border-radius: 8px; white-space: nowrap;
+}
+.book-filter button[aria-pressed=true],.score-parts button[aria-pressed=true] {
+  color: var(--night); background: linear-gradient(115deg,#e3b16b,#ffeaad); font-weight: 600;
+}
+.book-stats {
+  display: grid; grid-template-columns: repeat(7,1fr); padding: 15px 0;
+  border-block: 1px solid var(--line); margin-block: 14px; text-align: center;
+}
+.book-stats > div + div { border-left: 1px solid var(--line) }
+.book-stats strong { display: block; color: var(--gold); font: bold clamp(16px,3cqw,27px) var(--serif) }
+.book-stats small, .record-info small, .review-nav small, .trace-info small { color: var(--pale); font-size: 13px }
+.book-help,.empty-book { font-size: 13px; line-height: 1.65 }
+.empty-book { text-align: center; margin: 36px auto; color: var(--gold) }
+.record-row {
+  width: 100%; display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 16px;
+  align-items: center; text-align: left; border-bottom: 1px solid var(--line); padding: 13px 6px;
+}
+.record-row:hover { background: #ffffff0b }
+.record-row .book-wind {
+  width: 38px; aspect-ratio: 1; border: 1px solid #e7c580a3; border-radius: 50%;
+  font: bold 21px var(--brush); color: var(--gold); display: grid; place-items: center;
+}
+.record-info { display: grid; gap: 3px }
+.record-info b { color: #fff3d0; font-weight: 500 }
+.record-row strong { width: 4em; text-align: right; font-variant-numeric: tabular-nums }
+.positive,.record-row .icon,.delta-row b { color: var(--gold) }
+.record-row .icon { width: 17px }
+.clear-link,.clear-records { margin: 14px auto 0; justify-content: center; font-size: 13px }
+.clear-records { flex-wrap: wrap }
+.clear-records .secondary { font-size: 13px; min-height: 32px; padding: 0 10px }
+.review-nav { justify-content: space-between; gap: 4px; margin-bottom: 10px }
+.review-nav .text-btn { min-height: 30px }
+.review-nav > small { flex: 1; margin-left: 6px }
+.trace-info { justify-content: space-between; color: var(--gold); font-size: 14px; padding: 6px 0 }
+.trace-info b { flex: 1; font-size: 17px; font-family: var(--brush) }
+.trace-info span { font-variant-numeric: tabular-nums; font-size: 13px }
+.lanes {
+  background: linear-gradient(120deg,#fff1b008,#091f1d3d),var(--felt-edge);
+  border: 1px solid #e9c88652; border-radius: 13px; overflow: hidden;
+}
+.replay-lane {
+  display: grid; gap: 10px; grid-template-columns: 60px minmax(0,1fr) 38px; align-items: center;
+  border-left: 3px solid transparent; padding-inline: 10px;
+  min-height: 44px;
+}
+.replay-lane.current { background: #ffda9620; border-left-color: var(--gold) }
+.replay-lane + .replay-lane { border-top: 1px solid var(--line) }
+.replay-lane b { font: bold 16px var(--serif); color: var(--gold); white-space: nowrap }
+.replay-lane b span { font: 11px sans-serif; margin-left: 4px; padding: 1px 3px; color: var(--night); background: var(--gold); border-radius: 3px }
+.replay-lane small { color: var(--pale); text-align: right; white-space: nowrap }
+.replay-river,.replay-set,.replay-hand,.review-hands,.hand-group > div {
+  display: flex; align-items: center; gap: 2px;
+}
+.replay-river { overflow: auto; scrollbar-width: none; padding: 3px 3px 6px; min-height: 0 }
+.replay-river::-webkit-scrollbar { display: none }
+.replay-set { margin-right: 7px; gap: 1px; border-radius: 3px; outline: 1px solid #f2ce80; outline-offset: 2px }
+.replay-river .piece { width: 23px }
+.replay-set .piece { width: 20px }
+.replay-hand {
+  min-height: min(10cqw,86px); padding: 10px 0; justify-content: center; gap: min(4px,.46cqw);
+}
+.replay-hand .piece { width: min(6.45cqw,44px) }
+.review .piece { box-shadow: inset -1px -1px 1px #b89869,0 2px #a18854,0 4px 4px #10090250 }
+.review .piece.matched { outline: 2px solid #ffd66b; background: #ffe09a; transform: translateY(-5%) }
+.scrub input[type=range] {
+  cursor: pointer; height: 28px; width: 100%; accent-color: var(--gold); margin: 0;
+}
+.scrub input:focus-visible { outline: 1px solid var(--gold) }
+.review-buttons { justify-content: center }
+.review-buttons button { min-height: 38px; background-color: #ffffff09; border: 1px solid var(--line) }
+.review-buttons button:disabled { opacity: .42 }
+.review-buttons .primary { min-width: 75px }
+.review-heading { justify-content: space-between; margin: 18px 0; flex-wrap: wrap }
+.review-heading strong { font: bold 21px var(--serif); color: var(--gold) }
+.review-heading span { font-size: 14px }
+.review-hands { gap: 8px; justify-content: center; flex-wrap: wrap; margin: 18px 0 8px }
+.hand-group { display: grid; text-align: center; gap: 7px }
+.hand-group > small { color: var(--pale); font-size: 12px }
+.review-tile { position: relative; width: min(5.3cqw,38px); opacity: .58 }
+.review-tile.relevant { opacity: 1 }
+.review-tile.relevant .piece { outline: 1px solid #ffda72; box-shadow: 0 0 7px #fede845c,0 3px #916d43 }
+.review-tile.finishing::before { content: '胡'; position: absolute; z-index: 2; top: -10px; right: -2px; border-radius: 4px; color: #fff6ce; font-size: 11px; padding: 0 3px; background: #ad3426 }
+.review-tile small { position: absolute; bottom: -1px; left: -2px; background: #af3822; color: #fff5ce; font-size: 10px; line-height: 1; padding: 2px; border-radius: 3px }
+.wild-tiles { margin: 4px auto 8px; display: block; font-size: 14px; color: var(--gold); padding: 5px 12px; border-bottom: 1px dashed var(--gold) }
+.score-parts { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-block: 12px }
+.score-parts button, .result .parts button { border: 1px solid #e9d79e63; color: var(--gold); background-color: #f5de9510 }
+.result .parts button { font-size: 14px; border-radius: 7px; padding: 3px 9px; min-height: 27px }
+.result .parts button:not(:disabled):hover { background: #e7bb7144 }
+.pattern-note { padding: 10px 12px; font-size: 14px; border-radius: 8px; background: #050f173b; text-align: center }
+.delta-row { margin-top: 14px; justify-content: space-evenly; flex-wrap: wrap; font-size: 13px }
+.delta-row b { margin-left: 5px }
+.result .actions .open-review { border-color: var(--gold) }
+@container review (max-width: 560px) {
+  .book-stats { grid-template-columns: repeat(4,1fr); row-gap: 12px; margin: 8px auto }
+  .book-stats > div:nth-child(5) { border-left: none }
+  .record-row { gap: 8px; font-size: 13px; padding: 10px 0 }
+  .record-info small,.record-row .outcome { font-size: 11px }
+  .record-row .book-wind { font-size: 16px; width: 29px }
+  .record-row strong { width: auto }
+  .review-nav { flex-wrap: wrap }
+  .review-nav > small { white-space: nowrap; font-size: 12px }
+  .book-filter button,.review-buttons button,.score-parts button { font-size: 12px; padding: 6px 8px }
+  .trace-info b,.review-heading strong { font-size: 15px }
+  .replay-lane { grid-template-columns: 44px minmax(0,1fr) 32px; padding-inline: 4px; gap: 3px }
+  .replay-lane b { font-size: 13px }
+  .replay-lane small { font-size: 11px }
+  .review-buttons { gap: 3px; flex-wrap: wrap }
+  .review-buttons button { min-height: 32px; padding: 4px 6px }
+  .review-buttons .primary { min-width: 45px }
+  .review-tile { width: clamp(21px,7cqw,28px) }
+}
+@container device (max-width:560px) {
+  .result .actions { gap: 6px }
+  .result .actions button { font-size: 13px; padding-inline: 10px; white-space: nowrap }
+  .result .actions b { font-size: 12px }
+  .top .brand img { width: 25px }
+  .app:not(.playing) .top { padding-inline: 9px }
+  .app:not(.playing) .top nav { gap: 7px }
+  .app:not(.playing) .top nav .text-btn { font-size: 12px }
+}
+@container device (orientation: landscape) and (max-height: 600px) {
+  .modal:has(.review,.record-book) header { padding-block: 2px }
+  .modal:has(.review,.record-book) .modal-body { padding: 6px 15px 10px }
+  .modal:has(.review,.record-book) h2 { font-size: 17px }
+  .review-nav { margin-bottom: 3px }
+  .book-filter button,.score-parts button { font-size: 13px; padding: 4px 9px }
+  .book-stats { padding: 7px 0; margin: 8px 0; grid-template-columns: repeat(7,1fr) }
+  .book-stats strong { font-size: 16px }
+  .book-help { font-size: 12px }
+  .playback { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); column-gap: 15px; align-items: center }
+  .trace-info { grid-area: 1 / 2; padding: 0; gap: 5px; flex-wrap: wrap }
+  .trace-info b { flex-basis: 100%; font-size: 15px }
+  .trace-info span, .trace-info small { font-size: 11px }
+  .lanes { grid-area: 1 / 1 / 3 / 2 }
+  .replay-lane { min-height: clamp(25px,8cqh,40px); grid-template-columns: 41px minmax(0,1fr) 28px; gap: 4px; padding-inline: 4px }
+  .replay-lane b { font-size: 12px }
+  .replay-lane small { font-size: 10px }
+  .replay-river .piece { width: clamp(13px,4.8cqh,23px) }
+  .replay-hand { grid-area: 3 / 1 / 4 / 3; min-height: 0; padding: 7px 0; gap: 3px }
+  .replay-hand .piece { width: clamp(22px,8cqh,40px) }
+  .scrub { grid-area: 2 / 2 }
+  .review-buttons { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px }
+  .review-buttons button { min-height: 29px; font-size: 12px; padding: 1px 3px }
+  .review-buttons .primary { min-width: 0 }
+  .scrub input[type=range] { height: 23px }
+  .review-heading { margin-block: 7px; font-size: 13px }
+  .review-heading strong { font-size: 16px }
+  .review-hands { margin: 12px auto 4px; gap: 6px }
+  .review-tile { width: min(4.65cqw,8cqh) }
+  .score-parts { margin: 6px 0 }
+  .pattern-note { font-size: 13px; padding: 5px 8px }
+  .wild-tiles,.delta-row { font-size: 12px; margin-block: 4px }
+  .result .actions { width: min(100%,480px); gap: 7px }
+  .result .actions button { white-space: nowrap; padding-inline: 13px }
+  .result .parts button { font-size: 12px; padding: 1px 6px; min-height: 24px }
+}
+@container device (orientation: landscape) and (max-height: 330px) {
+  .device[data-layout] .modal:has(.review) header { position: absolute; right: 6px; top: 2px; z-index: 1; padding: 0; border: 0 }
+  .device[data-layout] .modal:has(.review) header h2 { display: none }
+  .device[data-layout] .modal:has(.review) header button { width: 34px; min-height: 34px; margin: 0 }
+  .review-nav { padding-right: 35px }
+  .device[data-layout] .modal:has(.review) .modal-body { padding-block: 5px }
+  .review-nav .book-filter button { padding-block: 2px }
+  .replay-river { padding-block: 2px 4px }
+  .replay-hand .piece { width: 21px }
+  .trace-info b { flex-basis: auto; font-size: 12px }
+  .trace-info { flex-wrap: nowrap }
+  .trace-info small { display: none }
+  .review-heading { margin-block: 3px }
+}

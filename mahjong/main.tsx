@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Avatar, Hero, Icon, Scenery } from './Art'
 import { Piece, TileLibrary } from './Tiles'
-import { additions, extra, patterns, values } from './patterns'
+import { additions, extra, patterns, values, type Pattern } from './patterns'
 import { modes, titles, tileName, winds, type Mode } from './rules'
 import { useRoom } from './useRoom'
 import { layouts, useDisplay } from './useDisplay'
@@ -10,7 +10,11 @@ import { Modal } from './Modal'
 import { switches, useTableOptions, type Options } from './useTableOptions'
 import { sourceOf } from './events'
 import { Board } from './Board'
-import { Gallery, PortraitPicker, scenes, useAppearance } from './Appearance'
+import { Gallery, PortraitPicker, scenes, useAppearance, cats } from './Appearance'
+import { useArchive } from './archive'
+import { RecordBook, Review } from './Review'
+import { Social } from './Social'
+import type { Replay } from './replay'
 import type { RoomView } from './protocol'
 import bamboo from './bamboo.svg'
 import './style.css'
@@ -18,6 +22,8 @@ import './landscape.css'
 import './wideTable.css'
 import './play.css'
 import './studio.css'
+import './review.css'
+import './social.css'
 
 type Client = ReturnType<typeof useRoom>
 const descriptions = {
@@ -85,7 +91,23 @@ function Lobby({ client, display, avatar, pick }: {
   </main>
 }
 
-function Waiting({ room, client }: { room: RoomView; client: Client }) {
+function EditProfile({ room, client, done }: {room: RoomView;client:Client;done:(avatar:number)=>void}) {
+  const mine=room.members[room.you]
+  const [name,rename]=useState(mine.name)
+  const [avatar,pick]=useState(mine.avatar)
+  return <form className="edit-profile" onSubmit={async e=>{
+    e.preventDefault()
+    if (await client.send({op:'profile',name,avatar})) done(avatar)
+  }}>
+    <input aria-label="我的昵称" value={name} onChange={e=>rename(e.target.value)} maxLength={8} placeholder="昵称" autoComplete="off"/>
+    <div className="cat-picker">{cats.map((cat,i)=>
+      <button type="button" key={cat} aria-pressed={avatar===i} onClick={()=>pick(i)}><Avatar seat={i}/>{cat}</button>)}</div>
+    {client.notice && <p role="status">{client.notice}</p>}
+    <button type="submit" className="primary" disabled={client.busy || client.retrying}>保存名片</button>
+  </form>
+}
+
+function Waiting({ room, client, edit }: { room: RoomView; client: Client; edit:()=>void }) {
   const [copied, setCopied] = useState(false)
   const url = location.origin + '/mahjong?room=' + room.code
   const host = room.owner === room.you
@@ -119,7 +141,9 @@ function Waiting({ room, client }: { room: RoomView; client: Client }) {
       <div className="seating">
         {room.members.map((member, i) => <div key={i} className={'seat ' + member.status}>
           <div className="portrait">{member.status === 'open' ? <Icon name="person"/> : <Avatar seat={member.avatar ?? i}/>}<b>{winds[i]}</b></div>
-          <strong>{member.status === 'open' ? '空位' : member.name}</strong>
+          {i===room.you ? <button className="edit-name" aria-label="编辑名片" onClick={edit}>
+            <strong>{member.name}</strong><span aria-hidden="true">✎</span>
+          </button> : <strong>{member.status === 'open' ? '空位' : member.name}</strong>}
           <small className={member.ready ? 'is-ready' : ''}>{member.status === 'open' ? '等待入座' : member.status === 'away' ? '暂离 · 保留座位' :
             (i === room.you ? '你 · ' : '') + (i === room.owner ? '房主' : member.ready ? '已准备' : '未准备')}</small>
         </div>)}
@@ -180,17 +204,23 @@ function Guide() {
     <h3>好友联机</h3>
     <p>凭房号或链接入座，所有好友点「准备」后由房主开局。空位由电脑补齐。离开页面 20 秒后座位暂离，房主暂离时由在线好友接任。开局前暂离会取消准备，90 秒未返回会释放座位。</p>
     <p>出牌限时 45 秒，回应限时 15 秒。超时或暂离时由电脑代打。回到原标签页自动同步。也可在对局设置里主动托管，点「接管」恢复手动，下一局自动解除。主动离桌会让出座位。</p>
+    <h3>复盘与互动</h3>
+    <p>结算后点「本局复盘」回看摸打，点番型查看组成和分值。大厅「战绩」保留本浏览器最近 40 局，可按练习或联机筛选和清空。本机记录不会同步到主站。</p>
+    <p>等待室点自己的昵称修改名片。开局后点笑脸发全桌表情，点在线好友头像可定向敬茶、击掌或送花。互动不进入牌谱，可在对局设置关闭。</p>
   </div>
 }
 
 function App() {
   const appearance = useAppearance()
   const {scene,back,avatar}=appearance.style
-  const client = useRoom(avatar)
+  const shelf = useArchive()
+  const client = useRoom(avatar,shelf.update)
   const display = useDisplay()
   const prefs = useTableOptions()
   const { room, busy, notice, setNotice } = client
-  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | '牌桌装扮' | '选择头像' | null>(null)
+  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | '对局设置' | '牌桌装扮' | '选择头像' | '编辑名片' | '本机战绩' | '牌局复盘' | null>(null)
+  const [review, inspect] = useState<{ record:Replay; pattern?:Pattern } | null>(null)
+  const [target, setTarget] = useState<number | null | undefined>()
   const close = () => setModal(null)
   useEffect(() => {
     if (!notice) return
@@ -198,6 +228,26 @@ function App() {
     return () => clearTimeout(id)
   }, [notice, setNotice])
   const table = room?.table
+  const current = table?.result && room ? shelf.records.find(r=>r.id===table.handId+'.'+room.you) : undefined
+  const social = room?.code && table && prefs.options.social && room.members.some((m,i)=>i!==room.you && m.status==='online')
+  function openRecord(record:Replay,pattern?:Pattern) {
+    inspect({record,pattern})
+    setModal('牌局复盘')
+  }
+  useEffect(()=>{
+    setTarget(undefined)
+    if (table && !table.result) {
+      setModal(m => m==='牌局复盘' || m==='编辑名片' || m==='本机战绩' ? null : m)
+    }
+  },[table?.handId,table?.result?.method])
+  useEffect(()=>{
+    if (modal || !social) setTarget(undefined)
+  },[modal,social])
+  const decision = table?.choices.length ? table.history.length : null
+  useEffect(()=>{
+    // A new timed decision takes priority over the interaction palette.
+    if (decision !== null) setTarget(undefined)
+  },[decision])
   const auto = !!room?.members[room.you].auto
   function toggleAuto() {
     close()
@@ -215,6 +265,9 @@ function App() {
         <b>{titles[room.mode]}</b><span>{room.code ? '房号 ' + room.code : '单人练习'}</span>
       </div> : <div className="brand"><img src={bamboo} alt=""/>竹间雀馆</div>}
       <nav>
+        {!room && <button className="text-btn history-btn" aria-label="本机战绩" onClick={()=>setModal('本机战绩')}><Icon name="review"/>战绩</button>}
+        {social && <button className="text-btn social-toggle" aria-label="好友互动" aria-expanded={target!==undefined}
+          onClick={()=>setTarget(target===undefined?null:undefined)}><Icon name="smile"/></button>}
         {table && <button className="text-btn" onClick={() => setModal('对局记录')}><Icon name="list"/>记录</button>}
         <button className="text-btn" onClick={() => setModal('玩法与番表')}><Icon name="book"/>玩法<span>与番表</span></button>
         {!table && <button className="text-btn decor-btn" aria-label="牌桌装扮" onClick={()=>setModal('牌桌装扮')}><Icon name="scene"/>装扮</button>}
@@ -223,14 +276,23 @@ function App() {
       </nav>
     </header>
     {room ? table ? <Board room={room} busy={busy || client.retrying} act={client.act} options={prefs.options} sound={prefs.sound}
+      review={current ? pattern => openRecord(current,pattern) : undefined}
+      interact={social ? setTarget : undefined}
       takeBack={toggleAuto}
       next={() => client.send({ op: 'next', version: room.version })} leave={() => client.send({ op: 'leave' })}/>
-      : <Waiting client={client} room={room}/> : client.connecting
+      : <Waiting client={client} room={room} edit={()=>setModal('编辑名片')}/> : client.connecting
         ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
           <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
         : <Lobby client={client} display={display} avatar={avatar} pick={()=>setModal('选择头像')}/>}
+    {room?.code && table && <Social key={table.handId} room={room} target={target} setTarget={setTarget}
+      enabled={prefs.options.social} send={client.react}/>}
     {modal && <Modal title={modal} close={close}>
-      {modal === '选择头像' ? <PortraitPicker appearance={appearance} close={close}/>
+      {modal === '本机战绩' ? <RecordBook shelf={shelf} open={openRecord}/>
+      : modal === '牌局复盘' && review ? <Review key={review.record.id} record={review.record} initial={review.pattern}
+          back={!room ? ()=>setModal('本机战绩') : undefined}/>
+      : modal === '编辑名片' && room ? <EditProfile room={room} client={client}
+          done={avatar=>{appearance.update({avatar});close()}}/>
+      : modal === '选择头像' ? <PortraitPicker appearance={appearance} close={close}/>
       : modal === '牌桌装扮' ? <Gallery appearance={appearance}/>
       : modal === '对局设置' ? <>
         <div className="room-tools">

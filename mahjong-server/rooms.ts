@@ -1,8 +1,9 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { actor, deal, play, type Table } from '../mahjong/game.ts'
-import { view, type Autoplay, type Command, type RoomView, type Session } from '../mahjong/protocol.ts'
+import { expressions, gestures, view, type Autoplay, type Command, type RoomView, type Session, type Signal } from '../mahjong/protocol.ts'
 import { modes, names, seats, type Mode } from '../mahjong/rules.ts'
 import { suggest } from '../mahjong/strategy.ts'
+import { recordHand, type Replay } from '../mahjong/replay.ts'
 
 interface Visitor {
   name: string
@@ -12,6 +13,7 @@ interface Visitor {
   ready: boolean
   auto: boolean
   automatic: Autoplay
+  lastSent?: number
 }
 interface Room {
   code: string
@@ -22,6 +24,9 @@ interface Room {
   game: Table | null
   changed: number
   touched: number
+  finished: Replay[][]
+  signals: (Signal & { at: number })[]
+  signalId: number
 }
 
 const away = 20_000
@@ -51,6 +56,17 @@ function deadline(room: Room, now: number) {
 }
 
 function setGame(room: Room, game: Table, now: number) {
+  if (room.game?.handId !== game.handId) room.signals = []
+  if (game.result && room.game?.handId === game.handId && !room.game.result) {
+    // A host may start the next hand before everyone has polled. Keep one
+    // table of masked records for each occupied seat, bounded even on rematch.
+    for (const seat of seats) {
+      if (!room.members[seat]) continue
+      const records = room.finished[seat]
+      records.push(recordHand(game, seat, false))
+      if (records.length > 4) records.shift()
+    }
+  }
   room.game = game
   room.changed = now
   room.version++
@@ -81,12 +97,17 @@ function advance(room: Room, now: number) {
   setGame(room, next, now)
 }
 
-function snapshot(room: Room, you: number, now: number): RoomView {
+function snapshot(room: Room, you: number, now: number, cursor?: string): RoomView {
   const { code, mode, owner, version, game } = room
   const table = game && view(game, you)
   const own = room.members[you]!
   if (table && own.auto) table.choices = []
   const unused = seats.filter(id => !room.members.some(v => v?.avatar === id))
+  const records = room.finished[you]
+  const start = records.findIndex(record => record.id === cursor) + 1
+  room.signals = room.signals.filter(s => now - s.at < 5000)
+  const signals = room.signals.filter(s => s.to === null || s.from === you || s.to === you)
+    .map(({id,from,to,kind}) => ({id,from,to,kind}))
   return {
     code, mode, owner, version, you,
     members: room.members.map((visitor, i) => ({
@@ -97,10 +118,17 @@ function snapshot(room: Room, you: number, now: number): RoomView {
       status: visitor ? (online(room, i, now) ? 'online' : 'away') : game ? 'bot' : 'open',
     })),
     table,
+    ...(start < records.length && { completed: records.slice(start) }),
+    ...(signals.length > 0 && { signals }),
     automatic: structuredClone(own.automatic),
     seconds: game && !game.result && manual(room, actor(game), now)
       ? Math.max(0, Math.ceil((deadline(room, now) - now) / 1000)) : null,
   }
+}
+
+function playerName(name: unknown, seat: number) {
+  const clean = typeof name === 'string' ? Array.from(name.trim().replace(/[\p{C}]/gu, '')).slice(0, 8).join('') : ''
+  return clean || names[seat]
 }
 
 function enter(room: Room, name: unknown, now: number, avatar?: number) {
@@ -109,9 +137,8 @@ function enter(room: Room, name: unknown, now: number, avatar?: number) {
   if (you === -1) throw new RoomError('四个座位都有人了。')
   const token = randomBytes(24).toString('hex')
   const unused = seats.filter(id => !room.members.some(v => v?.avatar === id))
-  const clean = typeof name === 'string' ? Array.from(name.trim().replace(/[\p{C}]/gu, '')).slice(0, 8).join('') : ''
   room.members[you] = {
-    name: clean || names[you], token, seen: now, ready: false, auto: false,
+    name: playerName(name, you), token, seen: now, ready: false, auto: false,
     avatar: typeof avatar === 'number' && seats.includes(avatar) ? avatar : unused.includes(you) ? you : unused[0],
     automatic: { count: 0, discards: 0, recent: [] },
   }
@@ -127,7 +154,7 @@ export class RoomService {
 
   request(input: unknown, now = Date.now()) {
     if (!input || typeof input !== 'object') throw new RoomError('请求无效。')
-    const cmd = input as Command & Partial<Session>
+    const cmd = input as Command & Partial<Session> & { cursor?: string }
     if (now >= this.nextSweep) {
       for (const [key, room] of this.rooms) {
         if (now - room.touched >= lifetime) this.rooms.delete(key)
@@ -141,7 +168,7 @@ export class RoomService {
       do { code = String(randomInt(100000, 1000000)) } while (this.rooms.has(code))
       const room: Room = {
         code, mode: cmd.mode, owner: 0, version: 0, members: seats.map(() => null),
-        game: null, changed: now, touched: now,
+        game: null, changed: now, touched: now, finished: seats.map(() => []), signals: [], signalId: 0,
       }
       this.rooms.set(code, room)
       return enter(room, cmd.name, now, cmd.avatar)
@@ -168,10 +195,34 @@ export class RoomService {
     visitor.seen = now
     if (cmd.op === 'leave') {
       room.members[you] = null
+      room.finished[you] = []
+      room.signals = room.signals.filter(s => s.from !== you && s.to !== you)
       room.version++
       if (!room.members.some(Boolean)) this.rooms.delete(room.code)
       else advance(room, now)
       return { room: null }
+    }
+
+    // Social messages do not consume a turn, change its deadline or increment
+    // the table version. The sender identity always comes from the session.
+    if (cmd.op === 'react') {
+      if (!room.game || room.game.handId !== cmd.handId) throw new RoomError('本局已经结束。')
+      if (typeof cmd.kind !== 'string' ||
+        !(Object.hasOwn(expressions,cmd.kind) || Object.hasOwn(gestures,cmd.kind))) throw new RoomError('互动无效。')
+      if (cmd.to !== null && (!seats.includes(cmd.to) || cmd.to === you || !online(room,cmd.to,now))) {
+        throw new RoomError('请选择在线好友。')
+      }
+      if (visitor.lastSent !== undefined && now - visitor.lastSent < 2200) throw new RoomError('稍等一下再发送吧。',429)
+      visitor.lastSent = now
+      room.signals.push({id:++room.signalId,from:you,to:cmd.to,kind:cmd.kind,at:now})
+      return { room: snapshot(room, you, now, cmd.cursor) }
+    }
+    if (cmd.op === 'profile') {
+      if (room.game || !seats.includes(cmd.avatar) || typeof cmd.name !== 'string') throw new RoomError('只能在等待时修改名片。')
+      visitor.name = playerName(cmd.name,you)
+      visitor.avatar = cmd.avatar
+      room.version++
+      return { room: snapshot(room, you, now, cmd.cursor) }
     }
 
     // Resolve a take-back before checking the deadline. Toggling auto play
@@ -187,9 +238,9 @@ export class RoomService {
         visitor.ready = cmd.ready
         room.version++
       }
-      return { room: snapshot(room, you, now) }
+      return { room: snapshot(room, you, now, cmd.cursor) }
     }
-    if (cmd.op === 'auto' || cmd.op === 'poll') return { room: snapshot(room, you, now) }
+    if (cmd.op === 'auto' || cmd.op === 'poll') return { room: snapshot(room, you, now, cmd.cursor) }
     if (cmd.version !== room.version) throw new RoomError('牌局已有变化，正在更新。', 409)
     const game = room.game
     if (cmd.op === 'start' || cmd.op === 'next') {
@@ -207,6 +258,6 @@ export class RoomService {
     } else {
       throw new RoomError('请等到你的回合。')
     }
-    return { room: snapshot(room, you, now) }
+    return { room: snapshot(room, you, now, cmd.cursor) }
   }
 }

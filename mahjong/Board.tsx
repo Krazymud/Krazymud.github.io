@@ -11,6 +11,7 @@ import { WaitStrip } from './WaitStrip'
 import { useCues, type Flash } from './useCues'
 import type { TableSound } from './tableSound'
 import type { Options } from './useTableOptions'
+import type { Pattern } from './patterns'
 import './board.css'
 
 type GameView = NonNullable<RoomView['table']>
@@ -23,16 +24,22 @@ interface Props {
   takeBack: () => void
   options: Options
   sound: TableSound
+  review?: (pattern?: Pattern) => void
+  interact?: (seat:number) => void
 }
 const signed = (value: number) => (value > 0 ? '+' : '') + value
 
-function Profile({ room, seat }: { room: RoomView; seat: number }) {
+function Profile({ room, seat, interact }: { room: RoomView; seat: number; interact?: (seat:number)=>void }) {
   const t = room.table!
   const member = room.members[seat]
   const position = wind(t, seat)
   const managed = member.auto || member.status === 'away'
   return <div className={'profile' + (!t.result && t.turn === seat ? ' active' : '')}>
-    <div className="portrait"><Avatar seat={member.avatar ?? seat}/><b className={position ? '' : 'dealer'}>{winds[position]}</b>
+    <div className="portrait">
+      {interact && member.status==='online' ? <button className="friend-portrait" aria-label={'与'+member.name+'互动'} onClick={()=>interact(seat)}>
+        <Avatar seat={member.avatar ?? seat}/>
+      </button> : <Avatar seat={member.avatar ?? seat}/>}
+      <b className={position ? '' : 'dealer'}>{winds[position]}</b>
       {managed && <span className="auto-badge" aria-label="电脑托管中">托</span>}
     </div>
     <div className="profile-text">
@@ -174,7 +181,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack 
   </section>
 }
 
-function Result({ room, next, busy, leave }: Props) {
+function Result({ room, next, busy, leave, review }: Props) {
   const t = room.table!
   const { winner, win, method, delta } = t.result!
   const last = t.dealer === 3
@@ -189,7 +196,8 @@ function Result({ room, next, busy, leave }: Props) {
         <div className="winning-hand"><Sets melds={player.melds}/>
           {player.hand.map((f, i) => <Piece f={f} key={i}/>)}
         </div>
-        <div className="parts">{win.parts.map(p => <span key={p.name}>{p.name} {p.value}</span>)}<strong>共 {win.points} 分</strong></div>
+        <div className="parts">{win.parts.map(p => <button key={p.name} disabled={!review}
+          onClick={()=>review?.(p.name)} aria-label={'拆解'+p.name}>{p.name} {p.value}</button>)}<strong>共 {win.points} 分</strong></div>
         {win.wild.length > 0 && <p>红中作 {win.wild.map(tileName).join('、')}</p>}
         {winner !== t.active && <p>{label(t.active)} {method === '点炮' ? '点炮' : '补杠被抢'}</p>}
       </>}
@@ -200,6 +208,7 @@ function Result({ room, next, busy, leave }: Props) {
       </table>
       <div className="actions">
         <button className="secondary" disabled={busy} onClick={leave}>离桌</button>
+        {review && <button className="secondary open-review" onClick={()=>review()}>本局复盘</button>}
         {room.owner === room.you
           ? <button className="primary" disabled={busy} onClick={next}>{last ? '再来一桌' : '下一局'}<Icon name="arrow"/></button>
           : <b>等待房主开局</b>}
@@ -238,7 +247,7 @@ export function Board(props: Props) {
         const claimant = action && action.kind !== '打' && action.seat === seat
         return <div className={'side side-' + pos} key={pos} data-claim={claimant}>
           {pos !== 0 && <>
-            <Profile room={room} seat={seat}/>
+            <Profile room={room} seat={seat} interact={props.interact}/>
             <div className="rack" aria-label={room.members[seat].name + '的牌'}>
               <Sets melds={p.melds} mark={mark}/>
               {p.hand.map((f, i) => <span key={i} data-drawing={flash?.draw === seat && drawn && i === p.hand.length - 1}

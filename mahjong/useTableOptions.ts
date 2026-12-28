@@ -7,12 +7,13 @@ export const switches = {
   confirm: ['防误触', '再点同张取消，按「出牌」确认打出'],
   voice: ['普通话报牌', '读出弃牌和确认后的碰、杠、胡'],
   effects: ['牌桌音效', '摸牌、落牌和亮牌声'],
+  social: ['好友互动', '关闭后不显示互动，也不能发送表情和动作'],
   motion: ['对局动效', '摸打、亮牌和胡牌特效，尊重系统减弱动态设置'],
 }
 export type Options = Record<keyof typeof switches, boolean>
 
 function readOptions(): Options {
-  const values = { assist: true, confirm: true, voice: true, effects: true, motion: true }
+  const values: Options = { assist: true, confirm: true, voice: true, effects: true, motion: true, social: true }
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     for (const name of Object.keys(values) as (keyof Options)[]) {

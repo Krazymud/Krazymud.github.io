@@ -1,5 +1,18 @@
 import { actor, moves, type Move, type Table } from './game.ts'
 import { names, seats, type Mode } from './rules.ts'
+import type { Replay } from './replay.ts'
+
+export const expressions = {
+  smile: '开心', wow: '惊讶', think: '思考', sigh: '可惜', bravo: '好牌', luck: '好运',
+}
+export const gestures = { tea: '敬茶', clap: '击掌', flower: '送花', cheer: '喝彩' }
+export type Reaction = keyof typeof expressions | keyof typeof gestures
+export interface Signal {
+  id: number
+  from: number
+  to: number | null
+  kind: Reaction
+}
 
 export interface Session { code: string; token: string }
 export type Command =
@@ -8,6 +21,8 @@ export type Command =
   | { op: 'poll' }
   | { op: 'leave' }
   | { op: 'ready'; ready: boolean }
+  | { op: 'profile'; name: string; avatar: number }
+  | { op: 'react'; handId: string; kind: Reaction; to: number | null }
   | { op: 'auto'; enabled: boolean }
   | { op: 'start' | 'next'; version: number }
   | { op: 'play'; version: number; move: Move }
@@ -36,6 +51,8 @@ export interface RoomView {
   table: ReturnType<typeof view> | null
   seconds: number | null
   automatic?: Autoplay
+  completed?: Replay[]
+  signals?: Signal[]
 }
 
 // Only serialize an allowlist. Never send the wall, another seat's legal
@@ -43,7 +60,7 @@ export interface RoomView {
 export function view(t: Table, you: number) {
   const turn = actor(t)
   return {
-    mode: t.mode, dealer: t.dealer, remaining: t.wall.length,
+    handId: t.handId, mode: t.mode, dealer: t.dealer, remaining: t.wall.length,
     points: t.points, active: t.active, turn, drawn: t.drawn, result: t.result,
     offer: t.offer && { tile: t.offer.tile, rob: t.offer.rob },
     choices: turn === you ? moves(t) : [],

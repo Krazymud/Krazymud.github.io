@@ -53,7 +53,7 @@ function watchKeyboard(frame: HTMLElement) {
     frame.style.setProperty('--keyboard-top', (viewport?.offsetTop ?? 0) + 'px')
   }
   function focus(event: FocusEvent) {
-    if (!(event.target instanceof HTMLInputElement) || event.target.type === 'radio') return
+    if (!(event.target instanceof HTMLInputElement) || !['text','number','tel'].includes(event.target.type)) return
     clearTimeout(timer)
     if (height) return
     height = viewport?.height ?? innerHeight
