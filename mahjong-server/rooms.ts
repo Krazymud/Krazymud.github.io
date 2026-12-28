@@ -1,0 +1,153 @@
+import { randomBytes, randomInt } from 'node:crypto'
+import { actor, deal, play, type Table } from '../mahjong/game.ts'
+import { view, type Command, type RoomView, type Session } from '../mahjong/protocol.ts'
+import { modes, names, seats, type Mode } from '../mahjong/rules.ts'
+import { suggest } from '../mahjong/strategy.ts'
+
+interface Visitor { name: string; token: string; seen: number }
+interface Room {
+  code: string
+  mode: Mode
+  members: (Visitor | null)[]
+  owner: number
+  version: number
+  game: Table | null
+  changed: number
+  touched: number
+}
+
+const away = 20_000
+const lifetime = 60 * 60_000
+export class RoomError extends Error {
+  status: number
+  constructor(message: string, status = 400) {
+    super(message)
+    this.status = status
+  }
+}
+
+function online(room: Room, seat: number, now: number) {
+  const visitor = room.members[seat]
+  return visitor && (now - visitor.seen < away)
+}
+
+function deadline(room: Room, now: number) {
+  const game = room.game!
+  const human = online(room, actor(game), now)
+  const delay = human ? (game.offer ? 15_000 : 45_000) : (game.offer ? 250 : 800)
+  return room.changed + delay
+}
+
+function setGame(room: Room, game: Table, now: number) {
+  room.game = game
+  room.changed = now
+  room.version++
+}
+
+// Polls advance a due turn once. A room with no connected clients sleeps.
+function advance(room: Room, now: number) {
+  if (!online(room, room.owner, now)) {
+    const replacement = seats.find(i => online(room, i, now))
+    if (replacement !== undefined && replacement !== room.owner) {
+      room.owner = replacement
+      room.version++
+    }
+  }
+  if (!room.game || room.game.result || now < deadline(room, now)) return
+  setGame(room, play(room.game, suggest(room.game)), now)
+}
+
+function snapshot(room: Room, you: number, now: number): RoomView {
+  const { code, mode, owner, version, game } = room
+  return {
+    code, mode, owner, version, you,
+    members: room.members.map((visitor, i) => ({
+      name: visitor?.name ?? names[i],
+      status: visitor ? (online(room, i, now) ? 'online' : 'away') : game ? 'bot' : 'open',
+    })),
+    table: game && view(game, you),
+    seconds: game && !game.result && online(room, actor(game), now)
+      ? Math.max(0, Math.ceil((deadline(room, now) - now) / 1000)) : null,
+  }
+}
+
+function enter(room: Room, name: unknown, now: number) {
+  if (room.game) throw new RoomError('这桌已经开局，请等下一桌。')
+  const you = room.members.indexOf(null)
+  if (you === -1) throw new RoomError('四个座位都有人了。')
+  const token = randomBytes(24).toString('hex')
+  const clean = typeof name === 'string' ? Array.from(name.trim().replace(/[\p{C}]/gu, '')).slice(0, 8).join('') : ''
+  room.members[you] = { name: clean || names[you], token, seen: now }
+  room.version++
+  room.touched = now
+  advance(room, now)
+  return { session: { code: room.code, token }, room: snapshot(room, you, now) }
+}
+
+export class RoomService {
+  private rooms = new Map<string, Room>()
+  private nextSweep = 0
+
+  request(input: unknown, now = Date.now()) {
+    if (!input || typeof input !== 'object') throw new RoomError('请求无效。')
+    const cmd = input as Command & Partial<Session>
+    if (now >= this.nextSweep) {
+      for (const [key, room] of this.rooms) {
+        if (now - room.touched >= lifetime) this.rooms.delete(key)
+      }
+      this.nextSweep = now + 60_000
+    }
+    if (cmd.op === 'create') {
+      if (!modes.includes(cmd.mode)) throw new RoomError('请选择一种玩法。')
+      if (this.rooms.size >= 1000) throw new RoomError('当前牌桌已满，请稍后再试。', 503)
+      let code: string
+      do { code = String(randomInt(100000, 1000000)) } while (this.rooms.has(code))
+      const room: Room = {
+        code, mode: cmd.mode, owner: 0, version: 0, members: seats.map(() => null),
+        game: null, changed: now, touched: now,
+      }
+      this.rooms.set(code, room)
+      return enter(room, cmd.name, now)
+    }
+
+    const room = cmd.code && this.rooms.get(cmd.code)
+    if (!room || now - room.touched >= lifetime) throw new RoomError('房间不存在或已结束。', 404)
+    if (!room.game) {
+      room.members.forEach((v, i) => {
+        if (v && now - v.seen >= 90_000) {
+          room.members[i] = null
+          room.version++
+        }
+      })
+    }
+    if (cmd.op === 'join') return enter(room, cmd.name, now)
+    const you = room.members.findIndex(v => v && v.token === cmd.token)
+    if (you === -1) throw new RoomError('座位已失效，请重新加入。', 403)
+    room.touched = now
+    room.members[you]!.seen = now
+    if (cmd.op === 'leave') {
+      room.members[you] = null
+      room.version++
+      if (!room.members.some(Boolean)) this.rooms.delete(room.code)
+      else advance(room, now)
+      return { room: null }
+    }
+
+    advance(room, now)
+    if (cmd.op === 'poll') return { room: snapshot(room, you, now) }
+    if (cmd.version !== room.version) throw new RoomError('牌局已有变化，正在更新。', 409)
+    const game = room.game
+    if (cmd.op === 'start' || cmd.op === 'next') {
+      if (room.owner !== you) throw new RoomError('请等房主开局。')
+      if (cmd.op === 'start' ? !!game : !game?.result) throw new RoomError('现在无法开局。')
+      setGame(room, deal(room.mode, game ?? undefined), now)
+    } else if (cmd.op === 'play' && game && !game.result && actor(game) === you && cmd.move) {
+      const next = play(game, cmd.move)
+      if (next === game) throw new RoomError('这一步不能这样打。')
+      setGame(room, next, now)
+    } else {
+      throw new RoomError('请等到你的回合。')
+    }
+    return { room: snapshot(room, you, now) }
+  }
+}

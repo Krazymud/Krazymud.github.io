@@ -24,6 +24,36 @@ describe('safe publication', () => {
     }
   })
 
+  it('puts the isolated table at both directory URLs with HTML headers after its scripts', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'test-table-entry-'))
+    const writes: string[] = []
+    try {
+      for (const name of ['COS_BUCKET', 'COS_REGION', 'COS_SECRET_ID', 'COS_SECRET_KEY']) vi.stubEnv(name, 'test')
+      vi.stubEnv('COS_SITE_PREFIX', 'site')
+      vi.stubGlobal('fetch', async (input: string, options: RequestInit) => {
+        if (options.method === 'HEAD') return new Response(null, { status: 404 })
+        const headers = new Headers(options.headers)
+        const url = new URL(input).pathname
+        writes.push(url)
+        if (!url.endsWith('.js')) {
+          expect(headers.get('content-type')).toBe('text/html; charset=utf-8')
+          expect(headers.get('cache-control')).toBe('no-cache')
+          expect(String(options.body)).toBe('<title>table</title>')
+        }
+        return new Response(null, { status: 200 })
+      })
+      await mkdir(path.join(dir, 'mahjong/assets'), { recursive: true })
+      await writeFile(path.join(dir, 'mahjong/index.html'), '<title>table</title>')
+      await writeFile(path.join(dir, 'mahjong/assets/play.js'), 'play()')
+      await syncCosSite(dir)
+      expect(writes).toEqual(['/site/mahjong/assets/play.js', '/site/mahjong/index.html', '/site/mahjong', '/site/mahjong/'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('leaves existing entry pages in place if an asset cannot be uploaded', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'test-cos-site-'))
     const writes: string[] = []
@@ -178,7 +208,8 @@ describe('cacheControl / html put policy', () => {
 
   it('limits CDN refresh hints to the current entry points and unlock snapshot', () => {
     expect(purgeUrlList('erinamae.site')).toEqual(
-      ['/', '/index.html', '/sw.js', '/vault/vault.json', '/404.html'].map(path => 'https://erinamae.site' + path),
+      ['/', '/index.html', '/sw.js', '/vault/vault.json', '/404.html',
+        '/mahjong/index.html', '/mahjong', '/mahjong/'].map(path => 'https://erinamae.site' + path),
     )
   })
 })

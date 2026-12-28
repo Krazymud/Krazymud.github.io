@@ -1,0 +1,28 @@
+[Unit]
+Description=Four-player Mahjong room server
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=mahjong
+WorkingDirectory=/opt/mahjong/current
+ExecStart=/opt/mahjong/bin/node mahjong-server/main.ts
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=MAHJONG_ORIGINS=https://erinamae.site
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+MemoryMax=384M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

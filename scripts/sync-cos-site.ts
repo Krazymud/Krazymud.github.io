@@ -75,6 +75,9 @@ async function walkFiles(dir: string): Promise<string[]> {
   return files
 }
 
+// Object origins do not necessarily resolve a directory to its index.
+const tableEntries = ['mahjong/index.html', 'mahjong', 'mahjong/']
+
 export function purgeUrlList(domain: string | undefined): string[] {
   const fromEnv = process.env.CDN_PURGE_URLS
     ?.split(',')
@@ -91,6 +94,7 @@ export function purgeUrlList(domain: string | undefined): string[] {
     `${root}/sw.js`,
     `${root}/vault/vault.json`,
     `${root}/404.html`,
+    ...tableEntries.map(entry => `${root}/${entry}`),
   ]
 }
 
@@ -235,9 +239,13 @@ export async function syncCosSite(distDir: string): Promise<void> {
 
   const rels = uploadOrder(files.map((filePath) => posixRel(absDist, filePath)))
 
-  for (const rel of rels) {
+  const uploads = rels.flatMap(rel => {
+    const targets = rel === 'mahjong/index.html' ? tableEntries : [rel]
+    return targets.map(target => ({ rel, target }))
+  })
+  for (const { rel, target } of uploads) {
     const filePath = path.join(absDist, ...rel.split('/'))
-    const key = `${prefix}/${rel}`
+    const key = `${prefix}/${target}`
     const body = await readFile(filePath)
     const localMd5 = createHash('md5').update(body).digest('hex')
     // Also refresh the static manifest's cache metadata on a byte-identical release.

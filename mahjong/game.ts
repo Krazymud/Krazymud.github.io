@@ -1,0 +1,197 @@
+import { counts, faces, score, seats, sequences, sort, type Mode, type Player, type Tile } from './rules.ts'
+import type { Win } from './patterns.ts'
+
+type Call = { kind: '胡' | '碰' | '明杠' } | { kind: '吃'; first: Tile }
+export type Move = Call | { kind: '过' } | { kind: '暗杠' | '补杠'; tile: Tile } | { kind: '打'; index: number }
+interface Offer {
+  tile: Tile
+  rob: boolean
+  waiting: { seat: number; calls: Call[] }[]
+  best?: { seat: number; call: Call }
+}
+interface Result {
+  winner: number | null
+  win: Win | null
+  method: '自摸' | '点炮' | '抢杠胡' | '流局'
+  delta: number[]
+}
+export interface Event {
+  seat: number
+  kind: '打' | '吃' | '碰' | '明杠' | '暗杠' | '补杠' | '胡'
+  tile: Tile
+}
+export interface Table {
+  mode: Mode
+  dealer: number
+  points: number[]
+  players: Player[]
+  wall: Tile[]
+  active: number
+  drawn: boolean
+  offer: Offer | null
+  result: Result | null
+  history: Event[]
+}
+
+export function shuffle() {
+  const deck = faces.flatMap(tile => [tile, tile, tile, tile])
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[deck[i], deck[j]] = [deck[j], deck[i]]
+  }
+  return deck
+}
+
+export function deal(mode: Mode, previous?: Table, deck = shuffle()): Table {
+  const dealer = previous?.result ? (previous.dealer + 1) % 4 : 0
+  const table: Table = {
+    mode, dealer, active: dealer, drawn: false,
+    players: seats.map(i => ({ hand: sort(deck.slice(i * 13, i * 13 + 13)), melds: [], river: [] })),
+    points: dealer ? previous!.points.slice() : [0, 0, 0, 0],
+    wall: deck.slice(52), offer: null, result: null, history: [],
+  }
+  draw(table, dealer)
+  return table
+}
+
+export const actor = (t: Table) => t.offer?.waiting[0].seat ?? t.active
+export const wind = (t: Pick<Table, 'dealer'>, seat: number) => (seat - t.dealer + 4) % 4
+
+function draw(t: Table, seat: number) {
+  t.active = seat
+  if (!t.wall.length) {
+    t.result = { winner: null, win: null, method: '流局', delta: [0, 0, 0, 0] }
+    return
+  }
+  t.drawn = true
+  const player = t.players[seat]
+  sort(player.hand).push(t.wall.pop()!)
+}
+
+export function moves(t: Table): Move[] {
+  if (t.result) return []
+  if (t.offer) return [...t.offer.waiting[0].calls, { kind: '过' }]
+  const { hand, melds } = t.players[t.active]
+  const all: Move[] = hand.map((_, index) => ({ kind: '打', index }))
+  if (!t.drawn) return all
+  if (score(hand, melds, t.mode, true)) all.push({ kind: '胡' })
+  if (t.wall.length) {
+    const n = counts(hand)
+    for (const tile of faces) {
+      if (n[tile] === 4) all.push({ kind: '暗杠', tile })
+      if (n[tile] && melds.some(m => m.kind === '碰' && m.tiles[0] === tile)) all.push({ kind: '补杠', tile })
+    }
+  }
+  return all
+}
+
+function finish(t: Table, winner: number, rob = false) {
+  const self = winner === t.active
+  const { hand, melds } = t.players[winner]
+  const win = score(hand, melds, t.mode, self)!
+  const delta = seats.map(i => {
+    if (i === winner) return win.points * (self ? 3 : 1)
+    return self || i === t.active ? -win.points : 0
+  })
+  t.points = t.points.map((value, i) => value + delta[i])
+  t.result = { winner, win, method: self ? '自摸' : rob ? '抢杠胡' : '点炮', delta }
+  t.history.push({ seat: winner, kind: '胡', tile: hand.at(-1)! })
+}
+
+function remove(hand: Tile[], tile: Tile) {
+  hand.splice(hand.indexOf(tile), 1)
+}
+
+// Ask each eligible seat once. A later win outranks an earlier pung, and
+// equal claims keep the first seat in turn order. A kong can only be robbed.
+function offer(t: Table, tile: Tile, rob: boolean) {
+  const waiting: Offer['waiting'] = []
+  for (let distance = 1; distance <= 3; distance++) {
+    const seat = (t.active + distance) % 4
+    const { hand, melds } = t.players[seat]
+    const calls: Call[] = []
+    if (score([...hand, tile], melds, t.mode, false)) calls.push({ kind: '胡' })
+    if (!rob && t.wall.length) {
+      const copies = hand.filter(item => item === tile).length
+      if (copies === 3) calls.push({ kind: '明杠' })
+      if (copies >= 2) calls.push({ kind: '碰' })
+      if (distance === 1) {
+        for (const first of sequences(hand, tile)) calls.push({ kind: '吃', first })
+      }
+    }
+    if (calls.length) waiting.push({ seat, calls })
+  }
+  t.offer = { tile, rob, waiting }
+  if (!waiting.length) resolve(t)
+}
+
+function resolve(t: Table) {
+  const { tile, rob, best } = t.offer!
+  t.offer = null
+  const source = t.players[t.active]
+  if (rob) remove(source.hand, tile)
+  if (!best) {
+    if (!rob) return draw(t, (t.active + 1) % 4)
+    const meld = source.melds.find(m => m.kind === '碰' && m.tiles[0] === tile)!
+    meld.kind = '补杠'
+    meld.tiles.push(tile)
+    t.history.push({ seat: t.active, kind: '补杠', tile })
+    return draw(t, t.active)
+  }
+
+  if (!rob) source.river.pop()
+  const { seat, call } = best
+  const player = t.players[seat]
+  if (call.kind === '胡') {
+    player.hand.push(tile)
+    return finish(t, seat, rob)
+  }
+
+  const tiles = call.kind === '吃' ? [call.first, call.first + 1, call.first + 2]
+    : Array<Tile>(call.kind === '碰' ? 3 : 4).fill(tile)
+  player.hand.push(tile)
+  for (const item of tiles) remove(player.hand, item)
+  player.melds.push({ kind: call.kind, tiles })
+  t.history.push({ seat, kind: call.kind, tile })
+  t.active = seat
+  t.drawn = false
+  if (call.kind === '明杠') draw(t, seat)
+}
+
+const priority = { 胡: 3, 明杠: 2, 碰: 2, 吃: 1 }
+export function play(current: Table, move: Move): Table {
+  const valid = moves(current).some(option => option.kind === move.kind &&
+    (!('index' in option) || ('index' in move && option.index === move.index)) &&
+    (!('tile' in option) || ('tile' in move && option.tile === move.tile)) &&
+    (!('first' in option) || ('first' in move && option.first === move.first)))
+  if (!valid) return current
+  const t = structuredClone(current)
+  const { kind } = move
+  const player = t.players[t.active]
+  if (t.offer) {
+    const { seat } = t.offer.waiting.shift()!
+    const best = t.offer.best
+    if (kind === '吃' || kind === '碰' || kind === '明杠' || kind === '胡') {
+      if (!best || priority[kind] > priority[best.call.kind]) t.offer.best = { seat, call: move }
+    }
+    // Seats are asked in turn order. Nobody can override a closer win.
+    if (t.offer.best?.call.kind === '胡' || !t.offer.waiting.length) resolve(t)
+  } else if (kind === '打') {
+    const [tile] = player.hand.splice(move.index, 1)
+    sort(player.hand)
+    player.river.push(tile)
+    t.drawn = false
+    t.history.push({ seat: t.active, kind, tile })
+    offer(t, tile, false)
+  } else if (kind === '暗杠') {
+    player.hand = player.hand.filter(item => item !== move.tile)
+    player.melds.push({ kind, tiles: Array<Tile>(4).fill(move.tile) })
+    t.history.push({ seat: t.active, kind, tile: move.tile })
+    draw(t, t.active)
+  } else if (kind === '补杠') {
+    offer(t, move.tile, true)
+  } else if (kind === '胡') {
+    finish(t, t.active)
+  }
+  return t
+}

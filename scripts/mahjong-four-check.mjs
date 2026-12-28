@@ -1,0 +1,175 @@
+// npm run build:mahjong && node scripts/mahjong-four-check.mjs [--webkit]
+// Only --published contacts the deployed site, with fresh synthetic seats.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { chromium, webkit } from 'playwright'
+import { createTableServer } from '../mahjong-server/main.ts'
+
+const published = process.argv.includes('--published')
+const server = published ? null : createTableServer()
+if (server) {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+}
+const base = published ? 'https://erinamae.site' : 'http://127.0.0.1:' + server.address().port
+const api = (published ? 'https://mj-api.erinamae.site' : base) + '/mahjong/api'
+const seats = new Set()
+const useWebKit = process.argv.includes('--webkit')
+const errors = []
+let browser
+async function player(width, height, path) {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 720 })
+  page.setDefaultTimeout(8000)
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    if (url.href !== api && (url.origin !== base || !/^\/mahjong(?:\/|$)/.test(url.pathname))) {
+      errors.push('Unexpected request outside the table')
+      return route.abort()
+    }
+    return route.continue()
+  })
+  if (published) page.on('response', async response => {
+    if (response.url() !== api || !response.ok() || response.request().method() !== 'POST') return
+    const { op } = response.request().postDataJSON()
+    if (op === 'create' || op === 'join') {
+      const body = await response.json().catch(() => null)
+      if (body?.session) seats.add(body.session)
+    }
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('shiguang.theme', 'unchanged')
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      if (this === localStorage || !key.startsWith('zhujian.mahjong.')) throw Error('Unexpected storage read')
+      return read.call(this, key)
+    }
+  })
+  await page.goto(base + path)
+  await page.locator('.panel').waitFor()
+  return page
+}
+
+async function create(page) {
+  await page.locator('.variant').last().click()
+  await page.getByLabel('昵称').fill('东家')
+  await page.locator('button[type=submit]').click()
+  return page.locator('.invite strong').innerText()
+}
+
+async function join(page, code) {
+  if (!await page.locator('.join-code').count()) {
+    await page.locator('.tabs button').last().click()
+    await page.getByLabel('六位房间号').fill(code)
+  }
+  assert.equal(await page.getByLabel('六位房间号').inputValue(), code)
+  await page.locator('button[type=submit]').click()
+  await page.locator('.seating').waitFor()
+}
+
+async function leave(page) {
+  await page.getByLabel('离开牌桌').click()
+  await page.getByText('确认离开').click()
+  await page.locator('.lobby').waitFor()
+}
+
+async function checkSize(page) {
+  const info = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll('.hand-tile')]
+    const boxes = [...tiles, ...document.querySelectorAll('.options button,.profile,.rack')].map(el => el.getBoundingClientRect())
+    return {
+      fits: boxes.every(r => r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1),
+      hidden: document.querySelectorAll('.rack .back').length,
+      keys: Object.keys(localStorage),
+      theme: localStorage['shiguang.theme'],
+      tiles: tiles.length,
+    }
+  })
+  assert(info.fits)
+  assert(info.hidden >= 39)
+  assert.deepEqual(info.keys, ['shiguang.theme'])
+  assert.equal(info.theme, 'unchanged')
+  assert(info.tiles >= 13)
+}
+
+try {
+  browser = useWebKit ? await webkit.launch({ executablePath: webkit.executablePath() })
+    : await chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' })
+  const pages = [await player(1366, 768, '/mahjong'), await player(390, 844, '/mahjong/')]
+  const [host, guest] = pages
+  await guest.getByText('玩法与番表').click()
+  assert.equal(await guest.locator('dialog tbody tr').count(), 22)
+  await guest.getByLabel('关闭').click()
+  const code = await create(host)
+  await join(guest, code)
+  await host.locator('.seat.online').nth(1).waitFor()
+  await host.getByText('开始对局').click()
+  for (const page of pages) {
+    await page.locator('.table').waitFor()
+    await checkSize(page)
+    assert.equal(await page.locator('.profile small').filter({ hasText: '电脑' }).count(), 2)
+  }
+  const before = await guest.locator('.hand-tile').evaluateAll(l => l.map(b => b.ariaLabel))
+  await guest.reload()
+  await guest.locator('.table').waitFor()
+  assert.deepEqual(await guest.locator('.hand-tile').evaluateAll(l => l.map(b => b.ariaLabel)), before)
+  await host.getByText('提示', { exact: true }).click()
+  await host.getByText('出牌', { exact: true }).click()
+  await guest.locator('.river .piece').first().waitFor()
+  await leave(guest)
+  await host.locator('.profile small').filter({ hasText: '电脑' }).nth(2).waitFor()
+  await leave(host)
+  console.log('Two players, bot fill, rejoin and leave passed')
+
+  const fourCode = await create(host)
+  pages.push(await player(844, 390, '/mahjong?room=' + fourCode), await player(320, 568, '/mahjong/index.html'))
+  for (const page of pages.slice(1)) await join(page, fourCode)
+  await host.locator('.seat.online').nth(3).waitFor()
+  await host.getByText('开始对局').click()
+  for (const page of pages) {
+    await page.locator('.table').waitFor()
+    await checkSize(page)
+  }
+  let actions = 0
+  const end = Date.now() + 160000
+  while (Date.now() < end) {
+    if (await host.locator('.result').count()) break
+    let acted = false
+    for (const page of pages) {
+      const choice = await page.evaluate(() => {
+        const button = label => [...document.querySelectorAll('.options button:enabled')].find(b => b.textContent === label)
+        if (document.querySelector('.result-layer')) return ''
+        const target = button('胡') || button('过') || button('提示')
+        if (!target) return ''
+        target.click()
+        return target.textContent
+      })
+      if (!choice) continue
+      if (choice === '提示') await page.locator('.discard').click()
+      actions++
+      acted = true
+      break
+    }
+    if (!acted) await host.waitForTimeout(100)
+  }
+  for (const page of pages) await page.locator('.result').waitFor()
+  const scores = await Promise.all(pages.map(page => page.locator('.result tr td:last-child').allTextContents()))
+  assert(scores.every(score => score.join(',') === scores[0].join(',')))
+  assert.equal(scores[0].reduce((sum, n) => sum + Number(n), 0), 0)
+  await host.getByText('下一局').click()
+  for (const page of pages) await page.getByText('东二局').waitFor()
+  assert.deepEqual(errors, [])
+  console.log((useWebKit ? 'WebKit' : 'Chromium') + ' four-player hand and dealer rotation passed, actions ' + actions)
+} finally {
+  await browser?.close()
+  server?.closeAllConnections()
+  server?.close()
+  for (const seat of seats) {
+    const response = await fetch(api, {
+      method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'leave', ...seat }), signal: AbortSignal.timeout(8000),
+    })
+    assert([200, 403, 404].includes(response.status), 'Synthetic seat cleanup failed')
+  }
+}

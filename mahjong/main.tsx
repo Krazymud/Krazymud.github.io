@@ -1,0 +1,180 @@
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Avatar, Hero, Icon, Scenery } from './Art'
+import { Piece, TileLibrary } from './Tiles'
+import { additions, extra, patterns, values } from './patterns'
+import { modes, titles, tileName, winds, type Mode } from './rules'
+import { useRoom } from './useRoom'
+import { Board } from './Board'
+import type { RoomView } from './protocol'
+import bamboo from './bamboo.svg'
+import './style.css'
+
+type Client = ReturnType<typeof useRoom>
+const descriptions = {
+  classic: '鸡胡限自摸，大牌可接炮',
+  big: '只胡大牌，碰碰胡起胡',
+  red: '红中当百搭，鸡胡限自摸',
+}
+const faces = { classic: 18, big: 32, red: 31 }
+
+function Lobby({ client }: { client: Client }) {
+  const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room')?.match(/^\d{6}$/)?.[0] ?? '')
+  const [join, setJoin] = useState(!!code)
+  const [mode, setMode] = useState<Mode>('classic')
+  const [name, setName] = useState('')
+  return <main className="lobby">
+    <Hero/>
+    <form className="panel" onSubmit={e => {
+      e.preventDefault()
+      if (!client.busy) void client.send(join ? { op: 'join', code, name } : { op: 'create', name, mode })
+    }}>
+      <div className="tabs">
+        {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={join === value}
+          onClick={() => { setJoin(value); client.setNotice('') }}>{value ? '加入房间' : '创建房间'}</button>)}
+      </div>
+      <label className="field"><Icon name="person"/>
+        <input placeholder="昵称（选填）" aria-label="昵称" value={name} maxLength={8} autoComplete="off" onChange={e => setName(e.target.value)}/>
+      </label>
+      {join ? <label className="join-code">
+        <strong>输入好友的房间号</strong>
+        <input inputMode="numeric" aria-label="六位房间号" maxLength={6} value={code} placeholder="000000" autoComplete="off"
+          onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/>
+        <span>六位数字，入座后由房主开局</span>
+      </label> : <fieldset>
+        <legend>选择玩法</legend>
+        {modes.map(m => <label key={m} className={'variant' + (m === mode ? ' chosen' : '')}>
+          <Piece f={faces[m]}/>
+          <span><b>{titles[m]}</b><small>{descriptions[m]}</small></span>
+          <input type="radio" name="mode" value={m} checked={m === mode} onChange={() => setMode(m)}/>
+          <i>{mode === m && <Icon name="check"/>}</i>
+        </label>)}
+      </fieldset>}
+      <button type="submit" className="primary full" disabled={client.busy || (join && code.length !== 6)}>
+        {client.busy ? '连接中…' : join ? '加入房间' : '创建房间'}<Icon name="arrow"/>
+      </button>
+      {!join && <button type="button" className="text-btn solo" disabled={client.busy} onClick={() => client.solo(mode)}>
+        <Icon name="play"/>单人练习
+      </button>}
+    </form>
+  </main>
+}
+
+function Waiting({ room, client }: { room: RoomView; client: Client }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(location.origin + '/mahjong?room=' + room.code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch { client.setNotice('请直接把六位房间号告诉好友。') }
+  }
+  return <main className="waiting">
+    <section className="panel">
+      <p className="eyebrow">{titles[room.mode]} · 四人桌</p>
+      <h1>等待好友入座</h1>
+      <div className="invite">
+        <span>房间号</span><strong>{room.code}</strong>
+        <button className="text-btn" onClick={copy}><Icon name={copied ? 'check' : 'copy'}/>{copied ? '已复制' : '复制邀请'}</button>
+      </div>
+      <div className="seating">
+        {room.members.map((member, i) => <div key={i} className={'seat ' + member.status}>
+          <div className="portrait">{member.status === 'open' ? <Icon name="person"/> : <Avatar seat={i}/>}<b>{winds[i]}</b></div>
+          <strong>{member.status === 'open' ? '空位' : member.name}</strong>
+          <small>{member.status === 'open' ? '开局电脑补位' : member.status === 'away' ? '暂离' :
+            [i === room.you && '你', i === room.owner && '房主'].filter(Boolean).join(' · ') || '已入座'}</small>
+        </div>)}
+      </div>
+      {room.you === room.owner
+        ? <button className="primary full" disabled={client.busy} onClick={() => client.send({ op: 'start', version: room.version })}>开始对局<Icon name="arrow"/></button>
+        : <p>已入座，等待房主开局</p>}
+    </section>
+  </main>
+}
+
+function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const node = ref.current!
+    node.showModal()
+    return () => node.close()
+  }, [])
+  return <dialog className="modal" ref={ref} aria-label={title} onCancel={close}
+    onClick={e => { if (e.target === ref.current) close() }}>
+    <article>
+      <header><h2>{title}</h2><button onClick={close} aria-label="关闭" className="text-btn"><Icon name="close"/></button></header>
+      <div className="modal-body">{children}</div>
+    </article>
+  </dialog>
+}
+
+function Guide() {
+  return <div className="guide">
+    <h3>一桌四局，轮流坐庄</h3>
+    <p>共 136 张牌，庄家先打。按东、南、西、北顺序摸打。点选手牌后再点一次，或按「出牌」。四组顺子或刻子加一对将，七对、十三幺也能胡。</p>
+    {modes.map(m => <p key={m}><strong>{titles[m]}</strong>　{descriptions[m]}。</p>)}
+    <p>红中变保留风牌和发白。红中在胡牌时可替任意牌，吃碰杠用原牌。按可成立的最高分结算。</p>
+    <h3>吃碰杠与胜负</h3>
+    <p>只能吃上家的牌。胡优先于碰、杠，最后是吃。同级按出牌者的下家起顺序取最近一人。杠后补摸，可抢补杠。最后一张只可胡，无人胡则流局。</p>
+    <p>自摸由另外三家各付一份，接炮或抢杠由出牌者付一份。流局不计分。每局结束后轮庄，四局后再开一桌清零。</p>
+    <h3>番型与分数</h3>
+    <p>以主番型所在行列出的项目叠加，取最高总分。鸡胡指无其他番型。七对中一、二、三组四张分别计龙七对、双龙七、三龙七，四张可兼算三元或四喜。</p>
+    <p>蓝一色只用东南西北、白板、八饼。绿一色只用二三四六八条和发财。四暗刻计入暗杠，接炮须单骑胡将。红字为特殊加分。</p>
+    <table><thead><tr><th>番型</th><th>分</th><th>可叠加</th></tr></thead>
+      <tbody>{patterns.map(p => <tr key={p}><th>{p}</th><td>{values[p]}</td><td>
+        {additions[p].map(b => <span key={b} className={extra(b, [p]) !== values[b] ? 'bonus' : ''}>{b} +{extra(b, [p])}</span>)}
+        {!additions[p].length && '—'}
+      </td></tr>)}</tbody>
+    </table>
+    <h3>好友联机</h3>
+    <p>开局前好友凭房间号入座，空位由电脑补齐。出牌限时 45 秒，回应限时 15 秒。超时或断线时电脑代打，回到原标签页可以接管。主动离桌会让出座位。</p>
+  </div>
+}
+
+function App() {
+  const client = useRoom()
+  const { room, busy, notice, setNotice } = client
+  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | null>(null)
+  const close = () => setModal(null)
+  useEffect(() => {
+    if (!notice) return
+    const id = setTimeout(() => setNotice(''), 4200)
+    return () => clearTimeout(id)
+  }, [notice, setNotice])
+  const table = room?.table
+  return <div className={'app' + (table ? ' playing' : '')}>
+    <TileLibrary/>
+    <Scenery/>
+    <header className="top">
+      {room ? <div className="room-heading">
+        <button className="text-btn" aria-label="离开牌桌" onClick={() => setModal('离开牌桌')}><Icon name="exit"/></button>
+        <b>{titles[room.mode]}</b><span>{room.code ? '房号 ' + room.code : '单人练习'}</span>
+      </div> : <div className="brand"><img src={bamboo} alt=""/>竹间雀馆</div>}
+      <nav>
+        {table && <button className="text-btn" onClick={() => setModal('对局记录')}><Icon name="list"/>记录</button>}
+        <button className="text-btn" onClick={() => setModal('玩法与番表')}><Icon name="book"/>玩法<span>与番表</span></button>
+      </nav>
+    </header>
+    {room ? table ? <Board room={room} busy={busy} act={client.act}
+      next={() => client.send({ op: 'next', version: room.version })} leave={() => client.send({ op: 'leave' })}/>
+      : <Waiting client={client} room={room}/> : client.connecting
+        ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
+          <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
+        : <Lobby client={client}/>}
+    {modal && <Modal title={modal} close={close}>
+      {modal === '玩法与番表' ? <Guide/> : modal === '对局记录' ? <div className="log">
+        {table?.history.slice().reverse().map(({ kind, seat, tile }, i) => <p key={i}>
+          <span>{room!.members[seat].name}</span><b>{kind}</b>{tile >= 0 && tileName(tile)}
+        </p>)}
+        {!table?.history.length && <p>本局刚开始，还没有出牌记录。</p>}
+      </div> : <>
+        <p>{!room?.code ? '离开后本次练习将结束。' : table ? '离开后，你的座位会由电脑接手。' : '退出后可凭房间号重新加入尚未开局的牌桌。'}</p>
+        <div className="actions"><button className="secondary" onClick={close}>留下</button>
+          <button className="primary" disabled={busy} onClick={() => { close(); void client.send({ op: 'leave' }) }}>确认离开</button></div>
+      </>}
+    </Modal>}
+    {(notice || client.retrying) && <div className="toast" role="status" onClick={() => setNotice('')}>{notice || '连接中断，正在重连…'}</div>}
+  </div>
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>)
