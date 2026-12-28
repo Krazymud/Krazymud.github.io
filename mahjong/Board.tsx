@@ -25,7 +25,7 @@ function Profile({ room, seat }: { room: RoomView; seat: number }) {
     <div className="portrait"><Avatar seat={seat}/><b className={position ? '' : 'dealer'}>{winds[position]}</b></div>
     <div className="profile-text">
       <strong>{seat === room.you ? '你' : member.name}</strong>
-      <small>{member.status === 'bot' ? '电脑 · ' : member.status === 'away' ? '托管 · ' : ''}{signed(t.points[seat])} 分</small>
+      <small><span className="role">{member.status === 'bot' ? '电脑 · ' : member.status === 'away' ? '托管 · ' : ''}</span>{signed(t.points[seat])} 分</small>
     </div>
   </div>
 }
@@ -63,6 +63,7 @@ function Hand({ room, busy, act }: Props) {
   const canDiscard = t.choices.some(m => m.kind === '打')
   const multiple = choices.filter(m => m.kind === '吃').length > 1
   const last = t.history.at(-1)
+  const highlight = t.offer?.tile ?? (last?.kind === '打' && canDiscard ? last.tile : undefined)
   function playTile(index: number) {
     if (canDiscard && !busy) act({ kind: '打', index })
   }
@@ -70,7 +71,7 @@ function Hand({ room, busy, act }: Props) {
     select(discard(hand, melds, visibleTiles(t, room.you), t.mode).index)
   }
   const status = t.result ? '本局结束' : t.offer && t.turn === room.you
-    ? room.members[t.active].name + (t.offer.rob ? ' 补杠 ' : ' 打出 ') + tileName(t.offer.tile)
+    ? <><span className="actor-name">{room.members[t.active].name}</span>{t.offer.rob ? ' 补杠 ' : ' 打出 '}{tileName(t.offer.tile)}</>
     : canDiscard ? picked >= 0 ? '已选 ' + tileName(hand[picked]) : '轮到你出牌'
     : room.members[t.turn].name + (t.offer ? ' 正在回应' : ' 正在出牌')
   return <section className="dock">
@@ -78,14 +79,17 @@ function Hand({ room, busy, act }: Props) {
       <Profile room={room} seat={room.you}/>
       <div className="prompt" role="status">
         {!canDiscard && !t.offer && last?.kind === '打' && <span className="previous">{room.members[last.seat].name} 打出 {tileName(last.tile)}</span>}
-        <b>{status}</b>{room.seconds !== null && t.turn === room.you && <span className="ticker">{room.seconds}s</span>}
+        {highlight !== undefined && <span className="last-tile"><Piece f={highlight}/></span>}
+        <b>{status}</b>{!t.result && room.seconds !== null && t.turn === room.you && <span className="ticker">{room.seconds}s</span>}
       </div>
       <div className="options">
         {canDiscard && <button className="text-btn hint" disabled={busy} onClick={hint}><Icon name="tip"/>提示</button>}
-        {choices.map((m, i) => <button key={i} disabled={busy}
-          className={m.kind === '过' ? 'secondary' : m.kind === '胡' ? 'win-btn' : 'primary'} onClick={() => act(m)}>
-          <MoveLabel move={m} multiple={multiple}/>
-        </button>)}
+        {!!choices.length && <div className="calls" role="group" aria-label="可选操作">
+          {choices.map((m, i) => <button key={i} disabled={busy}
+            className={m.kind === '过' ? 'secondary' : m.kind === '胡' ? 'win-btn' : 'primary'} onClick={() => act(m)}>
+            <MoveLabel move={m} multiple={multiple}/>
+          </button>)}
+        </div>}
         {canDiscard && <button className="primary discard" disabled={picked < 0 || busy} onClick={() => playTile(picked)}>出牌</button>}
       </div>
     </div>
@@ -160,7 +164,8 @@ export function Board(props: Props) {
           </>}
           <div className="river-anchor">
             <div className="river" aria-label={winds[wind(t, seat)] + '家牌河'}
-              style={{ '--rows': Math.max(3, Math.ceil(p.river.length / 6)) } as CSSProperties}>
+              style={{ '--rows': Math.max(3, Math.ceil(p.river.length / 6)),
+                '--wide-rows': Math.max(2, Math.ceil(p.river.length / 9)) } as CSSProperties}>
               {p.river.map((tile, i) => <span key={i}
                 className={last?.kind === '打' && last.seat === seat && i === p.river.length - 1 ? 'recent' : ''}>
                 <Piece f={tile}/>

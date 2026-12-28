@@ -229,32 +229,3 @@
   .command-row .profile .portrait { width: 29px }
   .side .profile:not(.side-2 .profile) { max-width: 21cqw }
 }
-@media (max-height: 560px) and (orientation: landscape) {
-  .playing { min-height: 300px; --top: 38px }
-  .top .text-btn { min-height: 32px; font-size: 13px }
-  .room-heading b { font-size: 15px }
-  .table { --mine: 8dvh; padding-bottom: 14px }
-  .dock { width: min(90vw, 166dvh) }
-  .command-row { min-height: 31px; margin: 0 0 10px }
-  .profile .portrait, .command-row .profile .portrait { width: 30px; padding: 1px }
-  .profile .portrait b { font-size: 10px }
-  .side .profile { gap: 3px; top: 50% }
-  .side,.compass { --offset: 15cqw; --diameter: 27cqh; --top-gap: 5cqh; --rack-size: 5cqh }
-  .side-2 .profile { left: calc(50% - var(--rack-size) * 8); top: 13%; transform: translate(-100%,-50%) }
-  .side-1 .profile { left: 93% }
-  .side-3 .profile { left: 7% }
-  .rack { gap: 1px }
-  .side-1 .rack,.side-3 .rack { top: 50% }
-  .profile-text strong { font-size: 12px }
-  .profile-text small { font-size: 10px }
-  .command-row .profile-text { display: flex; gap: 6px; align-items: center }
-  .prompt { font-size: 13px }
-  .options .primary, .options .secondary,.options .win-btn,.options .hint { min-height: 31px; font-size: 13px }
-  .compass { padding: 1px }
-  .wind { font-size: 9px }
-  .round { font-size: 10px; inset: 15% }
-  .round span { white-space: nowrap }
-  .river { --river-size: min(calc(var(--diameter) / 6.1), calc((29cqh - 11px) / var(--rows) / 1.55)); gap: 2px 1px }
-  .river-anchor { transform: rotate(var(--angle,0deg)) translateY(calc(var(--diameter) * .5 + 10px)) }
-  .side-1 .river,.side-3 .river { --river-size: min(4.6cqh, calc((25cqw - 12px) / var(--rows) / 1.5)) }
-}

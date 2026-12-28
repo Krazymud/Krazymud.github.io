@@ -28,6 +28,12 @@ npm run mahjong:server
 
 后端升级前先确认没有进行中的牌局。校验配置后切换版本链接，重启 `mahjong.service`。Caddy 配置变化时再重启 `mahjong-tls.service`。更新单元文件后需要 `systemctl daemon-reload`。如需回退，把链接改回前一生效版本并重启相应服务。前端发布不重启后端。检查健康状态时向接口发 OPTIONS 并携带主站 Origin，预期返回 204。没有来源或路径不匹配的请求返回 404。
 
+## 手机横屏
+
+手机默认横向显示大厅、等待室、牌桌和结算。竖屏锁定时用 CSS 旋转整个界面。设备实际横放后直接使用横向布局。右上角「屏幕」可选反向横屏或跟随系统，偏好仅保留在当前标签页。输入昵称、房号时如系统键盘压缩可视区域，会临时按系统方向显示输入框。
+
+浏览器支持时，在用户点击创建房间、加入房间或单人练习的同一次操作中尝试原生全屏并锁定方向。拒绝请求不会影响开局或重连。浏览器模拟能覆盖布局、点击与方向切换，实际全屏权限、刘海、软键盘与微信内置浏览器仍需真机核对。相关代码见 `mahjong/useDisplay.ts`、`mahjong/landscape.css` 和 `mahjong/wideTable.css`。
+
 ## 规则与验收
 
 每桌四局，逐局轮庄。自摸由其余三家各付一份，接炮或抢补杠仅由出牌者付一份。每局最多一人胡牌，同级按距出牌者的先后顺序裁决。大牌模式排除鸡胡。红中变的红中在胡牌时可替牌，副露按原牌，保留全部字牌。各番型基础分和叠加表在 `mahjong/patterns.ts`，页面说明和结算共用此表。
@@ -35,8 +41,10 @@ npm run mahjong:server
 ```sh
 npm test
 npm run build
+node scripts/mahjong-landscape.mjs
+node scripts/mahjong-landscape.mjs --webkit
 node scripts/mahjong-four-check.mjs
 node scripts/mahjong-four-check.mjs --webkit
 ```
 
-浏览器回归需安装对应的 Playwright 浏览器或 Chrome。默认在未设置外部 API 地址的本机构建上运行，只连接临时回环地址，测试两人补位、离桌、刷新重连、四人整局与轮庄。获授权验证线上版本时，可显式加 `--published` 让脚本访问正式站点、创建专用测试房间，并在退出时释放这些座位。
+浏览器回归需安装对应的 Playwright 浏览器或 Chrome。默认在未设置外部 API 地址的本机构建上运行，只连接临时回环地址。获授权验证线上版本时，可显式加 `--published` 访问正式站点。横屏检查使用单人练习与模拟数据。联机检查创建专用测试房间，测试两人补位、离桌、刷新重连、四人整局与轮庄，退出时释放座位。

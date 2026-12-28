@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { Piece } from './Tiles'
 
 const paths = {
+  screen: 'M4 5H20Q22 5 22 7V17Q22 19 20 19H4Q2 19 2 17V7Q2 5 4 5ZM18 11V13',
   book: 'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20',
   arrow: 'M4 12H20M14 6L20 12L14 18',
   exit: 'M14 5L7 12L14 19M7 12H21M3 4V20',

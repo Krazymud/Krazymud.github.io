@@ -1,0 +1,182 @@
+/* A logical screen shared by real landscape and portrait-locked phones.
+   Keep the physical viewport fixed, so rotating never scrolls the document. */
+.device {
+  --top-inset: env(safe-area-inset-top, 0px);
+  --right-inset: env(safe-area-inset-right, 0px);
+  --bottom-inset: env(safe-area-inset-bottom, 0px);
+  --left-inset: env(safe-area-inset-left, 0px);
+  --screen-w: 100dvw;
+  --screen-h: 100dvh;
+  --angle-screen: 0deg;
+  --pad-top: var(--top-inset);
+  --pad-right: var(--right-inset);
+  --pad-bottom: var(--bottom-inset);
+  --pad-left: var(--left-inset);
+  container: device / size;
+  width: 100%;
+  height: var(--screen-h);
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.device[data-layout] {
+  position: fixed;
+  left: 50%; top: 50%;
+  width: var(--screen-w);
+  transform: translate(-50%, -50%) rotate(var(--angle-screen));
+}
+.device[data-layout] .app {
+  padding: var(--pad-top) var(--pad-right) var(--pad-bottom) var(--pad-left);
+}
+@media (orientation: portrait) {
+  .device:is([data-layout="auto"], [data-layout="reverse"]):not([data-keyboard]) {
+    --screen-w: 100dvh;
+    --screen-h: 100dvw;
+    --angle-screen: 90deg;
+    --pad-top: var(--right-inset);
+    --pad-right: var(--bottom-inset);
+    --pad-bottom: var(--left-inset);
+    --pad-left: var(--top-inset);
+  }
+  .device[data-layout="reverse"]:not([data-keyboard]) {
+    --angle-screen: -90deg;
+    --pad-top: var(--left-inset);
+    --pad-right: var(--top-inset);
+    --pad-bottom: var(--right-inset);
+    --pad-left: var(--bottom-inset);
+  }
+}
+
+/* showModal places the dialog in the browser's top layer, outside the
+   transformed containing block. Apply the same turn exactly once there. */
+.device[data-layout] .modal {
+  position: fixed;
+  margin: 0;
+  inset: 50% auto auto 50%;
+  width: min(570px, calc(var(--screen-w) - 32px - var(--pad-left) - var(--pad-right)));
+  max-height: calc(var(--screen-h) - 20px - var(--pad-top) - var(--pad-bottom));
+  transform: translate(-50%,-50%) rotate(var(--angle-screen));
+}
+.device[data-layout] .modal article {
+  max-height: calc(var(--screen-h) - 24px - var(--pad-top) - var(--pad-bottom));
+}
+.device[data-layout] .modal header { flex: none; padding-block: 5px }
+.device[data-layout] .modal-body { padding-block: 12px 16px; overscroll-behavior: contain }
+.device[data-layout] .toast { max-width: 90cqw; bottom: auto; top: calc(var(--pad-top) + 10px) }
+.keyboard-done, .last-tile { display: none }
+.calls { display: contents }
+.display-settings { display: grid; gap: 14px; font-size: 14px }
+.directions { display: flex; gap: 7px }
+.directions button { flex: 1; padding: 0 3px; white-space: nowrap; font-size: 14px }
+.display-settings > button { width: 100% }
+@container device (max-width: 490px) {
+  .playing .room-heading span { display: none }
+  .playing nav { gap: 12px }
+  .playing nav .icon { display: none }
+}
+
+/* Horizontal lobby fits a complete setup form in a phone's short edge. */
+@container device (orientation: landscape) and (max-height: 600px) {
+  .app {
+    --top: clamp(38px, 11cqh, 52px);
+    height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  }
+  .app.playing { overflow: hidden }
+  .app .top { height: var(--top); flex: none; padding-inline: 2.5cqw }
+  .top .brand { font-size: clamp(17px,2.45cqw,22px); gap: 7px }
+  .brand img { width: clamp(24px,7cqh,32px) }
+  .top nav { gap: clamp(10px,2.8cqw,28px) }
+  .top .text-btn { min-height: var(--top); font-size: 14px; gap: .38em }
+  .top .text-btn span { margin-left: -.38em }
+  .branch { width: min(40cqw,74cqh) }
+  .lobby {
+    display: grid; width: min(94%,1000px); padding: 2cqh 0 3cqh;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 3cqw; margin: auto;
+  }
+  .hero { display: block; padding: 0 }
+  .hero-title h1 { font-size: 15.6cqw; letter-spacing: .05em }
+  .hero-title p { font-size: clamp(11px,4.5cqw,16px); margin-top: 2.5cqw; letter-spacing: .12em; gap: .6em }
+  .still-life { width: 90%; margin: -1% auto 0 }
+  .lobby .panel {
+    --gap: clamp(6px,2.55cqh,17px);
+    display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr);
+    padding: clamp(13px,4cqh,24px) clamp(14px,2.3cqw,26px); gap: var(--gap);
+    border-radius: 18px;
+  }
+  .panel::before { inset: 4px; border-radius: 14px }
+  .lobby .panel > :is(.tabs,.field,fieldset,.join-code) { grid-column: 1 / -1; margin: 0 }
+  .tabs button { padding-bottom: .42em; font-size: clamp(15px,4.6cqh,20px) }
+  .field { height: clamp(34px,10.2cqh,45px); padding-inline: 11px; gap: 8px }
+  .field input { font-size: 16px }
+  .lobby fieldset { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1cqw }
+  .lobby legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .variant {
+    flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: clamp(7px,2.2cqh,13px) 4px; gap: 5px; min-width: 0; border-radius: 9px;
+  }
+  .variant + .variant { margin-top: 0 }
+  .variant .piece { width: clamp(20px,6.9cqh,34px); margin-bottom: 3px }
+  .variant b { font-size: clamp(13px,1.9cqw,17px); letter-spacing: .02em }
+  .variant small {
+    font-size: clamp(11px,1.45cqw,14px); max-width: 7em; line-height: 1.35;
+    margin: 2px auto 0; color: #c5d6c8; text-wrap: balance;
+  }
+  .variant i { position: absolute; top: 6px; right: 6px; width: 15px; height: 15px }
+  .lobby .solo, .lobby .full { min-height: 38px; height: clamp(39px,11cqh,50px); padding: 0; font-size: clamp(14px,1.9cqw,17px) }
+  .lobby .solo { grid-area: 4 / 1; border: 1px solid #d7be8270; border-radius: 10px; margin: 0 }
+  .lobby fieldset ~ .full { grid-area: 4 / 2 }
+  .lobby .join-code ~ .full { grid-column: 1 / -1 }
+  .lobby .join-code { padding-block: 1cqh }
+  .join-code strong { font-size: 15px }
+  .join-code input { height: clamp(40px,14cqh,68px); font-size: clamp(22px,6.5cqh,32px); margin: 1.6cqh 0 }
+  .join-code span { font-size: 13px }
+  .waiting { max-width: min(94%, 730px); padding: 2cqh 0; width: 94% }
+  .waiting .panel { padding: 3.6cqh 3cqw }
+  .waiting h1 { font-size: clamp(18px,5.6cqh,26px) }
+  .waiting .eyebrow { display: none }
+  .invite { margin: 1.6cqh 0 3cqh; padding: 0; gap: 2cqw }
+  .invite .text-btn { min-height: 38px }
+  .invite strong { font-size: clamp(19px,5.9cqh,26px) }
+  .seating { grid-template-columns: repeat(4,minmax(0,1fr)); margin-bottom: 3.5cqh }
+  .seat { gap: 2px }
+  .seat .portrait { width: clamp(36px,13cqh,64px); padding: 2px; margin-bottom: 3px }
+  .seat .portrait b { font-size: 11px }
+  .seat strong { max-width: 15cqw; font-size: 14px }
+  .seat small { font-size: 12px }
+  .waiting .full { height: clamp(39px,11cqh,50px); min-height: 38px; font-size: 16px; margin-inline: auto; max-width: 55% }
+}
+
+@container device (orientation: landscape) and (max-height: 340px) {
+  .lobby .panel { padding-block: 12px; --gap: 6px }
+  .variant { padding-block: 6px }
+  .variant small { display: none }
+  .variant .piece { width: 20px }
+  .tabs button { padding-bottom: 5px }
+  .hero { max-width: 69cqh; margin-inline: auto; width: 100% }
+  .waiting { padding-block: 0 }
+  .waiting .panel { padding-block: 9px }
+  .waiting .invite, .waiting .seating { margin-block: 5px }
+}
+@container device (orientation: landscape) and (max-height: 300px) {
+  .waiting h1 { display: none }
+  .waiting .invite { border-top: 0; margin-top: 0 }
+  .waiting .full { min-height: 36px; height: 36px }
+  .lobby { padding-block: 5px }
+  .lobby .panel { padding-block: 10px }
+}
+
+/* When the system keyboard takes over, its orientation wins for editing. */
+.device[data-keyboard] {
+  top: var(--keyboard-top); height: var(--keyboard-height);
+  transform: translateX(-50%);
+}
+.device[data-keyboard] .app { min-height: 100%; height: auto; padding-block: 6px }
+.device[data-keyboard] :is(.top,.hero,.tabs,fieldset,.solo,.full,.join-code span,.join-code strong) { display: none }
+.device[data-keyboard] .lobby { width: min(94%,440px); padding: 0; display: block }
+.device[data-keyboard] .panel { display: flex; flex-direction: column; gap: 8px; padding: 14px }
+.device[data-keyboard] .field { height: 42px }
+.device[data-keyboard] .join-code { padding: 0; margin: 0 }
+.device[data-keyboard] .join-code input { height: 46px; font-size: 22px; margin: 0 }
+.device[data-keyboard] .keyboard-done { display: flex; min-height: 38px }

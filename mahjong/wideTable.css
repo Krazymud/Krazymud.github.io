@@ -1,0 +1,211 @@
+/* The logical device size already accounts for the CSS turn on locked phones.
+   Keep top-bar and dock dimensions independent from the inner table. */
+@container device (orientation: landscape) and (max-height: 600px) {
+  .playing .top { padding-inline: 1.8cqw }
+  .playing .room-heading { gap: 1.6cqw }
+  .room-heading b { font-size: clamp(14px,2.15cqw,18px); white-space: nowrap }
+  .room-heading span { font-size: 12px; padding-inline-start: 1.5cqw; white-space: nowrap }
+  .room-heading .text-btn { width: 36px; font-size: 18px }
+  .playing nav { gap: clamp(10px,2cqw,22px) }
+  .playing nav .text-btn { font-size: 13px }
+  .playing nav span { display: none }
+  .playing nav .icon { width: 17px }
+  .table {
+    --space: clamp(1px, .21cqw, 3px);
+    padding: 0 1.7cqw clamp(11px,3.8cqh,22px);
+  }
+  .table::before { inset: 5px 6px; border-radius: 14px; pointer-events: none }
+  .stage { container-name: field; margin-bottom: 0; z-index: 0 }
+  .profile .portrait { width: clamp(33px,10cqh,51px); padding: 2px }
+  .profile .portrait b { font-size: 11px }
+  .profile-text strong { font-size: clamp(12px,3.75cqh,15px); max-width: 6.3em }
+  .profile-text small { font-size: clamp(10px,3.25cqh,13px) }
+  .side, .compass {
+    --offset: 14cqw;
+    --rack-size: min(2.95cqw, 5.5cqh);
+    --diameter: min(14cqw,28cqh);
+    --top-gap: 4.4cqh;
+  }
+  .side .profile { top: 51%; gap: 5px }
+  .side-1 .profile { left: 93.5% }
+  .side-3 .profile { left: 6.5% }
+  .side .profile:not(.side-2 .profile) { max-width: 11.8cqw }
+  .side .profile .portrait { width: clamp(30px,14cqh,57px) }
+  .side .profile strong { max-width: 10cqw; font-size: clamp(12px,5.2cqh,16px) }
+  .side .profile small { font-size: clamp(10px,4.1cqh,13px) }
+  .side-2 .profile {
+    top: 12%; left: 33.7cqw; max-width: 16.5cqw;
+    transform: translate(-100%,-50%); flex-direction: row; gap: min(1.2cqw,9px);
+  }
+  .side-2 .profile .profile-text { display: grid; grid-template-columns: minmax(0,1fr); gap: 0 }
+  .side-2 .profile .profile-text > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+  .rack { gap: 1px }
+  .side-1 .rack, .side-3 .rack { top: 51% }
+  .side-2 .rack { top: var(--top-gap); --rack-size: min(1.95cqw, 5.5cqh) }
+  .rack > span .piece { box-shadow: inset 0 0 0 1px #98b68b, 0 2px #ead5a3, 0 3px #a79663, 0 4px 4px #061c18b5 }
+  .compass, .river-anchor { top: 55% }
+  .compass {
+    padding: 2px; height: var(--diameter);
+    box-shadow: 0 2px #876738,0 4px 6px #00231abb,0 0 0 4px #87b2952e,0 0 0 5px #dfc48352;
+  }
+  .round { inset: 17%; font-size: max(10px,.98em) }
+  .round span { white-space: nowrap; font-size: .82em }
+  .wind { font-size: max(9px,1em) }
+  .river-anchor { transform: rotate(var(--angle,0deg)) translateY(calc(var(--diameter) * .5 + 9px)) }
+  .river {
+    --river-size: min(2.95cqw, calc((26cqh - 8px) / var(--wide-rows) / 1.51));
+    gap: 3px 1px;
+    grid-template-columns: repeat(9,var(--river-size));
+  }
+  .side-1 .river-anchor, .side-3 .river-anchor {
+    transform: rotate(var(--angle)) translateY(15cqw);
+  }
+  .side-1 .river, .side-3 .river {
+    --river-size: min(8.7cqh, 3.3cqw, calc((19cqw - 7px) / var(--rows) / 1.52));
+    grid-template-columns: repeat(6,var(--river-size));
+  }
+  .recent { z-index: 1 }
+  .recent .piece { outline: 1px solid #ffe19a; outline-offset: 2px }
+  .dock {
+    position: static; z-index: auto; width: 100%;
+    display: grid; gap: 1cqw; align-items: center; padding-top: 3.8cqh;
+    grid-template-columns: clamp(45px,7.5cqw,94px) minmax(0,1fr) clamp(60px,9.4cqw,110px);
+  }
+  .dock .command-row { display: contents }
+  .command-row .profile {
+    grid-area: 1 / 1; flex-direction: column; min-width: 0;
+    text-align: center; gap: 4px; margin: 0;
+  }
+  .command-row .profile .portrait { width: clamp(30px,9.2cqh,50px) }
+  .command-row .profile .profile-text { display: flex; align-items: baseline; gap: 4px }
+  .command-row .profile strong { font-size: 12px; color: var(--gold) }
+  .prompt, .command-row:has(.options button:nth-child(3)) .prompt {
+    position: absolute; top: calc(-1 * var(--top)); height: var(--top);
+    grid-column: auto; left: 50%; z-index: 2; transform: translateX(-50%);
+    width: max-content; max-width: 38%; flex-wrap: nowrap;
+    gap: 7px; color: #ffebbc; font-size: clamp(13px,1.85cqw,17px);
+    pointer-events: none;
+  }
+  .prompt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .actor-name { display: inline-block; max-width: 5em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom }
+  .previous { display: none }
+  .ticker { font-size: 12px; border: 1px solid #f5ce785c; border-radius: 99px; padding: 0 6px; color: #ffdb93 }
+  .last-tile { display: block; width: min(20px,5.6cqh); margin-bottom: 3px; flex: none }
+  .last-tile .piece { box-shadow: 0 2px #a28961 }
+  .hand {
+    grid-area: 1 / 2; width: 100%; min-height: 0; align-items: center;
+    container: rack / inline-size;
+  }
+  .hand-tile, .hand .set {
+    --mine: min(calc((100cqw - 13 * var(--space)) / 14.24), calc(.145 * var(--screen-h)), 72px);
+  }
+  .hand-tile { width: var(--mine) }
+  .hand-tile[aria-pressed=true] { transform: translateY(-17%) }
+  .hand-tile[aria-pressed=true] .piece {
+    outline: 2px solid #ffce68; background: linear-gradient(150deg,#fffad8,#ffd993);
+    box-shadow: 0 3px #c99c5a,0 6px #267f5a,0 8px 10px #0017128f,0 0 17px #ffd4778c;
+  }
+  .hand-tile .piece {
+    box-shadow: inset 1px 1px 1px #fff, inset -1px -1px 1px #ccba95, 0 2px #cdbb90, 0 4px #287858, 0 6px #10573f, 0 8px 6px #001912a3;
+  }
+  .hand-tile.joker::after { font-size: 10px; content: '变'; top: -5px }
+  .options, .command-row:has(.options button:nth-child(3)) .options {
+    position: relative; grid-area: 1 / 3; align-self: stretch; align-items: stretch;
+    flex-direction: column; flex-wrap: nowrap; justify-content: center;
+    bottom: auto; right: auto; gap: 2px; margin: 0; width: 100%;
+  }
+  .options .hint {
+    min-height: 25px; margin: 0; font-size: 12px; padding: 0; color: #ffedc0;
+  }
+  .options .hint .icon { display: block; width: 14px; height: 14px }
+  .options .discard {
+    min-width: 0; width: 100%; font-size: clamp(15px,2.1cqw,18px);
+    min-height: clamp(36px,10.8cqh,50px); padding: 0 8px;
+  }
+  /* Reserve a row for claims instead of covering the last discards. */
+  .dock:has(.calls) { padding-top: 67px }
+  .calls {
+    position: absolute; bottom: calc(100% + 9px); right: 0; z-index: 4;
+    display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap;
+    width: max-content; max-width: calc(var(--screen-w) - var(--pad-left) - var(--pad-right) - 5cqw);
+    padding: 6px; gap: 6px; border-radius: 14px;
+    border: 1px solid #e8c5828f; background: #062821f5; box-shadow: 0 4px 14px #001b1999;
+  }
+  .calls button { padding: 0 15px; min-width: 52px; min-height: 42px; font-size: 17px }
+  .calls button:has(.sequence) { gap: 5px; padding: 0 8px; font-size: 14px }
+  .calls .sequence .piece { width: 17px }
+  .calls .secondary { margin-left: 4px }
+  .result-layer { padding: 6px 12px }
+  .result {
+    width: min(98%,800px); display: grid; grid-template-columns: minmax(0,1.18fr) minmax(0,1fr);
+    column-gap: 3cqw; align-content: center; padding: clamp(14px,4cqh,24px) 2.7cqw;
+  }
+  .result > :not(table,.actions) { grid-column: 1; align-self: center }
+  .result h2 { font-size: clamp(18px,5.8cqh,27px); margin: 3px 0 10px }
+  .result .eyebrow { margin-bottom: 0 }
+  .result .winning-hand { margin-bottom: 9px; gap: .22cqw }
+  .result .winning-hand .piece { width: 3.4cqw }
+  .result .winning-hand .set { gap: .18cqw; margin-right: .3cqw }
+  .result .winning-hand .set .piece { width: 2.35cqw }
+  .result .parts { gap: 4px; margin: 6px 0; font-size: 13px }
+  .result .parts span { font-size: 12px; padding-inline: 6px }
+  .result p:not(.eyebrow) { font-size: 12px }
+  .result table { grid-column: 2; grid-row: 1 / 7; align-self: center; margin: 0; font-size: 14px }
+  .result :is(th,td) { padding-block: clamp(3px,.7cqw,8px) }
+  .result .actions { grid-column: 1/-1; margin: 10px auto 0; width: 60% }
+  .result .actions button { min-height: 38px; font-size: 15px }
+}
+
+@container device (orientation: landscape) and (max-height: 600px) and (max-width: 740px) {
+  .playing .top nav .icon, .playing .room-heading span { display: none }
+  .playing .top nav { gap: 2.3cqw }
+  .prompt { max-width: 46% }
+  .actor-name { max-width: 3em }
+  .calls { padding: 4px; gap: 4px }
+  .calls button { min-width: 42px; min-height: 39px; padding-inline: 9px }
+  .calls button:has(.sequence) { padding-inline: 6px; gap: 3px }
+  .calls .sequence .piece { width: 15px }
+  .dock:has(.calls) { padding-top: 61px }
+}
+
+/* Short browser windows and open calls leave less vertical room. Move the
+   counter beside the opposite hand and keep all four discard piles clear. */
+@container field (max-height: 212px) {
+  .compass {
+    left: 74%; top: 12%; width: min(16cqw, 100px); height: clamp(23px, 16cqh, 33px);
+    padding: 1px; border-radius: 8px; box-shadow: 0 2px 4px #00241b;
+  }
+  .compass::before, .compass::after, .wind { display: none }
+  .round { inset: 0; border-radius: 8px; display: flex; align-items: center; gap: 5px; font-size: 12px }
+  .round span { font-size: 10px }
+  .side-2 .profile { top: 12%; gap: 6px }
+  .side-2 .profile .portrait { width: clamp(23px, 16cqh, 30px) }
+  .side-2 .profile .profile-text { display: flex; align-items: baseline; gap: 5px }
+  .side-2 .profile .role { display: none }
+  .side-2 .profile .profile-text strong { max-width: 6cqw }
+  .side-2 .profile .profile-text small { flex: none }
+  .side .profile small { font-size: 10px }
+  .side-2 .rack { top: 5cqh }
+  .side-0 .river-anchor, .side-2 .river-anchor {
+    top: 57%; transform: rotate(var(--angle,0deg)) translateY(4px);
+  }
+  .side-0 .river, .side-2 .river {
+    --river-size: min(2.9cqw, calc((39cqh - 8px) / var(--wide-rows) / 1.53));
+  }
+}
+
+@container field (max-width: 690px) {
+  .side-2 .role { display: none }
+}
+
+@container device (orientation: landscape) and (max-height: 320px) {
+  .result-layer { padding-block: 4px }
+  .result { padding-block: 11px }
+  .result .eyebrow { display: none }
+  .result h2 { font-size: 17px; margin: 0 0 6px }
+  .result .parts { margin: 4px 0 }
+  .result :is(th,td) { padding-block: 2px; font-size: 13px }
+  .result .actions { margin-top: 5px }
+  .result .actions button { min-height: 34px }
+  .result .winning-hand { margin-bottom: 5px }
+}

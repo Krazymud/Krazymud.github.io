@@ -5,10 +5,13 @@ import { Piece, TileLibrary } from './Tiles'
 import { additions, extra, patterns, values } from './patterns'
 import { modes, titles, tileName, winds, type Mode } from './rules'
 import { useRoom } from './useRoom'
+import { layouts, useDisplay } from './useDisplay'
 import { Board } from './Board'
 import type { RoomView } from './protocol'
 import bamboo from './bamboo.svg'
 import './style.css'
+import './landscape.css'
+import './wideTable.css'
 
 type Client = ReturnType<typeof useRoom>
 const descriptions = {
@@ -18,7 +21,7 @@ const descriptions = {
 }
 const faces = { classic: 18, big: 32, red: 31 }
 
-function Lobby({ client }: { client: Client }) {
+function Lobby({ client, display }: { client: Client; display: ReturnType<typeof useDisplay> }) {
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room')?.match(/^\d{6}$/)?.[0] ?? '')
   const [join, setJoin] = useState(!!code)
   const [mode, setMode] = useState<Mode>('classic')
@@ -27,14 +30,22 @@ function Lobby({ client }: { client: Client }) {
     <Hero/>
     <form className="panel" onSubmit={e => {
       e.preventDefault()
-      if (!client.busy) void client.send(join ? { op: 'join', code, name } : { op: 'create', name, mode })
+      if (client.busy) return
+      void display.enter()
+      void client.send(join ? { op: 'join', code, name } : { op: 'create', name, mode })
     }}>
       <div className="tabs">
         {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={join === value}
           onClick={() => { setJoin(value); client.setNotice('') }}>{value ? '加入房间' : '创建房间'}</button>)}
       </div>
       <label className="field"><Icon name="person"/>
-        <input placeholder="昵称（选填）" aria-label="昵称" value={name} maxLength={8} autoComplete="off" onChange={e => setName(e.target.value)}/>
+        <input placeholder="昵称（选填）" aria-label="昵称" value={name} maxLength={8} autoComplete="off" enterKeyHint="done"
+          onKeyDown={e => {
+            if (display.phone && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              e.currentTarget.blur()
+            }
+          }} onChange={e => setName(e.target.value)}/>
       </label>
       {join ? <label className="join-code">
         <strong>输入好友的房间号</strong>
@@ -50,10 +61,13 @@ function Lobby({ client }: { client: Client }) {
           <i>{mode === m && <Icon name="check"/>}</i>
         </label>)}
       </fieldset>}
+      <button className="keyboard-done secondary" type="button"
+        onPointerDown={e => e.preventDefault()}
+        onClick={() => { if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur() }}>完成输入</button>
       <button type="submit" className="primary full" disabled={client.busy || (join && code.length !== 6)}>
         {client.busy ? '连接中…' : join ? '加入房间' : '创建房间'}<Icon name="arrow"/>
       </button>
-      {!join && <button type="button" className="text-btn solo" disabled={client.busy} onClick={() => client.solo(mode)}>
+      {!join && <button type="button" className="text-btn solo" disabled={client.busy} onClick={() => { void display.enter(); client.solo(mode) }}>
         <Icon name="play"/>单人练习
       </button>}
     </form>
@@ -133,8 +147,9 @@ function Guide() {
 
 function App() {
   const client = useRoom()
+  const display = useDisplay()
   const { room, busy, notice, setNotice } = client
-  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | null>(null)
+  const [modal, setModal] = useState<'玩法与番表' | '对局记录' | '离开牌桌' | '屏幕设置' | null>(null)
   const close = () => setModal(null)
   useEffect(() => {
     if (!notice) return
@@ -142,7 +157,8 @@ function App() {
     return () => clearTimeout(id)
   }, [notice, setNotice])
   const table = room?.table
-  return <div className={'app' + (table ? ' playing' : '')}>
+  return <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}>
+    <div className={'app' + (table ? ' playing' : '')}>
     <TileLibrary/>
     <Scenery/>
     <header className="top">
@@ -153,6 +169,7 @@ function App() {
       <nav>
         {table && <button className="text-btn" onClick={() => setModal('对局记录')}><Icon name="list"/>记录</button>}
         <button className="text-btn" onClick={() => setModal('玩法与番表')}><Icon name="book"/>玩法<span>与番表</span></button>
+        {display.phone && <button className="text-btn display-button" aria-label="屏幕设置" onClick={() => setModal('屏幕设置')}><Icon name="screen"/>屏幕</button>}
       </nav>
     </header>
     {room ? table ? <Board room={room} busy={busy} act={client.act}
@@ -160,9 +177,22 @@ function App() {
       : <Waiting client={client} room={room}/> : client.connecting
         ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
           <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
-        : <Lobby client={client}/>}
+        : <Lobby client={client} display={display}/>}
     {modal && <Modal title={modal} close={close}>
-      {modal === '玩法与番表' ? <Guide/> : modal === '对局记录' ? <div className="log">
+      {modal === '屏幕设置' ? <div className="display-settings">
+        <div className="directions">
+          {(Object.keys(layouts) as Array<keyof typeof layouts>).map(key => <button key={key}
+            className={display.layout === key ? 'primary' : 'secondary'} aria-pressed={display.layout === key}
+            onClick={() => { close(); display.choose(key) }}>{layouts[key]}</button>)}
+        </div>
+        <p>手机锁定竖屏时也能横着玩。画面倒过来时，选择「反向横屏」。想竖着玩，选择「跟随系统」。</p>
+        {display.canFullscreen && <button className="secondary" onClick={async () => {
+          close()
+          if (!await display.toggleFullscreen()) setNotice('浏览器未允许切换全屏，可继续使用当前布局。')
+        }}>
+          {display.fullscreen ? '退出全屏' : '进入全屏'}
+        </button>}
+      </div> : modal === '玩法与番表' ? <Guide/> : modal === '对局记录' ? <div className="log">
         {table?.history.slice().reverse().map(({ kind, seat, tile }, i) => <p key={i}>
           <span>{room!.members[seat].name}</span><b>{kind}</b>{tile >= 0 && tileName(tile)}
         </p>)}
@@ -174,6 +204,7 @@ function App() {
       </>}
     </Modal>}
     {(notice || client.retrying) && <div className="toast" role="status" onClick={() => setNotice('')}>{notice || '连接中断，正在重连…'}</div>}
+    </div>
   </div>
 }
 
