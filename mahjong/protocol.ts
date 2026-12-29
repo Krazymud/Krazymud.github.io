@@ -1,6 +1,13 @@
+import type { DealerView } from './dealer.ts'
 import { actor, moves, type Move, type Table, type Length } from './game.ts'
 import { names, seats, type Mode } from './rules.ts'
 import type { Replay } from './replay.ts'
+
+// Portraits 0–3 keep the original seat defaults. A portrait never grants a seat.
+export const portraitCount = 71
+export function isPortrait(id:unknown):id is number {
+  return typeof id==='number' && Number.isInteger(id) && id>=0 && id<portraitCount
+}
 
 export const expressions = {
   smile: '开心', wow: '惊讶', think: '思考', sigh: '可惜', bravo: '好牌', luck: '好运',
@@ -41,7 +48,8 @@ export type Command =
   | { op: 'profile'; name: string; avatar: number }
   | { op: 'react'; handId: string; kind: Reaction; to: number | null }
   | { op: 'auto'; enabled: boolean }
-  | { op: 'start' | 'next'; version: number }
+  | { op: 'start' | 'next'; version: number; leadIn?:number }
+  | { op: 'roll'; id: string; round: number }
   | { op: 'play'; version: number; move: Move }
 
 export interface Member {
@@ -60,6 +68,8 @@ export interface Autoplay {
 }
 
 export interface RoomView {
+  draw?: DealerView
+  opening?: {duration:number;left:number}
   limit?: Length
   paused?: boolean
   watchers?: number
@@ -83,6 +93,7 @@ export interface RoomView {
 export function view(t: Table, you: number) {
   const turn = actor(t)
   return {
+    ...(!t.history.length && !t.result && seats.includes(you) && t.arrival && {arrival:t.arrival[you].slice()}),
     handId: t.handId, series: t.series, dice: t.dice, mode: t.mode, dealer: t.dealer, remaining: t.wall.length,
     points: t.points, active: t.active, turn, drawn: t.drawn, result: t.result,
     offer: t.offer && { tile: t.offer.tile, rob: t.offer.rob },
@@ -101,8 +112,12 @@ export function view(t: Table, you: number) {
 }
 
 export function practice(t: Table): RoomView {
+  return { ...practiceRoom(t.mode), table:view(t,0) }
+}
+
+export function practiceRoom(mode:Mode): RoomView {
   return {
-    code: '', you: 0, owner: 0, mode: t.mode, version: 0, table: view(t, 0), seconds: null,
+    code: '', you: 0, owner: 0, mode, limit:4, version: 0, table: null, seconds: null,
     members: seats.map(i => ({ name: names[i], status: i ? 'bot' : 'online', avatar: i, ready: true, auto: false })),
   }
 }

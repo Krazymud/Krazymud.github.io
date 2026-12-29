@@ -6,7 +6,10 @@ import type { RoomView, VoiceBatch, VoiceCommand } from '../mahjong/protocol.ts'
 export const endpoint = '/mahjong/api'
 
 function viewTag(room:RoomView) {
-  return createHash('sha256').update(JSON.stringify({...room,seconds:null,completed:undefined})).digest('base64url')
+  return createHash('sha256').update(JSON.stringify({
+    ...room, draw:room.draw && {...room.draw,elapsed:undefined},
+    opening:room.opening?.duration,seconds:null,completed:undefined,
+  })).digest('base64url')
 }
 
 export function audioBody(batch:VoiceBatch) {
@@ -32,8 +35,7 @@ function clientAddress(req: IncomingMessage) {
   return address === '127.0.0.1' && typeof forwarded === 'string' ? forwarded : address
 }
 
-export function createHandler() {
-  const service = new RoomService()
+export function createHandler(service = new RoomService()) {
   const pending = new Map<string, Set<() => void>>()
   function wake(code: string) {
     for (const notify of pending.get(code) ?? []) notify()
@@ -121,6 +123,7 @@ export function createHandler() {
       }
       // Keep the existing POST endpoint and the session out of URLs. Compare
       // only this visitor's filtered view. Quiet heartbeats carry no tiles.
+      if ('reconnected' in result && result.reconnected) wake(cmd.code)
       let room = result.room
       const end = Date.now()+4800
       for (;;) {

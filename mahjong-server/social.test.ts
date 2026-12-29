@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
-import { RoomService } from './rooms.ts'
+import { seatedFixture } from './fixture.ts'
 import type { Session } from '../mahjong/protocol.ts'
 
 function setup() {
-  const api=new RoomService()
+  const api=seatedFixture()
   const host=api.request({op:'create',name:'测试甲',mode:'classic'},1)
   if (!('session' in host)) throw Error('Missing session')
   const owner=host.session
@@ -20,7 +20,7 @@ function setup() {
   }
   function start() {
     const {version}=poll(owner,10)
-    return api.request({...owner,op:'start',version},11).room!
+    return api.open(sessions,11,version)
   }
   return {api, sessions, start, poll}
 }

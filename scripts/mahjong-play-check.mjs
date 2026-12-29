@@ -38,6 +38,9 @@ try {
   page.setDefaultTimeout(8500)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('worker',w=>{if(w.url().includes('waits.worker-'))worker=true})
+  if(process.argv.includes('--media'))await page.addInitScript(()=>{
+    Object.defineProperty(window,'AudioContext',{configurable:true,value:undefined})
+  })
   await page.addInitScript(()=>{
     sessionStorage.setItem('zhujian.mahjong.seat.v1',JSON.stringify({code:'123456',token:'a'.repeat(48)}))
     window.clips=[]
@@ -45,11 +48,11 @@ try {
     if (typeof AudioContext === 'undefined') {
       const original=HTMLMediaElement.prototype.play
       HTMLMediaElement.prototype.play=async function(){
-        const warmup=this.muted
+        const warmup=this.muted||!!this.dataset.group
         const result=await original.call(this)
         if (!warmup) {
-          const voice=this.duration>20
-          const slot=voice?1.2:.5
+          const voice=this.duration>45
+          const slot=voice?1.2:1.8
           const index=Math.round(this.currentTime/slot)
           window.clips.push([voice?'voice':'effects',index])
           if(!window.decoded.some(item=>item.voice===voice)) {
@@ -64,12 +67,12 @@ try {
     const start=proto.start
     proto.start=function(...args){
       const buffer=this.buffer
-      const voice=buffer.duration>20
-      const slot=voice?1.2:.5
+      const voice=buffer.duration>45
+      const slot=voice?1.2:1.8
       const samples=buffer.getChannelData(0)
       if(!window.decoded.some(item=>item.voice===voice)){
         let audible=0
-        for(let i=0;i<(voice?43:5);i++){
+        for(let i=0;i<(voice?43:18);i++){
           const from=Math.round(buffer.sampleRate*i*slot)
           const to=Math.round(buffer.sampleRate*(i+1)*slot)
           if(samples.subarray(from,to).some(v=>Math.abs(v)>.05))audible++
@@ -105,7 +108,7 @@ try {
   await shot('settings')
   await exact('试听')
   await page.waitForFunction(()=>window.decoded.length===2)
-  assert.deepEqual(await page.evaluate(()=>window.decoded.map(b=>b.audible??b.slots).sort((a,b)=>a-b)),[5,43])
+  assert.deepEqual(await page.evaluate(()=>window.decoded.map(b=>b.audible??b.slots).sort((a,b)=>a-b)),[18,43])
   assert.deepEqual(await voice(),[31])
   await close()
 

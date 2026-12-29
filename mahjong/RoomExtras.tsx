@@ -6,7 +6,7 @@ import { titles, winds } from './rules'
 import { Piece } from './Tiles'
 
 type Props = { room: RoomView; client: ReturnType<typeof useRoom> }
-const lengthName = {4:'一圈 · 4 局',8:'两圈 · 8 局',16:'四圈 · 16 局',0:'自由局'} as const
+const lengthName = {4:'4 把',8:'8 把',16:'16 把',0:'自由局'} as const
 
 export function RoomDetails({room,client}: Props) {
   const host = room.you===room.owner
@@ -19,11 +19,12 @@ export function RoomDetails({room,client}: Props) {
     <div>
       <small>{titles[room.mode]} · 房主 {room.members[room.owner].name}</small>
       <h3>{room.table ? roundName(room.table)+' · ' : ''}{lengthName[room.limit ?? 4]}</h3>
-      {host && !room.table && <div className="length-choice">{lengths.map(limit=>
+      {host && !room.table && !room.draw && <div className="length-choice">{lengths.map(limit=>
         <button key={limit} className="secondary" disabled={client.busy || client.retrying}
           aria-pressed={room.limit===limit} onClick={()=>{if(limit!==room.limit) void client.send({op:'length',limit})}}>
           {lengthName[limit]}</button>)}</div>}
-      <p>{!room.table && host ? '更改局数后，好友需要重新准备。' : '每局轮庄，按座位累计分数。'}好友扫码即可加入，已开局可先观战。</p>
+      <p>{!room.table && !room.draw && host ? '更改局数后，好友需要重新准备。' : '好友扫码即可加入，已开局可先观战。'}</p>
+      <p>开桌摇骰定首庄，赢家接庄，流局连庄。{room.limit===0?'自由局持续累计，不设分数上限。':'打满 '+(room.limit??4)+' 把结算，流局计一把。'}</p>
       <small>观战 {room.watchers ?? 0} 人　候补 {room.queue?.join('、') || '暂无'}</small>
     </div>
   </div>
@@ -39,7 +40,7 @@ export function Spectator({room,client}:Props) {
     <div className="public-rivers">{room.members.map((m,i)=>{
       const p=t?.players[i]
       return <div key={i} data-active={t?.turn===i && !t.result}>
-        <strong>{winds[(i-(t?.dealer??0)+4)%4]}　{m.name} {m.status==='bot' && '· 电脑'}</strong>
+        <strong>{t?winds[(i-t.dealer+4)%4]:(i+1)+' 号位'}　{m.name} {m.status==='bot' && '· 电脑'}</strong>
         <small>{t?.points[i] ?? 0} 分</small>
         <div>{p?.melds.map((set,k)=><b key={k}>{set.tiles.map((f,j)=><Piece key={j} f={f}/>)}</b>)}
           {p?.river.map((f,j)=><Piece key={j} f={f}/>)}</div>

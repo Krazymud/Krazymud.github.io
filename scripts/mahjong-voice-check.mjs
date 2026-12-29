@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { once } from 'node:events'
 import { chromium, webkit } from 'playwright'
 import { createTableServer } from '../mahjong-server/main.ts'
+import { chooseDealer } from './lib/mahjong-draw.mjs'
 const engine=process.argv.includes('--webkit')?webkit:chromium
 const browser=await engine.launch(existsSync(engine.executablePath())?{executablePath:engine.executablePath()}:{channel:'chrome'})
 const server=createTableServer()
@@ -68,6 +69,7 @@ async function exercise() {
   for(const p of extras) await clicks(p,'准备')
   await clicks(b,'准备')
   await clicks(a,'开始对局')
+  await chooseDealer(a,b,...extras)
   await b.locator('.table').waitFor()
   await clicks(a,'好友语音')
   assert.equal(await a.evaluate(()=>testSound.requests),0)

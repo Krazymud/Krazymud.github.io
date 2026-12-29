@@ -1,9 +1,19 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import type { Finish } from './Appearance'
+import callInk from './art/brush-calls.webp'
+import silk from './art/victory-silk.webp'
+import { LiveWall, supplements } from './LiveWall'
+import { revealMs,type Release } from './salon/moves'
+import { useIntro } from './salon/useIntro'
+import { StudioCanvas } from './salon/StudioCanvas'
+import type { Studio } from './salon/preferences'
+import type { Style3D } from './salon/stage'
+import { useFlights } from './flights'
 import { arrange, useHandGesture } from './handGesture'
-import { Opening, Celebration } from './Ceremony'
+import { Opening, Victory, spiritFor } from './Ceremony'
 import { Avatar, Icon } from './Art'
 import { Piece } from './Tiles'
-import { lastHand, roundName, wind, type Move } from './game'
+import { lastHand, nextDealer, roundName, wind, type Move } from './game'
 import type { RoomView } from './protocol'
 import { red, seats, tileName, winds, type Meld } from './rules'
 import { discard, visibleTiles } from './strategy'
@@ -18,6 +28,10 @@ import './board.css'
 
 type GameView = NonNullable<RoomView['table']>
 interface Props {
+  finish: Finish
+  present:(id:string)=>void
+  studio:Studio
+  style3d:Style3D
   room: RoomView
   busy: boolean
   act: (move: Move) => void
@@ -55,13 +69,17 @@ function Profile({ room, seat, interact }: { room: RoomView; seat: number; inter
 }
 
 function Sets({ melds, mark }: { melds: Meld[]; mark?: number }) {
-  return <>{melds.map((m, i) => <div className="set" key={i} title={m.kind}>
+  return <>{melds.map((m, i) => <div className="set" key={i} data-meld={i} title={m.kind}>
     {m.tiles.map((f, j) => <Piece key={j} f={f} matched={f === mark && f >= 0}/>)}
   </div>)}</>
 }
 
-function Center({ t, you }: { t: GameView; you: number }) {
-  return <div className="compass">
+function Center({ t, you,seconds }: { t: GameView; you: number;seconds:number|null }) {
+  const side=(t.turn-you+4)%4
+  const angle=seconds===null?360:Math.min(360,360*seconds/(t.offer?15:45))
+  return <div className="compass" data-urgent={seconds!==null && seconds<=5}
+    style={{'--turn-angle':-90*side+'deg','--countdown':angle+'deg'} as CSSProperties}>
+    <div className="turn-segment" aria-hidden="true"><i/></div>
     <div className="dial">
       {seats.map(pos => {
         const seat = (pos + you) % 4
@@ -86,7 +104,7 @@ type HandProps = Props & {
   flash: Flash | null
 }
 
-function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack, order, sort }: HandProps) {
+function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack, order, sort, sound }: HandProps) {
   const t = room.table!
   const managed = room.members[room.you].auto && !t.result
   const { hand, melds } = t.players[room.you]
@@ -125,6 +143,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack,
     if (picked === index && !options.confirm) return commit({ kind: '打', index })
     warn('')
     setSuggested(false)
+    if (picked!==index) sound.feedback('tap')
     select(picked === index ? -1 : index)
   }
   function hint() {
@@ -140,6 +159,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack,
     if (from>last) return
     arranged.splice(Math.min(to,last),0,...arranged.splice(from,1))
     sort(arranged.slice(0,last+1))
+    sound.feedback('move')
   })
   const status = t.result ? '本局结束' : managed ? '电脑托管中' : t.offer && t.turn === room.you
     ? <><span className="actor-name">{room.members[t.active].name}</span>{t.offer.rob ? ' 补杠 ' : ' 打出 '}{tileName(t.offer.tile)}</>
@@ -179,7 +199,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack,
         const drawn = t.drawn && room.you === t.active && i === hand.length - 1
         const joker = room.mode === 'red' && f === red
         return <button key={i} className={'hand-tile' + (drawn ? ' drawn' : '') + (joker ? ' joker' : '')}
-          data-drawing={drawn && flash?.draw === room.you}
+          data-drawing={drawn && flash?.draw === room.you} data-index={i}
           aria-label={tileName(f) + (joker ? ' 百搭' : '') + (drawn ? ' 摸牌' : '')}
           aria-description={ready.includes(f) ? '打出后可听牌' : undefined}
           aria-pressed={picked === i} disabled={!!t.result || busy || room.paused}
@@ -196,22 +216,35 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack,
   </section>
 }
 
-function Result({ room, next, busy, leave, review, ready, report }: Props) {
+function Result({ room, next, busy, leave, review, ready, report, finish, fresh }: Props & {fresh:boolean}) {
+  const [dismissed,dismiss]=useState(false)
+  // The accessible board has no physical reveal delay. Its committed win
+  // cue may arrive one layout pass after the result first mounted.
+  const [showIntro,show]=useState(fresh)
+  useLayoutEffect(()=>{if(fresh)show(true)},[fresh])
   const t = room.table!
   const { winner, win, method, delta } = t.result!
   const last = lastHand(t)
+  const successor = nextDealer(t)
   const pending=room.members.filter((m,i)=>i!==room.owner && m.status==='online' && !m.ready).length
   const player = winner !== null ? t.players[winner] : null
   const label = (i: number) => i === room.you ? '你' : room.members[i].name
-  return <div className="result-layer">
-    {win && <Celebration name={win.parts[0].name} score={win.points}/>}
-    <section className="panel result" role="dialog" aria-label="本局结算">
+  const name=win?.parts[0].name
+  const figure=name?spiritFor(name,finish):'crane'
+  const moment=!!(showIntro && !dismissed && name && winner!==null)
+  return <div className="result-layer" data-figure={figure} data-draw={!win}>
+    {moment && winner!==null && name && <Victory spirit={figure} name={name} winner={label(winner)} method={method==='点炮'?'接炮胡':method}
+      points={delta[winner]} basePoints={win.points} leave={()=>dismiss(true)}/>}
+    <section className="panel result" role="dialog" aria-label="本局结算" inert={moment}>
       {win && <span className="win-seal" aria-hidden="true">胡</span>}
-      <p className="eyebrow">{roundName(t)} · {last ? '全桌结算' : '本局结算'}
+      <p className="eyebrow">{roundName(t)} · {last ? '全桌结算' : '本局结算'}{t.series && (t.series.limit===0?' · 自由局':' · '+t.series.number+'/'+t.series.limit+' 把')}
         {!!room.queue?.length && ' · 候补 '+room.queue.length+' 人'}
         {pending>0 && ' · 待 '+pending+' 人准备'}
         {report && <button className="open-report" onClick={report}>本桌战报 ›</button>}</p>
-      <h2>{winner === null ? '流局' : label(winner) + (method === '点炮' ? ' 接炮胡' : ' ' + method)}</h2>
+      <h2 className="win-heading">
+        <span>{winner===null?'流局':label(winner)+(method==='点炮'?' 接炮胡':' '+method)}</span>
+        {winner!==null && <strong>{signed(delta[winner])}</strong>}
+      </h2>
       {player && win && <>
         <div className="winning-hand"><Sets melds={player.melds}/>
           {player.hand.map((f, i) => <Piece f={f} key={i}/>)}
@@ -222,8 +255,12 @@ function Result({ room, next, busy, leave, review, ready, report }: Props) {
         {winner !== t.active && <p>{label(t.active)} {method === '点炮' ? '点炮' : '补杠被抢'}</p>}
       </>}
       <table><thead><tr><th>玩家</th><th>本局</th><th>累计</th></tr></thead>
-        <tbody>{seats.slice().sort((a, b) => t.points[b] - t.points[a]).map(i => <tr key={i}>
-          <td>{label(i)}</td><td className={delta[i] > 0 ? 'positive' : ''}>{signed(delta[i])}</td><td>{signed(t.points[i])}</td>
+        <tbody>{seats.slice().sort((a, b) => t.points[b] - t.points[a]).map(i => <tr key={i} data-seat={i} data-winner={i===winner}>
+          <td><span className="result-player">
+            <Avatar seat={room.members[i].avatar}/><span className="result-name">{label(i)}</span>
+            {i===successor && <small className="next-dealer" title="下一把的庄家">{i===t.dealer?'连庄':'接庄'}</small>}
+          </span></td>
+          <td className={delta[i] > 0 ? 'positive' : ''}>{signed(delta[i])}</td><td>{signed(t.points[i])}</td>
         </tr>)}</tbody>
       </table>
       <div className="actions">
@@ -243,7 +280,35 @@ export function Board(props: Props) {
   const { you } = room
   const [custom,arrangeHand]=useState<{id:string;tiles:number[]}>()
   const order=custom?.id===t.handId?custom.tiles:[]
-  const flash = useCues(room, sound)
+  const intro=useIntro(room,props.studio,options.motion,props.present)
+  const live=props.studio.status==='hd' || props.studio.status==='ultra'
+  const flash = useCues(room, sound, options.motion,intro.handled,live)
+  const field=useRef<HTMLElement>(null)
+  useEffect(()=>{
+    // Warm only the two illustrated cues on entering a live hand. A cold
+    // network should never postpone the discard buttons or the result.
+    if(!options.motion || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    for (const src of [callInk,silk]){
+      const img=new Image()
+      img.fetchPriority='low'
+      img.src=src
+      void img.decode().catch(()=>{})
+    }
+  },[options.motion])
+  const release=useRef<Release|undefined>(undefined)
+  const end=useRef(t.result)
+  const [revealing,showTiles]=useState(false)
+  const method=t.result?.method
+  useLayoutEffect(()=>{
+    const animate=!!t.result && !end.current && t.result.winner!==null && live && options.motion &&
+      !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    end.current=t.result
+    showTiles(animate)
+    if (!animate)return
+    const timer=window.setTimeout(()=>showTiles(false),revealMs)
+    return ()=>clearTimeout(timer)
+  },[t.handId,method,live,options.motion])
+  const remember=useFlights(field,room,flash,options.motion && !live)
   // A reader can keep the details open as the three opponents play.
   const turnKey = t.turn === you || t.result
     ? [t.handId,t.dealer,t.history.length,t.turn,t.remaining].join('-') : t.dealer + '-waiting'
@@ -253,16 +318,19 @@ export function Board(props: Props) {
     ? t.offer?.tile ?? t.players[you].hand[picked] : undefined
   const last = t.history.at(-1)
   const action = flash?.action
-  return <main className="table" data-opening={!t.history.length && !t.result}>
-    {options.motion && !t.history.length && !t.result && t.dice && <Opening key={t.handId} dice={t.dice}/>}
+  return <main className="table" ref={field} data-pushing={revealing} data-intro={!!intro.start} data-opening={!t.history.length && !t.result && !intro.handled}
+    data-turn={(t.turn-you+4)%4} data-decision={!!t.choices.length}>
+    {options.motion && !intro.handled && !t.history.length && !t.result && t.dice && <Opening key={t.handId} dice={t.dice}/>}
     <div className="table-frame" aria-hidden="true">
       {['tl','tr','bl','br'].map(corner => <svg key={corner} className={corner} viewBox="0 0 110 90">
         <path d="M6 86V33H23V13H42V5H105M12 74V41H31V21H57V11H89M32 44H43V33H32ZM51 27Q74 32 79 20M24 50Q30 65 19 71"/>
         <path fill="currentColor" stroke="none" d="M16 12l7 -6 -7 -5 -6 5Zm46 28q13 -9 25 -3 -13 5 -25 3M32 53q4 14 0 20 -9 -10 0 -20"/>
       </svg>)}
     </div>
+    <StudioCanvas release={release.current} motion={options.motion} intro={intro} sound={sound} field={field} room={room} studio={props.studio} style3d={props.style3d} picked={picked} order={order}/>
     <section className="stage">
-      <Center t={t} you={you}/>
+      <LiveWall tail={supplements(t.history)} remaining={t.remaining} dice={t.dice} dealer={t.dealer} you={you}/>
+      <Center t={t} you={you} seconds={room.seconds}/>
       {seats.map(pos => {
         const seat = (pos + you) % 4
         const p = t.players[seat]
@@ -279,7 +347,7 @@ export function Board(props: Props) {
           </>}
           <div className="river-anchor">
             <div className="river" aria-label={winds[wind(t, seat)] + '家牌河'}
-              style={{ '--rows': Math.max(3, Math.ceil(p.river.length / 6)),
+              style={{ '--rows': Math.max(2, Math.ceil(p.river.length / 6)),
                 '--wide-rows': Math.max(2, Math.ceil(p.river.length / 9)) } as CSSProperties}>
               {p.river.map((tile, i) => <span key={i}
                 data-dropping={action?.kind === '打' && action.seat === seat && i === p.river.length - 1}
@@ -293,15 +361,25 @@ export function Board(props: Props) {
       {flash && action && !t.result && <div key={flash.id} role="status" data-side={(action.seat-you+4)%4}
         className={'cue' + (action.kind === '打' ? ' thrown' : ' claimed')}>
         <span className="cue-from">{flash.from !== undefined && winds[wind(t, flash.from)] + ' → '}{winds[wind(t, action.seat)]}家</span>
-        <strong>{action.kind}</strong>
+        <strong data-call={action.kind}>{action.kind}</strong>
+        {action.kind.endsWith('杠') && <i className="claim-type">{action.kind[0]}</i>}
         {action.tile >= 0 && <Piece f={action.tile}/>}
       </div>}
     </section>
     {!!order.length && !t.result && <button className="reset-sort" onClick={()=>arrangeHand(undefined)}>自动理牌</button>}
     <Hand key={t.handId+'-'+turnKey} {...props} picked={picked} mark={mark} flash={flash}
       order={order} sort={tiles=>arrangeHand({id:t.handId,tiles})}
+      act={move=>{
+        if(move.kind==='打'){
+          release.current={key:'hand-0-'+move.index,turn:t.history.length,id:t.handId}
+          remember(move.index)
+        }
+        props.act(move)
+      }}
       select={index => setSelection({ turnKey, index })}/>
-    {t.result && <Result {...props}/>}
+    {last?.kind==='打' && <i className="studio-last" aria-hidden="true"/>}
+    <div className="tile-flights" aria-hidden="true"/>
+    {t.result && !revealing && <Result key={t.handId} {...props} fresh={!!(action?.kind==='胡' && flash?.id.startsWith(t.handId+'-') && options.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches)}/>}
     {room.paused && <section className="pause-screen"><div className="panel">
       <h2>牌局暂停中</h2><p>已暂停计时，最多休息两分钟。</p>
       {room.you===room.owner && <button className="primary" disabled={props.busy} onClick={props.resume}>继续对局</button>}

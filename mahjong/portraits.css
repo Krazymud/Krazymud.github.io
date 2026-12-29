@@ -1,0 +1,88 @@
+.app .avatar[data-sheet] { background-size:404% 404%; background-repeat:no-repeat }
+.app .avatar[data-sheet="0"] { background-image:url('./art/faces-wild.webp') }
+.app .avatar[data-sheet="1"] { background-image:url('./art/faces-snacks.webp') }
+.app .avatar[data-sheet="2"] { background-image:url('./art/faces-neighbours.webp') }
+.app .avatar[data-sheet="3"] { background-image:url('./art/faces-legends.webp') }
+.app .avatar[data-portrait="68"] { background: url('./art/river-host.webp') 21% 25% / 296% auto }
+.app .avatar[data-portrait="69"] { background: url('./art/lantern-host.webp') 21% 25% / 296% auto }
+.app .avatar[data-portrait="70"] { background: url('./art/snow-host.webp') 21% 25% / 296% auto }
+.modal:has(.portrait-shelf),.device[data-layout] .modal:has(.portrait-shelf) {
+  width:min(880px,calc(var(--screen-w) - 30px - var(--pad-left) - var(--pad-right)));
+}
+.modal:has(.portrait-shelf) .modal-body { padding:16px 24px }
+.portrait-shelf { display:grid; gap:14px; min-width:0; text-align:left }
+.portrait-filters {
+  display:flex; align-items:center; gap:5px; border-bottom:1px solid var(--line);
+  padding-bottom:9px; flex-wrap:wrap;
+}
+.portrait-filters button {
+  flex:auto; padding:7px 6px; font-size:15px; white-space:nowrap; color:var(--pale); border-radius:6px;
+}
+.portrait-filters [aria-pressed=true] {
+  background:linear-gradient(125deg,#e9b76b,#ffebb9,#dcad64); color:#372315; font-weight:700;
+  box-shadow:inset 0 1px #fff7dd;
+}
+.portrait-grid {
+  display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:14px 12px; align-content:start;
+  padding:6px 10px; overflow:auto; scrollbar-width:thin; scrollbar-color:#d7bc8f6e transparent;
+  max-height:min(46cqh,456px); overscroll-behavior:contain;
+}
+.portrait-option { position:relative; min-width:0; text-align:center; font-size:13px; color:var(--pale) }
+.portrait-option>span+span { display:block; white-space:nowrap; margin-top:7px; text-overflow:ellipsis; overflow:hidden }
+.portrait-grid .portrait-option .avatar {
+  width:calc(100% - 6px); margin:auto; background-color:var(--tint); border-radius:25%;
+  box-shadow:0 0 0 1px #ffe1a08c, 0 4px 10px #0006, inset 0 0 10px #32130038;
+  transition:transform .18s cubic-bezier(.25,.8,.3,1),box-shadow .18s;
+}
+.portrait-option:is([aria-pressed=true],:focus-visible) { color:var(--gold) }
+.portrait-option[aria-pressed=true] .avatar {
+  box-shadow:0 0 0 2px var(--night),0 0 0 4px var(--gold),0 0 16px #ffc85a80;
+}
+.portrait-option .icon {
+  position:absolute; top:-4px; right:-1px; color:#34221a; background:var(--gold);
+  width:22px; height:22px; padding:3px; border-radius:50%; stroke-width:3
+}
+.portrait-shelf footer { display:flex; align-items:center; justify-content:flex-end; gap:18px; border-top:1px solid var(--line); padding-top:10px }
+.portrait-shelf footer small { margin-right:auto; color:var(--gold) }
+.portrait-shelf footer .secondary { font-size:14px; padding:0 12px; min-height:36px }
+.modal:has(.portrait-shelf) .edit-profile { display:grid; grid-template-columns:1fr auto; gap:12px }
+.edit-profile .portrait-shelf,.edit-profile>p { grid-column:1/-1 }
+.modal:has(.portrait-shelf) .edit-profile>button { grid-area:1/2; align-self:center; margin:0 }
+@media (hover:hover){
+  .portrait-option:hover .avatar { transform:translateY(-3px) scale(1.04); box-shadow:0 0 0 2px var(--gold),0 6px 12px #0006 }
+  .portrait-filters button:hover { filter:brightness(1.13); background-color:#ffffff0a }
+}
+@container device (max-width:680px) {
+  .portrait-grid {grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  .portrait-filters button {font-size:13px}
+}
+@container device (max-width:470px) {
+  .portrait-grid {grid-template-columns:repeat(4,minmax(0,1fr));padding:5px;gap:9px 7px}
+  .portrait-option {font-size:12px}
+  .portrait-filters {gap:3px}
+  .portrait-shelf footer {gap:5px;flex-wrap:wrap}
+  .portrait-shelf footer small {width:100%}
+  .modal:has(.portrait-shelf) .modal-body {padding:12px}
+  .modal:has(.portrait-shelf) .edit-profile>button {padding-inline:10px}
+}
+@container device (max-height:525px) and (orientation:landscape) {
+  .modal:has(.portrait-shelf) header { padding-block:2px }
+  .modal:has(.portrait-shelf) .modal-body {padding:8px 16px 10px}
+  .portrait-shelf {gap:6px}
+  .portrait-grid {gap:10px 8px; padding:6px; max-height:calc(87cqh - 156px)}
+  .portrait-option {font-size:12px}
+  .portrait-grid .portrait-option .avatar {width:min(100% - 9px,16cqh)}
+  .portrait-option>span+span {margin-top:4px}
+  .portrait-filters {padding-bottom:4px}
+  .portrait-filters button {padding:4px 6px; font-size:13px}
+  .portrait-shelf footer {padding-top:4px}
+  .portrait-shelf footer :is(button,.secondary) {min-height:30px; font-size:13px}
+  .modal:has(.portrait-shelf) .edit-profile {gap:6px}
+  .edit-profile .portrait-grid {max-height:max(74px,calc(87cqh - 200px))}
+  .edit-profile:has(.portrait-shelf) .primary {min-height:34px}
+}
+@container device (max-height:325px) and (orientation:landscape) {
+  .modal:has(.portrait-shelf) header .text-btn {min-height:32px}
+  .portrait-filters button {padding-inline:1px}
+  .portrait-shelf .portrait-option .icon {width:16px;height:16px}
+}

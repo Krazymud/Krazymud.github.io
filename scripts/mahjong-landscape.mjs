@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { chromium, webkit } from 'playwright'
 import { createTableServer } from '../mahjong-server/main.ts'
+import { chooseDealer, humanTurn } from './lib/mahjong-draw.mjs'
 import { deal } from '../mahjong/game.ts'
 import { practice } from '../mahjong/protocol.ts'
 
@@ -101,7 +102,8 @@ async function testKeyboardAndLock() {
   }
   await page.locator('.tabs button').first().tap()
   await page.locator('.solo').tap()
-  await page.locator('.hand').waitFor()
+  await chooseDealer(page)
+  await page.locator('.hand').waitFor({timeout:16500})
   assert.deepEqual(await page.evaluate(()=>window.transitions),['enter','landscape'])
   await page.getByLabel('屏幕设置').tap()
   await page.getByText('退出全屏').tap()
@@ -163,7 +165,8 @@ try {
   assert.equal(await page.evaluate(()=>window.attempts),0)
   await page.getByLabel('昵称').fill('测试')
   await page.locator('.solo').tap()
-  await page.locator('.hand-tile').first().waitFor()
+  await chooseDealer(page)
+  await humanTurn(page)
   assert.equal(await page.evaluate(()=>window.attempts),1)
   const tiles=page.locator('.hand-tile')
   assert.equal(await tiles.count(),14)

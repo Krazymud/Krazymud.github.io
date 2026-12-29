@@ -94,7 +94,7 @@ export function TileLibrary({ back }: { back: string }) {
 }
 
 export const Piece = memo(function Piece({ f, matched = false }: { f: Tile; matched?: boolean }) {
-  return <span className={'piece' + (f < 0 ? ' back' : '') + (matched ? ' matched' : '')} role="img" aria-label={f < 0 ? '暗牌' : tileName(f)}>
+  return <span className={'piece' + (f < 0 ? ' back' : '') + (matched ? ' matched' : '')} data-face={f} role="img" aria-label={f < 0 ? '暗牌' : tileName(f)}>
     <svg aria-hidden="true"><use href={f < 0 ? '#back' : '#tile' + f}/></svg>
   </span>
 })

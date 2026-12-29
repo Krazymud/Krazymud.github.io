@@ -2,7 +2,7 @@
 
 ## 本机运行
 
-使用 Node.js 24。项目已有依赖时，`npm run dev` 可直接访问开发站的 `/mahjong`。`npm run build` 同时构建主站与四人麻将，`npm run preview` 包含本地房间接口。开发、预览和独立服务各自维护房间。
+使用 Node.js 24。首次安装或锁文件变化后在根目录执行 `npm ci`。项目已有依赖时，`npm run dev` 可直接访问开发站的 `/mahjong`。`npm run build` 同时构建主站与四人麻将，`npm run preview` 包含本地房间接口。开发、预览和独立服务各自维护房间。
 
 仅运行四人麻将时，在项目根目录执行以下两条命令。
 
@@ -17,14 +17,30 @@ npm run mahjong:server
 
 前端目录为 `dist/mahjong/`，所有资源 URL 都以 `/mahjong/` 开头。主站不提供导航、账号或同步。两个页面位于同一源，浏览器不会按路径强制隔离存储，隔离依赖各自的代码。构建与房间服务均无需主站凭据。
 
-1. 用单个常驻 Node.js 24 进程运行 `node mahjong-server/main.ts`，设置 `HOST` 和 `PORT` 适配运行环境。默认监听 `127.0.0.1:8787`。仅提供 API 时，只需根目录的 `package.json`、`mahjong-server/{main,http,rooms}.ts` 与 `mahjong/{game,patterns,protocol,replay,rules,strategy}.ts`，保留相对路径。服务端不需要安装第三方依赖。进程也可以直接托管 `dist/mahjong/`。
+1. 用单个常驻 Node.js 24 进程运行 `node mahjong-server/main.ts`，设置 `HOST` 和 `PORT` 适配运行环境。默认监听 `127.0.0.1:8787`。仅提供 API 时，只需根目录的 `package.json`、`mahjong-server/{main,http,rooms}.ts` 与 `mahjong/{dealer,game,patterns,protocol,replay,rules,strategy}.ts`，保留相对路径。服务端不需要安装第三方依赖。进程也可以直接托管 `dist/mahjong/`。
 2. 发布工作流将四人麻将的接口设为 `https://mj-api.erinamae.site/mahjong/api`，可用 GitHub Actions 变量 `VITE_MAHJONG_API_URL` 覆盖。该值会公开打包，不能含凭据。接口接受 JSON POST 和 OPTIONS，禁用缓存和请求正文记录。线上只允许来自 `https://erinamae.site` 的浏览器请求。切换站点时，需同步修改反向代理的来源限制和房间服务的 `MAHJONG_ORIGINS`。
 3. COS 发布脚本把同一入口写入 `mahjong`、`mahjong/` 和 `mahjong/index.html` 三个对象，均按 HTML 重新验证。发布后检查这三条路径及带房号的邀请链接，并核对 CDN 没有用主站首页兜底。静态部署本身只能运行单人练习。
 4. 从两台设备加入同一房间，确认双方只看到自己的手牌、另两个座位自动补齐，刷新可以继续。上线前避免多实例轮转，所有房间只驻留内存，进程重启会清空房间。无人访问一小时的房间会过期。
 
+## 定庄、接庄和结算
+
+一把从发牌开始，以一人胡牌或牌墙摸完且无人胡牌结束。流局不加减分，也计入把数。单人练习默认一桌 4 把。好友房默认 4 把，房主可在开局前改成 8 把、16 把或自由局。按把数结算，没有目标分或负分出局。自由局一直累计，离桌后仍按原有的房间与座位规则处理。
+
+开新桌时四家点「摇骰子」，也可以按住骰盘再松开。每人摇两颗，合计最大者坐首庄。最高点并列时只有这些玩家加摇，按新一轮点数比较，直到产生唯一首庄。每轮所有真人可以同时操作，电脑自动摇。好友房每轮等 15 秒，超时仅代摇这一次。重新连接保留本轮结果，单人练习不限时。观战者能看点数，不能摇骰。
+
+座位号在整桌内固定。每把的庄家是东家，先拿第十四张牌并先打。大众麻将、大牌和红中变都按以下规则决定下一把的庄家。
+
+- 闲家自摸、接炮胡或抢杠胡，由胡牌者所在的座位接庄。
+- 庄家胡牌或流局，原庄家连庄。连庄不加分、不增加把数。流局仍占一把。
+- 未打满时，结算表在下一把庄家的名字旁显示「接庄」或「连庄」。打满后直接整桌结算。东一局、东二局等局名按实际把数递进，四把内同一人可以多次坐庄。
+
+[波克《广东推倒胡》基本规则第⑧条](https://www.pook.com/games/gdtdh.html)和[贺州麻将基本规则第 4 条](https://www.hzbianqu.com/game/1092.html)在单人胡牌和流局时采用同样的庄家归属。这里只参考接庄方式，首庄、胡牌条件、计分和把数按本项目约定执行。
+
+每把洗牌后的开门骰只决定牌墙缺口。「再来一桌」清零、重新定庄。点「记录」或从牌谱回放底部展开「开桌摇骰」可查看各轮点数，最多保留最近 9 轮。记录只有座位号、是否代摇和骰子结果。
+
 ## 回桌、托管和装扮
 
-等待室的局数和二维码共用一个入口。房主可以选 4、8、16 局或自由局，修改后好友要重新准备。开局前空位由电脑补齐。开局后最多八名好友可凭邀请观战，旁观者仅收到公开局面，不能打牌、使用语音或读取玩家互动、牌谱。点击申请后按顺序候补，下局自动接替空座电脑，暂离玩家的保留席不参与替换。座位累计分随座位延续，个人战绩只包含本人打过的局。
+等待室的把数和二维码共用一个入口。房主可以选 4、8、16 把或自由局，修改后好友要重新准备。开局前空位由电脑补齐。开局后最多八名好友可凭邀请观战，旁观者仅收到公开局面，不能打牌、使用语音或读取玩家互动、牌谱。点击申请后按顺序候补，下局自动接替空座电脑，暂离玩家的保留席不参与替换。座位累计分随座位延续，个人战绩只包含本人打过的局。
 
 每局结束时在线好友需要重新准备，暂离玩家由电脑接手。房主可在对局设置中暂停，恢复后沿用剩余时间，最多暂停两分钟。局数和观战是新协议的一部分，发布时先升级空闲的后端再更新静态资源，旧页面需要刷新后使用局间准备。
 
@@ -34,7 +50,15 @@ npm run mahjong:server
 
 回桌摘要按服务端记录和本机已读计数生成。只向该座位返回本人最近六次代操作，不广播别人的决策明细。回桌时提示代打张数和最近牌名，「对局记录」可查看托管选择。后台期间没有其他人在线时房间会休眠。
 
-在大厅点击昵称旁的头像选择猫咪。头像随座位同步。大厅和等待室的「装扮」、对局设置里的「牌桌装扮」可以选择竹溪晚照、桂月灯市或雪庭听梅，切换场景后也能单独更换牌背。这些偏好只保存在当前标签页。图片位于 `mahjong/art/`。
+在大厅点「换头像」，也可在等待室点自己的名字。71 款头像中有 48 款搞笑头像，支持按分类随机挑选。头像随座位同步。原四个座位的默认头像继续使用 0–3，自选编号为 0–70。仅头像编号写入本机独立的 IndexedDB 库 `zhujian.mahjong.portrait.v1`，恢复「按座位分配」会移除偏好。其他装扮及声音设置只保存在当前标签页。
+
+在「装扮」选择八个写实场景或三种插画主题，可另选手型、镜头、牌背、牌面与和牌演出。默认第一局播放沉浸开场，后续按标准节奏发牌。可点「跳过开场」。3D 牌桌默认放大自己的手牌，适合触屏。「装扮」与局内「对局设置」的「等比手牌」可切换为四家同尺寸。小屏上建议保留放大。原画与图集位于 `mahjong/art/`，制作依据、音效和验收方法见[画面与声音说明](mahjong-presentation.md)。
+
+新桌进入 `draw` 阶段，牌局 `table` 暂为空。锁定座位与局数，房间服务为每位玩家生成点数。`roll` 指令只携带当前定庄标识 `id` 和轮次 `round`，同一座位重复请求保持原结果。客户端不能提交点数或替他人选择。所有人点数落定并展示后才发牌。发布时先更新包含 `dealer.ts` 的房间服务，再更新静态资源并刷新旧页面。
+
+房主开局或下一局时，客户端可附带 `leadIn` 毫秒值。服务端仅接受 0、1050、3650、8900。缺省为 0。该宽限期从发牌开始计算，期间暂停电脑出牌和出牌计时，真人在自己回合提前打牌即可结束全桌开场。断线重连、轮询和跳过本机动画都不会把计时重新拉长。
+
+发布涉及房间开场、牌墙与头像协议，先检查活跃房间，服务端与页面应发布同一版本。Node 服务也支持本机 MP3 的 HTTP 字节范围读取。WebGL 渲染只在客户端运行，不需要给房间进程安装 Three.js 或物理引擎。
 
 ## 复盘和好友互动
 
@@ -72,11 +96,11 @@ npm run mahjong:server
 
 「听」表示打出后至少有一种未见张数大于零的听牌。点听牌条查看每张牌可自摸还是也能接炮。按四张扣除自己的手牌、牌河和可见副露，包含正要打出的牌。未见张数也包含其他玩家手里的牌。计算只用本地可见快照，红中较多时交给独立 Worker。辅助开关不影响其他玩家和服务器裁决。
 
-语音和碰牌音效为本项目独立制作，位于 `mahjong/sounds/`。两条 MP3 按固定时长切片，报牌每段 1.2 秒，牌桌音效每段 0.5 秒。语音前 34 段按牌面编号，第 35 段保留不用，之后为碰、杠、胡了、自摸、抢杠胡、流局、暗杠、补杠。只播放已确认的事件，重连或切回前台不补播。浏览器限制自动播放时先点击页面，再使用「试听」。不提交原始录音工程、声音参考或私有文件。
+普通话报牌仍使用 `mahjong/sounds/announcer.mp3`，每段 1.2 秒。前 34 段按牌面编号，第 35 段保留不用，之后为碰、杠、胡了、自摸、抢杠胡、流局、暗杠、补杠。桌面音效使用 `teaware.mp3`，18 段各 1.8 秒。三首场景曲和溪水声单独按需播放。报牌和同桌通话会压低背景声，切到后台暂停，回桌不重播过期动作。仅在用户交互后解锁音频。浏览器限制播放时可再点击「试听」。原始录音工程、声音参考和私有文件不入库。
 
 ## 规则与验收
 
-三种玩法都不能吃牌，手里的顺子仍可计入胡牌。副露只允许碰和杠。只有达到大牌门槛（碰碰胡 2.5 分起）才能接炮或抢补杠。大众、红中变允许鸡胡自摸，大牌模式排除鸡胡。每圈四局，逐局轮庄。自摸由其余三家各付一份，接炮或抢补杠由出牌者付一份。胡优先于碰杠，每局最多一人胡牌，同级按距出牌者的先后顺序裁决。红中变的红中在胡牌时可替牌，副露按原牌，保留全部字牌。各番型基础分和叠加表在 `mahjong/patterns.ts`。
+三种玩法都不能吃牌，手里的顺子仍可计入胡牌。副露只允许碰和杠。只有达到大牌门槛（碰碰胡 2.5 分起）才能接炮或抢补杠。大众、红中变允许鸡胡自摸，大牌模式排除鸡胡。胡牌者接庄，流局由原庄连庄。自摸由其余三家各付一份，接炮或抢补杠由出牌者付一份。胡优先于碰杠，每局最多一人胡牌，同级按距出牌者的先后顺序裁决。红中变的红中在胡牌时可替牌，副露按原牌，保留全部字牌。各番型基础分和叠加表在 `mahjong/patterns.ts`。
 
 ```sh
 npm test
@@ -85,6 +109,8 @@ node scripts/mahjong-landscape.mjs
 node scripts/mahjong-landscape.mjs --webkit
 node scripts/mahjong-play-check.mjs
 node scripts/mahjong-play-check.mjs --webkit
+node scripts/mahjong-dealer-check.mjs --timeout --shots
+node scripts/mahjong-dealer-check.mjs --webkit --timeout
 node scripts/mahjong-four-check.mjs
 node scripts/mahjong-four-check.mjs --webkit
 node scripts/mahjong-friends-check.mjs
@@ -96,8 +122,23 @@ node scripts/mahjong-party-check.mjs --full --webkit
 node scripts/mahjong-voice-check.mjs
 node scripts/mahjong-voice-check.mjs --four
 node scripts/mahjong-voice-check.mjs --webkit
+node scripts/mahjong-field-check.mjs
+node scripts/mahjong-field-check.mjs --webkit
+node scripts/mahjong-presentation-check.mjs
+node scripts/mahjong-presentation-check.mjs --webkit
+node scripts/mahjong-moments-check.mjs
+node scripts/mahjong-moments-check.mjs --webkit
+node scripts/mahjong-moments-check.mjs --reduced
+node scripts/mahjong-moments-check.mjs --reduced --webkit
+node scripts/mahjong-moments-check.mjs --smooth
+node scripts/mahjong-moments-check.mjs --smooth --webkit
+node scripts/mahjong-moments-check.mjs --cinema
+node scripts/mahjong-physical-check.mjs --shots
+node scripts/mahjong-physical-check.mjs --webkit
+node scripts/mahjong-showcase.mjs
+node scripts/mahjong-dealer-check.mjs --offline
 ```
 
 房间手势和语音专项脚本只在本机运行，语音测试用合成信号代替真实麦克风。如果测试引擎没有 Web Audio，只验证不支持提示和文字回退，不能据此确认手机通话。真机需另测扬声器回声、耳机、权限、切后台和蜂窝网络。
 
-浏览器回归需安装对应的 Playwright 浏览器或 Chrome。默认在未设置外部 API 地址的本机构建上运行，只连接临时回环地址。获授权验证线上版本时，可显式加 `--published` 访问正式站点。横屏、复盘和实战辅助专项检查使用单人练习或模拟桌，测试音频使用页面实际加载的文件。联机检查创建专用测试房间，测试好友互动、补位、离桌、刷新重连、四人整局、牌谱回看与轮庄，退出时释放座位。清空操作只在隔离的测试浏览器内进行。
+浏览器回归需安装对应的 Playwright 浏览器或 Chrome。默认在未设置外部 API 地址的本机构建上运行，只连接临时回环地址。获授权验证线上版本时，可显式加 `--published` 访问正式站点。横屏、复盘和实战辅助专项检查使用单人练习或模拟桌，测试音频使用页面实际加载的文件。联机检查创建专用测试房间，测试好友互动、补位、离桌、刷新重连、四人整局、牌谱回看及赢家接庄、流局连庄，退出时释放座位。清空操作只在隔离的测试浏览器内进行。

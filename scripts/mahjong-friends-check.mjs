@@ -5,10 +5,11 @@ import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { chromium, webkit } from 'playwright'
 import { createTableServer } from '../mahjong-server/main.ts'
+import { chooseDealer, firstSeatWins } from './lib/mahjong-draw.mjs'
 
 const live = process.argv.includes('--published')
 const useWebKit = process.argv.includes('--webkit')
-const server = live ? null : createTableServer()
+const server = live ? null : createTableServer(firstSeatWins())
 if (server) {
   server.listen(0, '127.0.0.1')
   await once(server,'listening')
@@ -95,7 +96,8 @@ try {
   await shot(b,'guest')
   for(const p of [a,b])assert.deepEqual(await p.locator('.seat .avatar').evaluateAll(els=>els.map(e=>e.dataset.portrait)),['3','1'])
   await exact(a,'开始对局').click()
-  await b.locator('.hand').waitFor()
+  await chooseDealer(a,b)
+  await b.locator('.hand').waitFor({timeout:16500})
   await shot(a,'snowdesk')
   await shot(b,'bamboodesk')
   await b.getByLabel('与雪团互动').click()

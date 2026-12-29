@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { RoomService } from './rooms.ts'
+import { seatedFixture } from './fixture.ts'
 
 function setup() {
-  const service = new RoomService()
+  const service = seatedFixture()
   const created = service.request({ op: 'create', mode: 'red', name: '甲' }, 0)
   if (!('session' in created)) throw Error('No host')
   const host = created.session
@@ -11,7 +11,7 @@ function setup() {
   if (!('session' in joined)) throw Error('No guest')
   const guest = joined.session
   const version = service.request({ ...guest, op:'ready', ready:true }, 15).room!.version
-  const start = () => service.request({ op: 'start', ...host, version }, 100).room!
+  const start = () => service.open([host,guest],100,version)
   return { service, host, guest, version, start }
 }
 

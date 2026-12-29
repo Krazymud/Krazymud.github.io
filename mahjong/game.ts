@@ -1,3 +1,4 @@
+import type { DealerResult } from './dealer.ts'
 import { counts, faces, score, seats, sort, type Mode, type Player, type Tile } from './rules.ts'
 import type { Win } from './patterns.ts'
 
@@ -26,6 +27,7 @@ export interface Table {
   handId: string
   started: number
   initial: Tile[][]
+  arrival?: number[][]
   draws: { after: number; seat: number; tile: Tile }[]
   mode: Mode
   dealer: number
@@ -50,34 +52,74 @@ export function shuffle() {
 
 export const lengths = [4, 8, 16, 0] as const
 export type Length = typeof lengths[number]
-export interface Series { id: string; number: number; limit: Length }
+export interface Series { id: string; number: number; limit: Length; firstDraw?: DealerResult }
 export function roundName(t: {dealer: number; series?: Series}) {
   const n = t.series?.number ?? t.dealer + 1
-  return n > 16 ? '第' + n + '局' : '东南西北'[Math.floor((n-1)/4)] + '一二三四'[t.dealer] + '局'
+  return n > 16 ? '第' + n + '局' : '东南西北'[Math.floor((n-1)/4)] + '一二三四'[(n-1)%4] + '局'
 }
 export function lastHand(t: {dealer: number; series?: Series}) {
   return t.series ? t.series.number === t.series.limit : t.dealer === 3
 }
 
-export function deal(mode: Mode, previous?: Table, preset?: number[], limit: Length = 4): Table {
-  const dealer = previous?.result ? (previous.dealer + 1) % 4 : 0
+// The winning seat takes East. A draw keeps East, even when the last
+// discard came from another seat. A new table has its own opening roll.
+export function nextDealer(t: Pick<Table, 'dealer' | 'series' | 'result'>) {
+  if (!t.result || lastHand(t)) return null
+  return t.result.winner ?? t.dealer
+}
+
+// Distance from the break is physical, independent of which player is watching.
+export function breakIndex(dealer:number,dice:Table['dice']){
+  if(!dice)return 0
+  const sum=dice[0]+dice[1]
+  return ((dealer+sum-1)*17+sum)%68
+}
+export function allocation(rank:number,owner:number,you=0){
+  const seat=(owner-you+(rank<48?Math.floor(rank/4):rank<52?rank-48:0)+4)%4
+  const spot=rank<48?Math.floor(rank/16)*4+rank%4:rank===52?13:12
+  const batch=rank<48?Math.floor(rank/4):rank-36
+  return {seat,spot,batch}
+}
+export function distribute(wall:Tile[],dealer:number) {
+  const hands=seats.map(()=>Array<Tile>(13))
+  for(let rank=0;rank<52;rank++){
+    const {seat,spot}=allocation(rank,dealer)
+    hands[seat][spot]=wall[rank]
+  }
+  return hands
+}
+
+export function deal(mode: Mode, previous?: Table, preset?: number[], limit: Length = 4, firstDraw?: DealerResult): Table {
+  const successor = previous ? nextDealer(previous) : null
+  const prior = successor === null ? undefined : previous
+  const dealer = successor ?? firstDraw?.winner ?? 0
+  // These two dice only break the wall. The four seats' rolls determined
+  // the dealer before a new series was created.
   const roll = ()=>1+Math.floor(Math.random()*6)
   const dice:[number,number]=[roll(),roll()]
-  const sum=dice[0]+dice[1]
-  const cut=34*((dealer+sum-1)%4)+2*sum
+  const cut=2*breakIndex(dealer,dice)
   const deck=preset ?? shuffle()
   if (!preset) deck.push(...deck.splice(0,cut))
-  const prior = previous?.result && !lastHand(previous) ? previous : undefined
   const handId = crypto.getRandomValues(new Uint32Array(4)).join('-')
-  const initial = seats.map(i => sort(deck.slice(i * 13, i * 13 + 13)))
+  // Fixture decks already contain four packed hands followed by a draw stack.
+  const intake=preset ? seats.map(i=>deck.slice(13*i,13*i+13)) : distribute(deck,dealer)
+  const initial=intake.map(row=>sort(row.slice()))
+  const arrival=intake.map((row,seat)=>{
+    const remaining=initial[seat].slice()
+    return row.map(face=>{
+      const i=remaining.indexOf(face)
+      remaining[i]=-1
+      return i
+    })
+  })
   const table: Table = {
-    handId, started: Date.now(), initial, draws: [],
+    handId, started: Date.now(), initial, arrival, draws: [],
     series: { id: prior?.series?.id ?? handId, number: prior ? (prior.series?.number ?? prior.dealer + 1) + 1 : 1,
-      limit: prior?.series?.limit ?? limit },
+      limit: prior?.series?.limit ?? limit, firstDraw: prior?.series?.firstDraw ?? firstDraw },
     mode, dealer, dice, active: dealer, drawn: false,
     players: initial.map(hand => ({ hand: hand.slice(), melds: [], river: [] })),
     points: prior ? prior.points.slice() : [0, 0, 0, 0],
-    wall: deck.slice(52), offer: null, result: null, history: [],
+    wall: preset?deck.slice(52):deck.slice(52).reverse(), offer: null, result: null, history: [],
   }
   draw(table, dealer)
   return table
@@ -86,7 +128,7 @@ export function deal(mode: Mode, previous?: Table, preset?: number[], limit: Len
 export const actor = (t: Table) => t.offer?.waiting[0].seat ?? t.active
 export const wind = (t: Pick<Table, 'dealer'>, seat: number) => (seat - t.dealer + 4) % 4
 
-function draw(t: Table, seat: number) {
+function draw(t: Table, seat: number, supplement=false) {
   t.active = seat
   if (!t.wall.length) {
     t.result = { winner: null, win: null, method: '流局', delta: [0, 0, 0, 0] }
@@ -94,7 +136,7 @@ function draw(t: Table, seat: number) {
   }
   t.drawn = true
   const player = t.players[seat]
-  const tile = t.wall.pop()!
+  const tile = (supplement?t.wall.shift():t.wall.pop())!
   t.draws.push({ after: t.history.length, seat, tile })
   sort(player.hand).push(tile)
 }
@@ -164,7 +206,7 @@ function resolve(t: Table) {
     meld.kind = '补杠'
     meld.tiles.push(tile)
     t.history.push({ seat: t.active, kind: '补杠', tile })
-    return draw(t, t.active)
+    return draw(t, t.active, true)
   }
 
   if (!rob) source.river.pop()
@@ -182,7 +224,7 @@ function resolve(t: Table) {
   t.history.push({ seat, kind: call.kind, tile })
   t.active = seat
   t.drawn = false
-  if (call.kind === '明杠') draw(t, seat)
+  if (call.kind === '明杠') draw(t, seat, true)
 }
 
 const priority = { 胡: 3, 明杠: 2, 碰: 2 }
@@ -213,7 +255,7 @@ export function play(current: Table, move: Move): Table {
     player.hand = player.hand.filter(item => item !== move.tile)
     player.melds.push({ kind, tiles: Array<Tile>(4).fill(move.tile) })
     t.history.push({ seat: t.active, kind, tile: move.tile })
-    draw(t, t.active)
+    draw(t, t.active, true)
   } else if (kind === '补杠') {
     offer(t, move.tile, true)
   } else if (kind === '胡') {

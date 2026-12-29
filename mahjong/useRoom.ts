@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { VoiceBatch, VoiceCommand } from './protocol'
 import { readBatch } from './voiceCodec'
-import { actor, deal, play, type Move, type Table } from './game'
-import { practice, type Command, type RoomView, type Session, type Reaction } from './protocol'
+import { actor, deal, lastHand, play, type Move, type Table } from './game'
+import { advanceDraw, beginDraw, drawView, nextDrawEvent, practicePair, throwFor, type DealerDraw } from './dealer'
+import { practice, practiceRoom, type Command, type RoomView, type Session, type Reaction } from './protocol'
 import { recordHand, type Replay } from './replay'
 import type { Mode } from './rules'
 import { suggest } from './strategy'
 import { progress, returnNotice, type Progress } from './returnNotice'
 
+const botSeats = [1,2,3]
 const endpoint = import.meta.env.VITE_MAHJONG_API_URL || '/mahjong/api'
 const key = 'zhujian.mahjong.seat.v1'
 const progressKey = 'zhujian.mahjong.progress.v1'
@@ -20,6 +22,7 @@ function restoreProgress(): Progress | null {
 }
 
 function restore(): Session | null {
+  if(import.meta.env.VITE_MAHJONG_PRACTICE==='1')return null
   try {
     const value = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     return /^\d{6}$/.test(value?.code) && /^[\da-f]{48}$/.test(value?.token) ? value : null
@@ -59,7 +62,9 @@ async function request(command: Command, session?: Session | null, lifetime?: Ab
 }
 
 export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => void) {
+  const [presented,present]=useState('')
   const [local, setLocal] = useState<Table | null>(null)
+  const [lot, setLot] = useState<{ mode: Mode; draw: DealerDraw } | null>(null)
   const [remote, setRemote] = useState<RoomView | null>(null)
   const [session, setSession] = useState(restore)
   const [notice, setNotice] = useState('')
@@ -82,6 +87,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     setSession(null)
     setRemote(null)
     setLocal(null)
+    setLot(null)
     setRetrying(false)
     setRecap('')
     previous.current = null
@@ -204,17 +210,46 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
 
   useEffect(() => {
     if (!local || local.result || actor(local) === 0) return
-    const timer = setTimeout(() => setLocal(play(local, suggest(local))), local.offer ? 260 : 880)
+    const preparing=!local.history.length && presented!==local.handId
+    const timer = setTimeout(() => setLocal(play(local, suggest(local))), preparing?14000:local.offer?260:880)
     return () => clearTimeout(timer)
-  }, [local])
+  }, [local,presented])
+
+  function newPractice(mode:Mode) {
+    setNotice('')
+    setLocal(null)
+    setLot({mode, draw:beginDraw(Date.now())})
+  }
+
+  useEffect(()=>{
+    if (!lot) return
+    // Solo waits for the player without a deadline. Only the other three
+    // seats and the reveal have timers.
+    const due=nextDrawEvent(lot.draw,botSeats,false)
+    if (!Number.isFinite(due)) return
+    const timer=setTimeout(()=>{
+      const next=advanceDraw(lot.draw,Math.max(due,Date.now()),botSeats,false,practicePair)
+      if ('winner' in next) {
+        setLot(null)
+        setLocal(deal(lot.mode,undefined,undefined,4,next))
+      } else setLot(current=>current===lot?{mode:lot.mode,draw:next}:current)
+    },Math.max(0,due-Date.now()))
+    return ()=>clearTimeout(timer)
+  },[lot])
 
   async function send(command: Command) {
     if (working.current) return
     setNotice('')
-    if (local) {
-      if (command.op === 'play') setLocal(play(local, command.move))
-      if (command.op === 'next') setLocal(deal(local.mode, local))
+    if (lot || local) {
       if (command.op === 'leave') reset()
+      if (command.op === 'roll' && lot && lot.draw.id===command.id && lot.draw.round===command.round) {
+        setLot({mode:lot.mode,draw:throwFor(lot.draw,0,Date.now(),false,practicePair)})
+      }
+      if (command.op === 'play' && local) setLocal(play(local, command.move))
+      if (command.op === 'next' && local?.result) {
+        if (lastHand(local)) newPractice(local.mode)
+        else setLocal(deal(local.mode,local))
+      }
       return
     }
     working.current = true
@@ -259,7 +294,7 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     }
   }
 
-  const ticking = !!remote?.table && !remote.paused && remote.seconds !== null
+  const ticking = !!remote?.table && !remote.opening && !remote.paused && remote.seconds !== null
   const voice = useCallback(async(command:VoiceCommand,signal?:AbortSignal):Promise<VoiceBatch>=>{
     if (!session) throw Error('请先入座。')
     const response=await fetch(endpoint,{
@@ -275,14 +310,15 @@ export function useRoom(avatar?: number, saveRecords?: (records: Replay[]) => vo
     const timer = setInterval(()=>setRemote(r=>r && r.seconds ? {...r,seconds:r.seconds-1} : r),1000)
     return ()=>clearInterval(timer)
   },[ticking,remote?.version])
-  const room = local ? practice(local) : remote
-  if (local && room && avatar !== undefined) {
-    room.members[avatar].avatar = 0
+  const room = local ? practice(local)
+    : lot ? {...practiceRoom(lot.mode),draw:drawView(lot.draw,Date.now(),false)} : remote
+  if ((local || lot) && room && avatar !== undefined) {
+    if (avatar<room.members.length) room.members[avatar].avatar = 0
     room.members[0].avatar = avatar
   }
   return {
-    room, busy, notice, setNotice, retrying, reset, recap, connecting: !!session && !remote,
-    solo: (mode: Mode) => { setNotice(''); setLocal(deal(mode)) },
+    present, room, busy, notice, setNotice, retrying, reset, recap, connecting: !!session && !remote,
+    solo: newPractice,
     send, react, voice,
     act: (move: Move) => room && send({ op: 'play', version: room.version, move }),
   }

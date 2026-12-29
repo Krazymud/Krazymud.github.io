@@ -95,9 +95,6 @@
     gap: 3cqw; margin: auto;
   }
   .hero { display: block; padding: 0 }
-  .hero-title h1 { font-size: 15.6cqw; letter-spacing: .05em }
-  .hero-title p { font-size: clamp(11px,4.5cqw,16px); margin-top: 2.5cqw; letter-spacing: .12em; gap: .6em }
-  .still-life { width: 90%; margin: -1% auto 0 }
   .lobby .panel {
     --gap: clamp(6px,2.55cqh,17px);
     display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr);

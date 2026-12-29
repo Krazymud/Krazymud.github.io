@@ -8,5 +8,10 @@ export default defineConfig({
   base: '/mahjong/',
   publicDir: false,
   plugins: [react()],
-  build: { outDir: '../dist/mahjong', emptyOutDir: true },
+  build: {
+    outDir: '../dist/mahjong', emptyOutDir: true,
+    rolldownOptions:{output:{codeSplitting:{groups:[
+      {name:'geometry',test:/three[\\/]build[\\/]three\.core\.js/},
+    ]}}},
+  },
 })

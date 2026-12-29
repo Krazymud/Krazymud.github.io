@@ -24,7 +24,7 @@ export function sourceOf(history: Event[], index: number) {
 // Only committed server events trigger cues. A poll can contain both a discard
 // and its claim. Play the newest action, never a queue of stale announcements.
 export function nextCue(before: Table, after: Table): Cue | null {
-  if (before.dealer !== after.dealer || before.mode !== after.mode || before.result ||
+  if (before.handId !== after.handId || before.dealer !== after.dealer || before.mode !== after.mode || before.result ||
       after.history.length < before.history.length || after.remaining > before.remaining) return null
   if (after.result?.method === '流局') return { call: voices.流局, effect: 0 }
   const draw = after.drawn && !after.offer && !after.result && after.remaining < before.remaining

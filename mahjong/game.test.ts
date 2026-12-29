@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actor, deal, moves, play, type Move, type Table } from './game'
+import { actor, deal, lastHand, moves, nextDealer, play, roundName, wind, type Move, type Table } from './game'
 import { counts, faces, modes } from './rules'
 import { view } from './protocol'
 import { suggest } from './strategy'
@@ -96,7 +96,7 @@ describe('四家裁决', () => {
     expect(play(later, { kind: '胡' }).result?.winner).toBe(3)
     const pass = play(later, { kind: '过' })
     expect(pass.result?.method).toBe('流局')
-    expect(deal('classic', pass).dealer).toBe(1)
+    expect(deal('classic', pass).dealer).toBe(pass.dealer)
   })
 
   it('补杠可以被抢，没人抢才修改碰牌并补摸', () => {
@@ -146,6 +146,76 @@ describe('四家裁决', () => {
   })
 })
 
+describe('同桌接庄', () => {
+  function expectOpening(previous:Table, seat:number) {
+    expect(nextDealer(previous)).toBe(seat)
+    const next=deal(previous.mode,previous)
+    expect(next).toMatchObject({ dealer:seat,active:seat,drawn:true,points:previous.points })
+    expect(next.series?.id).toBe(previous.series?.id)
+    expect(next.series?.number).toBe(previous.series!.number+1)
+    expect(wind(next,seat)).toBe(0)
+    expect(next.draws[0].seat).toBe(seat)
+    expect(next.players.map(p=>p.hand.length)).toEqual([0,1,2,3].map(i=>i===seat?14:13))
+    expect(view(next,seat).choices).toContainEqual({kind:'打',index:13})
+    return next
+  }
+
+  it.each(modes)('%s 闲家自摸接庄，庄家再胡连庄，不看累计分也不额外加分',mode=>{
+    const t=create()
+    t.mode=mode
+    t.dealer=2
+    t.points=[-300,300,0,0]
+    t.players[0].hand=[...wait,4]
+    const first=play(t,{kind:'胡'})
+    expect(first.result).toMatchObject({winner:0,method:'自摸'})
+    const second=expectOpening(first,0)
+    expect(roundName(second)).toBe('东二局')
+    second.players[0].hand=[...wait,4]
+    const repeat=play(second,{kind:'胡'})
+    expect(repeat.result?.delta).toEqual(first.result?.delta)
+    expectOpening(repeat,0)
+  })
+
+  it.each(modes)('%s 接炮和抢杠胡由胡牌者接庄，不给出牌者、补杠者或原庄下家',mode=>{
+    for(const rob of [false,true]){
+      const t=create()
+      t.mode=mode
+      t.dealer=1
+      t.players[3].hand=[...wait]
+      if(rob){
+        t.players[0].melds.push({kind:'碰',tiles:[4,4,4]})
+        t.players[0].hand.splice(0,3)
+      }
+      const offer=rob?play(t,{kind:'补杠',tile:4}):throwFive(t)
+      const ended=play(offer,{kind:'胡'})
+      expect(ended.result).toMatchObject({winner:3,method:rob?'抢杠胡':'点炮'})
+      expect(ended.active).toBe(0)
+      expectOpening(ended,3)
+    }
+  })
+
+  it.each(modes)('%s 流局连庄且计入把数，满桌后清分重摇',mode=>{
+    const t=create()
+    t.mode=mode
+    t.dealer=3
+    t.points=[10,-10,0,0]
+    t.wall=[]
+    expect(nextDealer(t)).toBeNull()
+    const draw=throwFive(t)
+    expect(draw.result).toMatchObject({method:'流局',winner:null,delta:[0,0,0,0]})
+    expect(draw.active).not.toBe(t.dealer)
+    const second=expectOpening(draw,3)
+    const final={...draw,series:{...second.series!,number:4}}
+    expect(lastHand(final)).toBe(true)
+    expect(nextDealer(final)).toBeNull()
+    const fresh=deal(mode,final,undefined,4,{winner:2,rolls:[]})
+    expect(fresh.series?.id).not.toBe(t.series!.id)
+    expect(fresh.points).toEqual([0,0,0,0])
+    expect(fresh.dealer).toBe(2)
+    expect(roundName(fresh)).toBe('东一局')
+  })
+})
+
 function deck(seed: number) {
   const tiles = faces.flatMap(f => [f, f, f, f])
   for (let i = 135; i > 0; i--) {
@@ -156,10 +226,12 @@ function deck(seed: number) {
   return tiles
 }
 
-it.each(modes)('%s 电脑完整轮庄，逐步检查牌数、手牌和总分', mode => {
+it.each(modes)('%s 电脑打满四把，逐步检查庄家、牌数、手牌和总分', mode => {
   let t = deal(mode, undefined, deck(55))
+  let dealer = 0
   for (let round = 0; round < 4; round++) {
-    expect(t.dealer).toBe(round)
+    expect(t.series!.number).toBe(round+1)
+    expect(t.dealer).toBe(dealer)
     let actions = 0
     while (!t.result && actions++ < 400) {
       t = play(t, suggest(t))
@@ -174,6 +246,8 @@ it.each(modes)('%s 电脑完整轮庄，逐步检查牌数、手牌和总分', m
     }
     expect(t.result).not.toBeNull()
     expect(t.points.reduce((a, b) => a + b)).toBe(0)
+    dealer = t.result!.winner ?? dealer
+    expect(nextDealer(t)).toBe(round===3 ? null : dealer)
     t = deal(mode, t, deck(1777 + round))
   }
   expect(t.dealer).toBe(0)

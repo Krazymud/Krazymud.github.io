@@ -4,10 +4,10 @@ import type { AddressInfo } from 'node:net'
 import { deal, lastHand, roundName } from '../mahjong/game.ts'
 import type { Session, RoomView } from '../mahjong/protocol.ts'
 import { createTableServer } from './main.ts'
-import { RoomService } from './rooms.ts'
+import { seatedFixture } from './fixture.ts'
 
 function setup() {
-  const service = new RoomService()
+  const service = seatedFixture()
   let now = 50
   const send=(fields:object)=>service.request(fields,now++)
   const create=(fields:object)=>{
@@ -21,7 +21,8 @@ function setup() {
   const poll=(user:Session)=>call(user,'poll')
   const guest=join()
   call(guest,'ready',{ready:true})
-  return {host,guest,call,poll,join,advance:(ms:number)=>{now+=ms}}
+  const start=(version:number)=>service.open([host,guest],now++,version)
+  return {host,guest,call,poll,join,start,advance:(ms:number)=>{now+=ms}}
 }
 
 it('跨圈累分，自由局不断桌，指定局数后清零',()=>{
@@ -46,13 +47,13 @@ it('跨圈累分，自由局不断桌，指定局数后清零',()=>{
 })
 
 it('房主改局数需重新准备，暂停冻结时钟且无法绕过',()=>{
-  const {host,guest,call,poll,advance}=setup()
+  const {host,guest,call,poll,start:open,advance}=setup()
   expect(()=>call(guest,'length',{limit:8})).toThrow()
   expect(()=>call(host,'length',{limit:7})).toThrow()
   const cfg=call(host,'length',{limit:8})
   expect(cfg.members[1].ready).toBe(false)
   const ready=call(guest,'ready',{ready:true})
-  const start=call(host,'start',{version:ready.version})
+  const start=open(ready.version)
   expect(start.table!.series!.limit).toBe(8)
   advance(5000)
   expect(()=>call(guest,'pause',{version:start.version,paused:true})).toThrow()
@@ -71,8 +72,8 @@ it('房主改局数需重新准备，暂停冻结时钟且无法绕过',()=>{
 })
 
 it('观战屏蔽暗牌，按申请顺序入座，不能继承上位玩家的牌谱',()=>{
-  const {host,guest,call,poll,join,advance}=setup()
-  const game=call(host,'start',{version:poll(host).version})
+  const {host,guest,call,poll,join,start,advance}=setup()
+  const game=start(poll(host).version)
   const a=join(), b=join()
   const pub=poll(a).watching!.publicTable!
   expect(pub.choices).toEqual([])

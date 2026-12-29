@@ -1,7 +1,9 @@
-import { memo } from 'react'
-import { Piece } from './Tiles'
+import { memo, type CSSProperties } from 'react'
+import sign from './art/sign-gold.webp'
+import { isPortrait } from './protocol'
 
 const paths = {
+  shuffle: 'M3 5h2c6 0 8 14 14 14h2m-4-4 4 4-4 4M3 19h2q2 0 4-3M15 8q2-3 4-3h2m-4-4 4 4-4 4',
   mic: 'M8 6a4 4 0 1 1 8 0v5a4 4 0 1 1-8 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
   smile: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7 10q1.5-3 3 0M14 10q1.5-3 3 0M7.5 14q4.5 6 9 0',
   review: 'M4 10a9 9 0 1 1 1 7M3 4v6h6M12 7v6l4 2',
@@ -28,44 +30,30 @@ export function Icon({ name }: { name: keyof typeof paths }) {
     strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>
 }
 
-export const Scenery = memo(function Scenery({ src }: { src: string }) {
+export const Scenery = memo(function Scenery({ src,motion }: { src:string;motion:boolean }) {
   return <div className="scenery" aria-hidden="true">
     <img className="land" key={src} src={src} alt="" fetchPriority="high"/>
-    <svg className="library" width="0" height="0"><defs>
-      <path id="blade" d="M0 0Q24 -21 96 -14Q62 -9 46 -3Q17 8 0 0"/>
-    </defs></svg>
-    <svg className="grain" width="100%" height="100%">
-      <filter id="noise"><feTurbulence baseFrequency=".76" numOctaves="3" stitchTiles="stitch"/></filter>
-      <rect width="100%" height="100%" filter="url(#noise)"/>
-    </svg>
+    {motion && <div className="weather">
+      {Array.from({length:19},(_,i)=><i key={i} style={{
+        '--distance':(i*31+7)%99+'%', '--offset':(i*7%15)/-1.3+'s',
+        '--period':(6+i%7*1.4)+'s', '--size':(i%4+2)+'px',
+      } as CSSProperties}/>)}
+    </div>}
   </div>
 })
 
 export function Hero() {
   return <section className="hero">
-    <div className="hero-title">
-      <h1>四人麻将</h1>
-      <p>好友联机 <i/> 电脑补位</p>
-    </div>
-    <div className="still-life" aria-hidden="true">
-      <div className="ring"/>
-      <svg className="accents" viewBox="0 0 520 340">
-        <g fill="#c5b275" opacity=".78">
-          <use href="#blade" transform="translate(55 126)rotate(46)scale(.55)"/>
-          <use href="#blade" transform="translate(391 59)rotate(-19)scale(.42)"/>
-          <use href="#blade" transform="translate(376 304)rotate(25)scale(.89)"/>
-          <use href="#blade" transform="translate(370 305)rotate(-14)scale(.54)"/>
-          <use href="#blade" transform="translate(24 292)rotate(-7)scale(.62)"/>
-        </g>
-      </svg>
-      <div className="hero-stack">
-        <Piece f={9}/><Piece f={31}/><Piece f={32}/>
-      </div>
-      <div className="die"><i/><i/><i/><i/></div>
-    </div>
+    <h1><img src={sign} width="1180" height="393" alt="竹间雀馆" fetchPriority="high"/></h1>
+    <p><i/>{import.meta.env.VITE_MAHJONG_PRACTICE==='1'?'离线试玩':'好友联机'}<span/>电脑补位<i/></p>
   </section>
 }
 
 export function Avatar({ seat }: { seat: number }) {
-  return <span className="avatar" data-portrait={seat} aria-hidden="true"/>
+  const id=isPortrait(seat)?seat:0
+  const index=id-4
+  const offset=(n:number)=>((n+.5)*101-50)/304*100+'%'
+  const position=index>=0 && index<64 ? offset(index%4)+' '+offset(Math.floor(index/4)%4) : undefined
+  return <span className="avatar" data-portrait={id} aria-hidden="true" style={{backgroundPosition:position}}
+    data-sheet={position?Math.floor(index/16):undefined}/>
 }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { chromium, webkit } from 'playwright'
+import { chooseDealer, checkOpeningSeat, checkSuccession } from './lib/mahjong-draw.mjs'
 import { createTableServer } from '../mahjong-server/main.ts'
 
 const published = process.argv.includes('--published')
@@ -53,7 +54,7 @@ async function player(width, height, path) {
 
 async function create(page) {
   await page.locator('.variant').last().click()
-  await page.getByLabel('昵称').fill('东家')
+  await page.getByLabel('昵称').fill('牌友甲')
   await page.locator('button[type=submit]').click()
   return page.locator('.invite strong').innerText()
 }
@@ -79,6 +80,9 @@ async function leave(page) {
   await page.locator('.lobby').waitFor()
 }
 
+// The introductory deal lasts up to 8.9 s and hides input. Keep the
+// ordinary action timeout tight and wait explicitly for the dealt hand.
+const dealt = page => page.locator('.hand-tile').first().waitFor({ timeout: 16500 })
 async function checkSize(page) {
   const info = await page.evaluate(() => {
     const tiles = [...document.querySelectorAll('.hand-tile')]
@@ -117,18 +121,25 @@ try {
   assert(await host.getByText('开始对局').isDisabled())
   await ready(guest)
   await host.getByText('开始对局').click()
+  await chooseDealer(...pages)
   for (const page of pages) {
     await page.locator('.table').waitFor()
     await checkSize(page)
     assert.equal(await page.locator('.profile small').filter({ hasText: '电脑' }).count(), 2)
   }
   const before = await guest.locator('.hand-tile').evaluateAll(l => l.map(b => b.ariaLabel))
+  const guestWind=await guest.locator('.command-row .portrait b').first().textContent()
   await guest.reload()
   await guest.locator('.table').waitFor()
-  await guest.getByText(/已回到南家/).waitFor()
+  await guest.getByText(new RegExp('已回到'+guestWind+'家')).waitFor({state:'attached'})
   assert.deepEqual(await guest.locator('.hand-tile').evaluateAll(l => l.map(b => b.ariaLabel)), before)
-  await host.getByText('提示', { exact: true }).click()
-  await host.getByText('出牌', { exact: true }).click()
+  await Promise.all(pages.map(dealt))
+  const first=await host.locator('.hint').count()?host:await guest.locator('.hint').count()?guest:null
+  if (first) {
+    await first.getByText('提示', { exact: true }).click()
+    await first.getByText('出牌', { exact: true }).click()
+    if (await first.getByText('再按一次放弃胡牌').count())await first.locator('.discard').click()
+  }
   await guest.locator('.river .piece').first().waitFor()
   await leave(guest)
   await host.locator('.profile small').filter({ hasText: '电脑' }).nth(2).waitFor()
@@ -144,13 +155,15 @@ try {
   await host.locator('.seat.online').nth(3).waitFor()
   await host.getByText('已就绪 4 人 · 四人满座').waitFor()
   await host.getByText('开始对局').click()
+  await chooseDealer(...pages)
   for (const page of pages) {
     await page.locator('.table').waitFor()
     await checkSize(page)
   }
-  const opening=await guest.locator('.hand-tile .piece').evaluateAll(items=>items.map(el=>el.ariaLabel))
+  await Promise.all(pages.map(dealt))
+  const opening=await guest.locator('.hand-tile:not(.drawn) .piece').evaluateAll(items=>items.map(el=>el.ariaLabel))
   await guest.getByLabel('好友互动').click()
-  await guest.getByRole('button',{name:'发给东家'}).click()
+  await guest.getByRole('button',{name:'发给牌友甲',exact:true}).click()
   await guest.getByRole('button',{name:'敬茶',exact:true}).click()
   await host.locator('[data-signal="tea"]').waitFor()
   await pages[3].waitForTimeout(850)
@@ -183,6 +196,8 @@ try {
     if (!acted) await host.waitForTimeout(100)
   }
   for (const page of pages) await page.locator('.result').waitFor()
+  const dealers = await Promise.all(pages.map((page,i)=>checkSuccession(page,i)))
+  assert(dealers.every(seat=>seat===dealers[0]))
   const scores = await Promise.all(pages.map(page => page.locator('.result tr td:last-child').allTextContents()))
   assert(scores.every(score => score.join(',') === scores[0].join(',')))
   assert.equal(scores[0].reduce((sum, n) => sum + Number(n), 0), 0)
@@ -203,7 +218,10 @@ try {
   for (const p of pages.slice(1)) await p.getByText('准备下一局',{exact:true}).click()
   await guest.getByText('本局复盘').click()
   await host.getByText('下一局').click()
-  for (const page of pages) await page.getByText('东二局').waitFor()
+  for (const [i,page] of pages.entries()) {
+    await page.getByText('东二局').waitFor()
+    await checkOpeningSeat(page,i,dealers[0])
+  }
   await guest.locator('.review').waitFor({state:'hidden'})
   await leave(guest)
   await guest.reload()
@@ -214,7 +232,7 @@ try {
   await guest.locator('.replay-hand').waitFor()
   assert.deepEqual(await guest.locator('.replay-hand .piece').evaluateAll(items=>items.map(el=>el.ariaLabel)),opening)
   assert.deepEqual(errors, [])
-  console.log((useWebKit ? 'WebKit' : 'Chromium') + ' four-player hand and dealer rotation passed, actions ' + actions)
+  console.log((useWebKit ? 'WebKit' : 'Chromium') + ' four-player hand and dealer succession passed, actions ' + actions)
 } finally {
   await browser?.close()
   server?.closeAllConnections()

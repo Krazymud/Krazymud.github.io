@@ -62,7 +62,8 @@ export function useHandGesture(options:Options, count:number, choose:(i:number)=
       const device=target.closest('.device')
       const angle=device?parseFloat(getComputedStyle(device).getPropertyValue('--angle-screen')):0
       target.setPointerCapture?.(e.pointerId)
-      const p:Finger={id:e.pointerId,x:e.clientX,y:e.clientY,i,slot,angle,spacing:target.offsetWidth+2,
+      const scale=parseFloat(getComputedStyle(target).getPropertyValue('--hand-zoom'))||1
+      const p:Finger={id:e.pointerId,x:e.clientX,y:e.clientY,i,slot,angle,spacing:(target.offsetWidth+2)*scale,
         held:false,moved:false,timer:0}
       press.current=p
       p.timer=window.setTimeout(()=>{

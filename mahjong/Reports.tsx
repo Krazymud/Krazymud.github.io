@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { earned, bestHand, milestones, title, type Honors } from './honors'
 import { patterns, values } from './patterns'
 import { statistics, type Replay } from './replay'
-import { titles, winds } from './rules'
+import { titles } from './rules'
 import { caption, day, rank, signed, paintReport } from './reportImage'
 import { roundName } from './game'
 
@@ -101,7 +101,7 @@ export function TableReport({rows,honors,open}:ReportProps) {
     </div>
     <Trend rows={rows}/>
     <div className="report-ranks">{rank(last.series?last:{...last,points:last.result.delta}).map(({seat,score})=>
-      <div key={seat} data-mine={seat===last.you}><small>{winds[seat]}座{seat===last.you?' · 你':''}</small>
+      <div key={seat} data-mine={seat===last.you}><small>{seat+1} 号位{seat===last.you?' · 你':''}</small>
         <strong>{signed(score)}</strong></div>)}</div>
     <p>收录 {rows.length} 局　胡 {stats.wins} 局　自摸 {stats.self} 局　点炮 {stats.dealtIn} 局
       {best && '　最佳 '+best.parts[0].name+' '+best.points+' 分'}</p>

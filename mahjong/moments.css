@@ -1,0 +1,167 @@
+/* Confirmed calls live over the centre only while the tiles travel. */
+.app .cue.claimed {
+  --size:clamp(60px,13cqh,116px);
+  left:50%;top:50%; width:max-content; gap:12px; padding:6px 28px;
+  border:0;box-shadow:none; border-radius:0; isolation:isolate;
+  background:linear-gradient(90deg,transparent,#071e2ae8 23%,#142329f2 65%,transparent);
+  color:#fff2c3; animation:show-call 1.13s ease-out both;
+}
+.app .cue.claimed::before,.app .cue.claimed::after {
+  content:''; display:block; position:absolute; left:-8%; width:116%; right:auto; height:2px; top:13%;
+  background:linear-gradient(to right,transparent,#ffb942 35%,#fff9b1 60%,transparent);
+  transform:rotate(-3deg); box-shadow:none; z-index:-1;
+}
+.app .cue.claimed::after {top:89%; transform:rotate(-1deg)}
+.cue.claimed .cue-from {font-weight:600;text-shadow:0 2px 3px #000}
+.app .cue.claimed strong {
+  display:block; width:var(--size); aspect-ratio:1;
+  font-size:0; background:url('./art/brush-calls.webp') left center/300% 100% no-repeat;
+  filter:drop-shadow(0 2px 6px #faac3166); animation:brush-hit .4s ease-out both;
+}
+.app .cue.claimed strong:not([data-call=碰]) { background-position:center }
+.app .claim-type {
+  color:#ffffc8; margin-left:-13px; font:700 18px var(--brush); padding:0 .17em;
+  transform:rotate(6deg); background:#b93218; border:1px solid #fae095; border-radius:5px;
+}
+.app .cue.claimed .piece {width:calc(var(--size)*.41); transform:rotate(7deg)}
+@keyframes brush-hit {0% {transform:scale(2) rotate(8deg);opacity:.2} 60% {transform:scale(.93) rotate(-6deg)}}
+@keyframes show-call {
+  0% {opacity:0;transform:translate(-61%,-50%)} 18%,73% {opacity:1;transform:translate(-50%,-50%)}
+  100% {opacity:0;transform:translate(-43%,-54%)}
+}
+.app .gallery-title {display:flex;align-items:center;justify-content:space-between;padding-bottom:7px}
+.app .gallery-title h3 {margin:0}
+.app .gallery-title .text-btn {min-height:30px;padding:2px 12px;font-size:14px;color:var(--gold)}
+[data-figure=dragon] {--aura:#58ffd0;--light:#007d77}
+[data-figure=phoenix] {--aura:#ffca65;--light:#c84007}
+[data-figure=crane] {--aura:#ffd5df;--light:#91425d}
+.app .victory-moment,.app .gallery button.victory-moment {
+  position:absolute; inset:0; margin:0; width:100%; height:100%; padding:0; z-index:8;
+  display:grid; justify-items:center; align-items:center; overflow:hidden; isolation:isolate;
+  border:0; border-radius:inherit; color:#ffeaba; background:linear-gradient(180deg,#05121f7d,#030d18e3 50%,#070e189c);
+  cursor:pointer; animation:moment-fade var(--duration) ease both;transform:none;
+}
+.app:has(.victory-moment) .table {isolation:isolate}
+.victory-moment canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
+.silk {
+  position:relative;display:grid;align-items:center; width:min(100%,165cqh); aspect-ratio:3.06;
+  container-type:inline-size; animation:unfurl calc(var(--duration)*.28) cubic-bezier(.25,.7,.18,1) both;
+  border-block:1px solid #f6d7978c;
+  box-shadow:0 0 45px color-mix(in srgb,var(--light) 65%,transparent);
+}
+.ink-wave {
+  position:absolute;inset:0; background:var(--night) url('./art/victory-silk.webp') center var(--figure-y)/100% 304% no-repeat;
+}
+.ink-wave::after {
+  content:''; position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 38%,#fff1c14f 52%,transparent 60%);
+  background-size:270% 100%;mix-blend-mode:screen;animation:gloss calc(var(--duration)*.69) ease-out both;
+}
+.gold-border,.gold-border::after {position:absolute;top:1.7%;left:1%;width:98%;height:1px;background:linear-gradient(90deg,transparent,#ffd17e 20%,#fff1a1 60%,#fdb339,transparent)}
+.gold-border::after {content:'';top:31.1cqw}
+.silk-legend {position:absolute;left:44%;width:54%;text-align:center;line-height:1.1;filter:drop-shadow(0 4px 8px var(--light))}
+.silk-legend small {color:#fff6db;font-size:2.2cqw;letter-spacing:.14em;text-shadow:0 2px 3px #000}
+.silk-legend strong {
+  display:block; margin:.1em 0 .14em; font:900 9.6cqw/1.16 var(--brush);letter-spacing:.06em;
+  color:#ffe6a8; background:linear-gradient(#ffe3a1 4%,#fffce6 28%,#ffd585 62%,#f4a746 83%,#ffebb5);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 2px #823513);animation:brush-hit .51s .11s cubic-bezier(.2,.85,.2,1) backwards;
+}
+.tally {display:flex;align-items:center;justify-content:center;gap:.6em;font:700 3.7cqw/1 var(--serif);color:#fff3ce;animation:tally .42s .25s ease-out backwards}
+.tally i {width:20%; height:1px;background:linear-gradient(90deg,transparent,var(--aura))}
+.tally i:last-child {transform:rotate(180deg)}
+.skip-moment {position:absolute;bottom:5%;right:5%;color:#eee1c4;font-weight:400;font-size:clamp(12px,1.8cqw,15px)}
+@keyframes tally {from {opacity:0;transform:translateY(40%)}}
+@keyframes moment-fade {0%,100%{opacity:0} 10%,83%{opacity:1}}
+@keyframes unfurl {from {clip-path:polygon(0 40%,0 40%,0 60%,0 60%)} to {clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}}
+@keyframes gloss {from{background-position:100% 0}to{background-position:0 0}}
+.result-layer:has(.victory-moment) .result { visibility:hidden }
+.app .result-layer {
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--light) 18%,#040f18aa),#010b15bb);
+  backdrop-filter:blur(3px);
+}
+.app .panel.result {
+  background:linear-gradient(145deg,color-mix(in srgb,var(--light) 20%,var(--night)),var(--night) 68%,#0a1723);
+  border:1px solid #fed692;box-shadow:0 0 0 3px #371e14,0 0 0 4px #ae854e,0 20px 55px #01040d99;
+  overflow:hidden; isolation:isolate;
+}
+.result .win-heading {display:flex; align-items:center;justify-content:center;gap:.45em; color:#fff2c3; font-family:var(--brush)}
+.win-heading span {max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.win-heading strong {color:var(--aura);font-family:var(--serif);font-size:1.24em}
+.app .result .win-seal {
+  color:transparent; border:none; background:transparent url('./art/brush-calls.webp') 100% center/300% 100%;
+  box-shadow:none;transform:rotate(10deg);width:54px;
+}
+.app .result table {table-layout:fixed}
+.app .result tr th:first-child {width:50%}
+.app .result td,.app .result th {padding-inline:3px;text-overflow:ellipsis;overflow:hidden}
+.app .result td span {margin:0;display:block}
+.app .result td .result-player {display:flex;align-items:center;gap:9px; text-align:left}
+.app .result-player .avatar {width:27px; box-shadow:0 0 0 1px #edc583}
+.app .result-player .result-name {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.result-player .next-dealer {
+  flex:none;white-space:nowrap;padding:2px 6px;border-radius:5px;
+  color:#51300d;background:linear-gradient(#ffedab,#edbb67);font:700 12px/1.25 var(--serif);
+  box-shadow:inset 0 0 0 1px #ffedb67d
+}
+@container device (max-width:740px) {
+  .app .result td .result-player {gap:4px}
+  .result-player .next-dealer {font-size:11px;padding:1px 4px}
+}
+.app .result [data-winner=true] {background:linear-gradient(90deg,#fed17e26,#fed17e05);color:#ffdc86;font-weight:bold}
+.app .result .actions {width:100%}
+.result .actions button {padding-inline:15px; white-space:nowrap}
+@container device (min-height:601px) and (min-width:720px) {
+  .app .panel.result {width:min(93%,720px);padding:30px 42px}
+  .app .result .eyebrow {margin-bottom:10px}
+  .app .result .win-heading {font-size:35px}
+  .app .result .result-player .avatar {width:33px}
+  .app .result :is(th,td) {padding-block:7px}
+  .result .actions {margin-top:19px}
+}
+@container device (orientation:landscape) and (max-height:600px) {
+  .app .result .win-seal {left:auto;right:9px;top:6px;width:28px}
+  .app .result table {margin-top:6px}
+  .app .result .result-player .avatar {width:20px}
+  .app .result .actions {width:70%; min-width:min(362px,100%)}
+  .app .result .eyebrow {letter-spacing:.02em;font-size:13px}
+  .app .result .win-heading {margin-block:7px}
+  .app .result .actions button {font-size:14px;padding-inline:11px}
+}
+@container device (max-height:330px) and (orientation:landscape) {
+  .app .result .win-seal {display:none}
+  .app .panel.result {padding:9px 15px;column-gap:16px}
+  .app .result :is(td,th) {padding-block:2px}
+  .app .result table {font-size:12px}
+  .app .result .eyebrow {font-size:12px}
+  .app .result .win-heading {font-size:18px;margin-block:4px}
+}
+@container device (orientation:portrait) {
+  .app .result .win-seal {width:32px}
+  .app .result .actions button {padding-inline:8px;font-size:14px;flex:1}
+  .silk {width:100%}
+  .silk-legend small {font-size:3.2cqw}
+  .tally {font-size:4.8cqw}
+  .app .result td .result-player {gap:5px}
+}
+/* Carry the winning motif into the score sheet after the full reveal. */
+.result-layer[data-draw=false] .panel.result::after {
+  content:'';position:absolute;inset:0 0 auto;height:43%;z-index:-1;pointer-events:none;
+  background:url('./art/victory-silk.webp') left var(--figure-y)/100% 303% no-repeat;
+  opacity:.56;mask-image:linear-gradient(100deg,#000 5%,transparent 48%),linear-gradient(#000 10%,transparent 96%);
+  mask-composite:intersect;
+}
+.app .result .win-heading,.app .result .eyebrow {text-shadow:0 1px 5px #081119,0 2px 7px #03131b}
+.app .result thead th:first-child {text-align:left;padding-left:2.8em}
+.result-layer:not(:has(.victory-moment)) .result {animation:reveal-scores .32s cubic-bezier(.22,.63,.3,1) both}
+.result-layer:not(:has(.victory-moment)) tbody tr {animation:score-rise .29s ease backwards}
+.result-layer:not(:has(.victory-moment)) tbody tr:nth-child(2) {animation-delay:.045s}
+.result-layer:not(:has(.victory-moment)) tbody tr:nth-child(3) {animation-delay:.09s}
+.result-layer:not(:has(.victory-moment)) tbody tr:nth-child(4) {animation-delay:.135s}
+@keyframes reveal-scores {from {opacity:0;transform:translateY(8px)}}
+@keyframes score-rise {from {opacity:.3;transform:translateX(6px)}}
+@container device (orientation:landscape) and (max-height:600px) {
+  .result-layer[data-draw=false] .panel.result::after {height:80%;width:62%;opacity:.42}
+}
+.gathering .seat.online .portrait {animation:guest-arrive .38s cubic-bezier(.16,.84,.25,1.28) both}
+@keyframes guest-arrive {from {transform:scale(.77);opacity:.25}}

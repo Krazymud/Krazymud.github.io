@@ -36,14 +36,11 @@
     radial-gradient(ellipse at 34% 32%,color-mix(in srgb,var(--night) 58%,transparent),transparent 44%),
     linear-gradient(90deg,transparent,color-mix(in srgb,var(--night) 35%,transparent) 82%,transparent);
 }
-.grain { opacity: .14 }
 .app .top {
   background: linear-gradient(180deg,color-mix(in srgb,var(--night) 87%,transparent),color-mix(in srgb,var(--night) 69%,transparent));
   border-bottom: 1px solid #dfc58b55;
 }
 .top .brand { text-shadow: 0 2px 3px #0b12119e }
-.hero-title h1 { text-shadow: 0 2px 0 #a06f37, 0 4px 8px var(--night), 0 10px 26px var(--shadow) }
-.hero-title p { color: #fff1bc; text-shadow: 0 1px 5px #001311,0 0 12px #001311; font-weight: 500 }
 .app .panel, .app .modal {
   background: linear-gradient(150deg,color-mix(in srgb,var(--tint) 92%,transparent),color-mix(in srgb,var(--night) 95%,transparent) 80%);
   box-shadow: 0 22px 60px #060f135c, inset 0 1px #fff1ba38, inset 0 0 30px #0002;
@@ -78,24 +75,20 @@
   padding: 1px; border-radius: 50%; background: #ffe3ab; color: var(--night); stroke-width: 2.5;
 }
 .app .gallery h3 { margin: 0 0 8px; font-size: 16px; color: var(--gold) }
-.scenes, .backs, .cat-picker { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px }
+.scenes, .backs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px }
 .scenes { margin-bottom: 18px }
-.gallery button, .cat-picker button:not(.text-btn) {
+.gallery button {
   border-radius: 11px; position: relative; overflow: hidden; text-align: center; padding: 2px;
   border: 1px solid #ddcc9e45; background: #ffffff07; color: #fff1d3;
 }
-.gallery button[aria-pressed=true], .cat-picker button[aria-pressed=true] {
+.gallery button[aria-pressed=true] {
   border-color: #fce09a; background-color: #d3ab5b26; box-shadow: inset 0 0 0 1px #eac689;
 }
-.scenes img { width: 100%; aspect-ratio: 1.9; border-radius: 8px; object-fit: cover }
+.scenes .room-thumb { aspect-ratio: 1.9 }
 .scenes span { display: block; margin-block: 5px; font-weight: 600 }
 .scenes .icon { position: absolute; top: 6px; right: 6px; background: var(--gold); color: var(--night); border-radius: 50%; padding: 2px; stroke-width: 3 }
 .backs button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 65px }
 .backs .piece { width: 30px; margin-bottom: 4px }
-.cat-picker { grid-template-columns: repeat(4,minmax(0,1fr)) }
-.cat-picker button:not(.text-btn) { padding: 9px 6px; font-size: 14px }
-.cat-picker .avatar { max-width: 96px; box-shadow: 0 0 0 1px var(--gold); margin: 0 auto 8px }
-.cat-picker .text-btn { grid-column: 1/-1; border-radius: 9px }
 .room-tools { display: flex; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px }
 .room-tools .secondary { flex: 1; padding: 4px 7px; min-height: 38px; font-size: 14px }
 .waiting .seat .portrait { box-shadow: 0 0 0 3px #c5b87b10, 0 6px 12px #13091340 }
@@ -210,10 +203,9 @@
   .app .top .room-heading { gap: 5px }
   .app .top .room-heading b { font-size: 14px }
   .app .top .room-heading span { display:none }
-  .cat-picker,.gallery .scenes,.gallery .backs { gap: 5px }
+  .gallery .scenes,.gallery .backs { gap: 5px }
   .backs button { gap: 5px; min-height: 55px }
   .backs .piece { width: 21px }
-  .cat-picker button:not(.text-btn) { padding: 4px 3px }
   .ready-controls p { font-size: 13px }
 }
 @container device (max-height: 600px) and (orientation: landscape) {
@@ -234,7 +226,7 @@
   .table-frame > svg { width: 6.8% }
   .playing .hand::after { bottom: -10px; height: 4px }
   .scenes { margin-bottom: 10px }
-  .scenes img { aspect-ratio: 2.8 }
+  .scenes .room-thumb { aspect-ratio: 2.8 }
   .gallery button { font-size: 14px }
   .backs button { min-height: 48px }
   .backs .piece { width: 24px }
@@ -244,7 +236,7 @@
 @container device (max-height: 330px) and (orientation: landscape) {
   .waiting .seat small { font-size: 11px }
   .waiting .panel { padding-block: 7px }
-  .scenes img { aspect-ratio: 4 }
+  .scenes .room-thumb { aspect-ratio: 4 }
   .gallery .scenes { margin-bottom: 6px }
   .gallery h3 { margin-bottom: 3px; font-size: 13px }
   .app .gallery button { font-size: 13px }

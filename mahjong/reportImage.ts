@@ -1,7 +1,7 @@
 import { bestHand } from './honors'
 import { lastHand, roundName } from './game'
 import { statistics, type Replay } from './replay'
-import { titles, winds } from './rules'
+import { titles } from './rules'
 
 export const signed=(n:number)=>n>0?'+'+n:String(n)
 export const caption=(r:Replay)=> !r.series ? '单局记录' : lastHand(r)?'全桌结算':'截至'+roundName(r)
@@ -46,7 +46,7 @@ export function paintReport(el:HTMLCanvasElement,rows:Replay[],honor:string) {
   const scale=Math.max(1,...scores.map(Math.abs))
   for (const [i,{seat,score}] of rank({...last,points:scores}).entries()) {
     const y=663+i*79
-    text(winds[seat]+'座'+(seat===last.you?' · 你':''),115,y,32,seat===last.you?gold:pale,'left')
+    text((seat+1)+' 号位'+(seat===last.you?' · 你':''),115,y,32,seat===last.you?gold:pale,'left')
     ctx.fillStyle='#aad9b425';ctx.fillRect(295,y-22,395,14)
     ctx.fillStyle=score>=0?gold:'#84c6af';ctx.fillRect(492,y-22,195*score/scale,14)
     text(signed(score),845,y,36,pale,'right')

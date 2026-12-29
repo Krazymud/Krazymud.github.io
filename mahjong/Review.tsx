@@ -4,6 +4,7 @@ import { Piece } from './Tiles'
 import { atStep, statistics, type Replay } from './replay'
 import { breakdown, contributes, description } from './breakdown'
 import { roundName, wind } from './game'
+import { DealerReceipt } from './DealerDraw'
 import { red, seats, tileName, titles, winds } from './rules'
 import { values, type Pattern } from './patterns'
 import { historyLimit, type useArchive } from './archive'
@@ -165,5 +166,6 @@ export function Review({record, initial, back}: {record:Replay; initial?:Pattern
       </div>
     </div>
     {panel==='牌谱回放'?<Playback record={record}/>:<Analysis record={record} start={initial}/>}
+    {panel==='牌谱回放' && record.series?.firstDraw && <DealerReceipt result={record.series.firstDraw}/>}
   </section>
 }

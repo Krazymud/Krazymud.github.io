@@ -196,3 +196,33 @@
 .device[data-motion="off"] *, .device[data-motion="off"] *::before, .device[data-motion="off"] *::after {
   animation: none !important; transition: none !important;
 }
+/* Four independent game buses. The live microphone has its own controls. */
+.device .app .top nav .speaker-btn {position:relative;display:grid;place-items:center;min-width:23px}
+.device .app .top nav .speaker-btn .icon {display:block;width:20px;height:20px}
+.speaker-btn[data-silent=true]::after {content:'';width:22px;height:2px;position:absolute;transform:rotate(-45deg);background:var(--gold);box-shadow:0 1px #17362d}
+.table-settings .mix-title,.table-settings .mix-tracks,.table-settings .sound-controls {grid-column:1/-1}
+.mix-title {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.mix-title strong {font-family:var(--serif);letter-spacing:.08em;color:var(--gold);font-size:17px}
+.mix-title small {color:var(--muted)}
+.mix-tracks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.mix-track {background:#fff8d309;border-radius:11px;border:1px solid var(--line);padding:10px 13px}
+.mix-track .setting {padding:0 0 5px;border:none;gap:6px}
+.mix-track .setting strong {font-size:14px}
+.mix-track label {display:flex;align-items:center;gap:10px;min-height:26px}
+.mix-track input {margin:0;accent-color:#f2c97b;cursor:pointer;min-height:24px;touch-action:none}
+.mix-track label span {min-width:3.1em;text-align:right;color:var(--gold);font:13px system-ui;font-variant-numeric:tabular-nums}
+.mix-track:has([aria-checked=false]) input {opacity:.56}
+.table-settings .sound-controls {margin:12px 0 20px}
+@container device (max-width:480px) {
+  .mix-tracks {grid-template-columns:1fr}
+  .app.home .top nav .speaker-btn .icon {width:17px;height:17px}
+  .home .top nav:has(.history-btn) {gap:6px}
+}
+@container device (orientation:landscape) and (max-height:600px) {
+  .mix-track {padding:5px 11px}
+  .mix-track .setting {padding:0;min-height:27px}
+  .mix-track .setting i {width:39px;height:22px}
+  .mix-track .setting i::after {height:16px;width:16px}
+  .table-settings .sound-controls {margin:5px 0 12px}
+  .table-settings .mix-title {margin-bottom:5px}
+}
