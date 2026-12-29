@@ -2,6 +2,7 @@ import { bestHand } from './honors'
 import { lastHand, roundName } from './game'
 import { statistics, type Replay } from './replay'
 import { titles } from './rules'
+import { tableOrigin } from '../shared/mahjong-links'
 
 export const signed=(n:number)=>n>0?'+'+n:String(n)
 export const caption=(r:Replay)=> !r.series ? '单局记录' : lastHand(r)?'全桌结算':'截至'+roundName(r)
@@ -52,5 +53,5 @@ export function paintReport(el:HTMLCanvasElement,rows:Replay[],honor:string) {
     text(signed(score),845,y,36,pale,'right')
   }
   text(best?'本桌最佳　'+best.parts[0].name+'　'+best.points+' 分':'本桌记录　点炮 '+stats.dealtIn+' 局　流局 '+stats.draws+' 局',480,1012,34,gold)
-  text(day(last.started)+'    ·    erinamae.site/mahjong',480,1103,26,muted)
+  text(day(last.started)+'    ·    '+new URL(tableOrigin).host,480,1103,26,muted)
 }

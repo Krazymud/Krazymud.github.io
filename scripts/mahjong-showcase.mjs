@@ -7,7 +7,7 @@ import {extname,resolve} from 'node:path'
 const bundle=await build({
   configFile:resolve('vite.mahjong.config.ts'),mode:'production',
   logLevel:'error',
-  define:{'import.meta.env.VITE_MAHJONG_PRACTICE':JSON.stringify('1'),'import.meta.env.VITE_MAHJONG_API_URL':JSON.stringify('')},
+  define:{'import.meta.env.VITE_MAHJONG_PRACTICE':JSON.stringify('1')},
   build:{write:false,cssCodeSplit:false,assetsInlineLimit:0,rolldownOptions:{output:{codeSplitting:false}}},
 })
 const files=[bundle].flat().flatMap(item=>item.output)

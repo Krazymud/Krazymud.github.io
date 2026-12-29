@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { buildWall } from './LiveWall'
 import { seats } from './rules'
 import { spiritFor } from './Ceremony'
-import { panFor } from './tableSound'
+import { panFor, TableSound } from './tableSound'
 import { Soundtrack, type Mixer } from './soundtrack'
 import { readOptions } from './useTableOptions'
 
@@ -49,6 +49,31 @@ it('旧版静音偏好不会被配乐打破，音量有边界',()=>{
     expect(o.nature||o.music||o.voice||o.effects).toBe(false)
     expect(o.levels).toMatchObject({music:100,effects:0,voice:95})
   }finally{sessionStorage.removeItem(key);vi.unstubAllGlobals()}
+})
+
+it('大厅只准备按钮音效，入座才加载牌桌音效和报牌，每组只请求一次',async()=>{
+  const requests:string[]=[]
+  vi.stubGlobal('AudioContext',class {
+    state='running'
+    decodeAudioData=async()=>({})
+    close=async()=>{}
+  })
+  vi.stubGlobal('fetch',async (url:string)=>{
+    requests.push(url)
+    return new Response(new Uint8Array(1))
+  })
+  const sound=new TableSound()
+  const mix:Mixer={music:false,nature:false,voice:true,effects:true,levels:{music:0,nature:0,voice:90,effects:80}}
+  try{
+    sound.unlock(mix)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toContain('teaware')
+    sound.setAtTable(true)
+    sound.unlock(mix)
+    expect(requests).toHaveLength(3)
+    expect(requests[1]).toContain('mechanism')
+    expect(requests[2]).toContain('announcer')
+  }finally{sound.destroy();vi.unstubAllGlobals()}
 })
 
 it('曲目先解锁后播放，压低报牌和语音背景，切景释放旧曲，页面退后台静音',()=>{

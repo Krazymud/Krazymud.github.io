@@ -1,6 +1,6 @@
 # Qinglu COS + CDN runbook
 
-Console checklist for dual-deploying `dist/` to Tencent COS (`site/`) with CDN origin. Do not store secrets in this repo.
+Console checklist for dual-deploying `dist/site/` to Tencent COS (`site/`) with CDN origin. Do not store secrets in this repo.
 
 ## 1. COS bucket
 
@@ -12,7 +12,7 @@ Console checklist for dual-deploying `dist/` to Tencent COS (`site/`) with CDN o
 
 | Prefix   | Access              | Purpose                          |
 |----------|---------------------|----------------------------------|
-| `site/`  | Public via CDN      | Static site (`dist/` mirror)     |
+| `site/`  | Public via CDN      | Static site (`dist/site/` mirror)     |
 | `vault/` | Private (STS later) | Encrypted vault blobs + manifest |
 
 ## 3. CAM user for CI (site sync only)
@@ -60,7 +60,7 @@ The site prefix defaults to `site` even when the workflow supplies an empty stri
 
 **CDN purge:** The sync script only **logs** recommended purge URLs (from `CDN_PURGE_URLS` or derived from `CDN_DOMAIN`). Operators refresh CDN cache manually in the console until automated Tencent CDN API purge is implemented.
 
-**Stale objects:** Sync uploads and overwrites keys present in `dist/`; it does **not** delete COS objects removed from the site. Prune/lifecycle for deleted paths is deferred.
+**Stale objects:** Sync uploads and overwrites keys present in `dist/site/`; it does **not** delete COS objects removed from the site. Prune/lifecycle for deleted paths is deferred.
 
 ## 7. Alarms
 
@@ -88,7 +88,7 @@ npm run build
 npm run sync:cos
 ```
 
-Without credentials the script exits non-zero (`Missing COS_BUCKET`, etc.) and does not upload. Sync does not remove objects that no longer exist in `dist/`.
+Without credentials the script exits non-zero (`Missing COS_BUCKET`, etc.) and does not upload. Sync does not remove objects that no longer exist in `dist/site/`.
 
 ## One-shot vault migration (GitHub → COS)
 
@@ -152,7 +152,7 @@ The encrypted vault transport reads **public** build-time variables (no secrets 
 
 ## 10. SCF STS issuer (`scf/sts-issuer`)
 
-Browser clients POST `{ "gate": "<sync gate>" }` to a direct HTTPS endpoint in `VITE_STS_ISSUER_URL`. Redirects are rejected. The browser seals the remembered gate with the vault data key and upgrades a legacy record on read. Automatic unlock retains the non-extractable key on that device. Use the lock button before leaving a shared device. Locking removes the remembered key and gate while preserving encrypted pending edits.
+Browser clients POST `{ "gate": "<sync gate>" }` to a direct HTTPS endpoint in `VITE_STS_ISSUER_URL`. Redirects are rejected. The browser defaults to session-only unlock. Explicitly selecting “记住此设备” persists a non-extractable key and a sealed gate for this origin. The first visit after the change retires legacy automatic logins. Locking revokes remembered access and locks updated tabs in the same browser profile and origin. Encrypted pending edits survive. Close old tabs after rollout. See [the four-player origin cutover](mahjong-origin.md) before deploying the new split artifacts.
 
 ### CAM for STS parent keys
 

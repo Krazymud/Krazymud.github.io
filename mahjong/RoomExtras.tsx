@@ -1,4 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react'
+import { roomLink } from '../shared/mahjong-links'
 import { lengths, roundName } from './game'
 import type { RoomView } from './protocol'
 import type { useRoom } from './useRoom'
@@ -12,7 +13,7 @@ export function RoomDetails({room,client}: Props) {
   const host = room.you===room.owner
   return <div className="room-info">
     <div className="room-code">
-      <QRCodeSVG value={location.origin+'/mahjong?room='+room.code} size={148} level="M" marginSize={3}
+      <QRCodeSVG value={roomLink(room.code, location.origin)} size={148} level="M" marginSize={3}
         fgColor="#103e36" title="扫码加入房间"/>
       <strong>{room.code}</strong>
     </div>

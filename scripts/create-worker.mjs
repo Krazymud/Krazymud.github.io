@@ -27,4 +27,4 @@ export async function createWorker(dir) {
   await copyFile(join(dir, 'index.html'), join(dir, '404.html'))
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await createWorker('dist')
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await createWorker('dist/site')

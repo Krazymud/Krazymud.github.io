@@ -13,8 +13,8 @@ if (server) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
 }
-const base = published ? 'https://erinamae.site' : 'http://127.0.0.1:' + server.address().port
-const api = (published ? 'https://mj-api.erinamae.site' : base) + '/mahjong/api'
+const base = published ? 'https://mj.erinamae.site' : 'http://127.0.0.1:' + server.address().port
+const api = base + '/mahjong/api'
 const seats = new Set()
 const useWebKit = process.argv.includes('--webkit')
 const errors = []

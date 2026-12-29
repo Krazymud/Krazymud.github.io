@@ -18,7 +18,7 @@ if(server){
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
 }
-const base=server?'http://127.0.0.1:'+server.address().port:'https://erinamae.site'
+const base=server?'http://127.0.0.1:'+server.address().port:'https://mj.erinamae.site'
 
 function example() {
   const g=deal('red')

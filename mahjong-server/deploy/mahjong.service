@@ -11,7 +11,7 @@ ExecStart=/opt/mahjong/bin/node mahjong-server/main.ts
 Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=8787
-Environment=MAHJONG_ORIGINS=https://erinamae.site
+Environment=MAHJONG_ORIGINS=https://mj.erinamae.site,https://erinamae.site
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=10

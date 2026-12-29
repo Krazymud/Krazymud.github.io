@@ -2,7 +2,7 @@
 
 ## 本机运行
 
-使用 Node.js 24。首次安装或锁文件变化后在根目录执行 `npm ci`。项目已有依赖时，`npm run dev` 可直接访问开发站的 `/mahjong`。`npm run build` 同时构建主站与四人麻将，`npm run preview` 包含本地房间接口。开发、预览和独立服务各自维护房间。
+使用 Node.js 24。首次安装或锁文件变化后在根目录执行 `npm ci`。主站开发使用 `npm run dev`，四人麻将另开 `npx vite --config vite.table-dev.config.ts`，访问 `http://127.0.0.1:5174/mahjong/`。两站使用不同来源。主站生产预览只提供旧链接跳转。
 
 仅运行四人麻将时，在项目根目录执行以下两条命令。
 
@@ -15,11 +15,11 @@ npm run mahjong:server
 
 ## 部署
 
-前端目录为 `dist/mahjong/`，所有资源 URL 都以 `/mahjong/` 开头。主站不提供导航、账号或同步。两个页面位于同一源，浏览器不会按路径强制隔离存储，隔离依赖各自的代码。构建与房间服务均无需主站凭据。
+独立站的目录为 `dist/mahjong/`，资源路径保留 `/mahjong/assets/`。主站 `dist/site/` 只保留旧邀请入口，不包含四人麻将脚本。发布前请先按[分域切换说明](mahjong-origin.md)确认新站就绪。开发和测试本身不会修改线上。
 
 1. 用单个常驻 Node.js 24 进程运行 `node mahjong-server/main.ts`，设置 `HOST` 和 `PORT` 适配运行环境。默认监听 `127.0.0.1:8787`。仅提供 API 时，只需根目录的 `package.json`、`mahjong-server/{main,http,rooms}.ts` 与 `mahjong/{dealer,game,patterns,protocol,replay,rules,strategy}.ts`，保留相对路径。服务端不需要安装第三方依赖。进程也可以直接托管 `dist/mahjong/`。
-2. 发布工作流将四人麻将的接口设为 `https://mj-api.erinamae.site/mahjong/api`，可用 GitHub Actions 变量 `VITE_MAHJONG_API_URL` 覆盖。该值会公开打包，不能含凭据。接口接受 JSON POST 和 OPTIONS，禁用缓存和请求正文记录。线上只允许来自 `https://erinamae.site` 的浏览器请求。切换站点时，需同步修改反向代理的来源限制和房间服务的 `MAHJONG_ORIGINS`。
-3. COS 发布脚本把同一入口写入 `mahjong`、`mahjong/` 和 `mahjong/index.html` 三个对象，均按 HTML 重新验证。发布后检查这三条路径及带房号的邀请链接，并核对 CDN 没有用主站首页兜底。静态部署本身只能运行单人练习。
+2. 新版浏览器固定请求独立站同源 `/mahjong/api`，语音和牌局共用，旧的接口环境变量不再改变请求目标。Caddy 向同一房间服务转发，旧域名接口只供仍打开旧页面的客户端过渡。只接受指定 Origin 的 JSON POST 和 OPTIONS，禁用缓存和请求正文记录。
+3. 部署时只把麻将包交给新域名，主站 COS 和 Pages 各只发 `dist/site/`。确认旧的三个地址、六位房号、二维码和重复入座。更换域名后不会自动继承旧浏览器的座位凭证或战绩。
 4. 从两台设备加入同一房间，确认双方只看到自己的手牌、另两个座位自动补齐，刷新可以继续。上线前避免多实例轮转，所有房间只驻留内存，进程重启会清空房间。无人访问一小时的房间会过期。
 
 ## 定庄、接庄和结算
@@ -80,7 +80,7 @@ npm run mahjong:server
 
 服务定义位于 `mahjong-server/deploy/`。服务器的 `/opt/mahjong/bin/` 放置经官方校验和验证的 Node.js 24 和 Caddy 2 可执行文件。版本目录 `/opt/mahjong/releases/<版本>/` 包含前述最小文件集和服务定义，软链接 `/opt/mahjong/current` 指向生效版本。两个 systemd 单元使用独立动态用户。房间只监听本机 8787。Caddy 负责 80 和 443，管理证书续期，只代理指定域名和路径。保留其 `/var/lib/mahjong-tls` 状态目录，不将证书或私钥打包。
 
-后端升级前先确认没有进行中的牌局。校验配置后切换版本链接，重启 `mahjong.service`。Caddy 配置变化时再重启 `mahjong-tls.service`。更新单元文件后需要 `systemctl daemon-reload`。如需回退，把链接改回前一生效版本并重启相应服务。前端发布不重启后端。检查健康状态时向接口发 OPTIONS 并携带主站 Origin，预期返回 204。没有来源或路径不匹配的请求返回 404。
+后端升级前先确认没有进行中的牌局。校验配置后切换版本链接，重启 `mahjong.service`。Caddy 配置变化时再重启 `mahjong-tls.service`。更新单元文件后需要 `systemctl daemon-reload`。如需回退，把链接改回前一生效版本并重启相应服务。前端发布不重启后端。检查健康状态时向新站接口发 OPTIONS 并携带新站 Origin，预期返回 204。原接口兼容检查仍使用原主站 Origin。没有来源或路径不匹配的请求返回 404。
 
 ## 手机横屏
 

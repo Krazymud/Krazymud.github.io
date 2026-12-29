@@ -14,8 +14,8 @@ if (server) {
   server.listen(0, '127.0.0.1')
   await once(server,'listening')
 }
-const base = server ? 'http://127.0.0.1:' + server.address().port : 'https://erinamae.site'
-const api = (live ? 'https://mj-api.erinamae.site' : base) + '/mahjong/api'
+const base = server ? 'http://127.0.0.1:' + server.address().port : 'https://mj.erinamae.site'
+const api = base + '/mahjong/api'
 let browser
 const sessions = []
 const errors = []

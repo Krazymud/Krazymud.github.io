@@ -3,6 +3,13 @@ name: Deploy
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - 'mahjong/**'
+      - 'mahjong-server/**'
+      - 'vite.mahjong.config.ts'
+      - 'vite.table-dev.config.ts'
+      - 'scripts/mahjong-media.ts'
+      - '.github/workflows/mahjong.yml'
   workflow_dispatch:
 
 permissions:
@@ -31,11 +38,14 @@ jobs:
           VITE_COS_REGION: ${{ vars.VITE_COS_REGION }}
           VITE_STS_ISSUER_URL: ${{ vars.VITE_STS_ISSUER_URL }}
           VITE_RELEASE_SHA: ${{ github.sha }}
-          VITE_MAHJONG_API_URL: ${{ vars.VITE_MAHJONG_API_URL || 'https://mj-api.erinamae.site/mahjong/api' }}
-        run: npm run build
+        run: |
+          npx tsc -b
+          npx vite build
+          node scripts/create-worker.mjs
+          node scripts/verify-site-package.ts site
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: dist/site
       - name: Sync dist to COS
         id: cos
         if: vars.COS_SYNC_ENABLED == 'true'
@@ -48,7 +58,7 @@ jobs:
           COS_SITE_PREFIX: ${{ vars.COS_SITE_PREFIX }}
           CDN_DOMAIN: ${{ vars.CDN_DOMAIN }}
           CDN_PURGE_URLS: ${{ secrets.CDN_PURGE_URLS }}
-        run: npx tsx scripts/sync-cos-site.ts dist
+        run: npx tsx scripts/sync-cos-site.ts dist/site
       - name: Report incomplete COS deployment
         if: steps.cos.outcome == 'failure'
         run: |

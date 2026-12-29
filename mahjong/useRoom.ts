@@ -10,7 +10,9 @@ import { suggest } from './strategy'
 import { progress, returnNotice, type Progress } from './returnNotice'
 
 const botSeats = [1,2,3]
-const endpoint = import.meta.env.VITE_MAHJONG_API_URL || '/mahjong/api'
+// Both seats and voice use the table origin. An old build variable must
+// never send a room session back to a different host.
+const endpoint = '/mahjong/api'
 const key = 'zhujian.mahjong.seat.v1'
 const progressKey = 'zhujian.mahjong.progress.v1'
 

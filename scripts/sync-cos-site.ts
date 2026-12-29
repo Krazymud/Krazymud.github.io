@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { assertIsolatedSite } from './mahjong-entry.ts'
 import { signedCosRequest, type CosCreds } from '../src/vault/cosAuth.ts'
 
 const MIME: Record<string, string> = {
@@ -240,6 +241,13 @@ export async function syncCosSite(distDir: string): Promise<void> {
 
   const rels = uploadOrder(files.map((filePath) => posixRel(absDist, filePath)))
 
+  if (rels.includes('index.html') && (await readFile(path.join(absDist, 'index.html'), 'utf8')).includes('/mahjong/assets/')) {
+    throw Error('不能用四人麻将包覆盖主站')
+  }
+  const landing = rels.includes('mahjong/index.html')
+    ? await readFile(path.join(absDist, 'mahjong/index.html'), 'utf8')
+    : null
+  assertIsolatedSite(rels, landing)
   const uploads = rels.flatMap(rel => {
     const targets = rel === 'mahjong/index.html' ? tableEntries : [rel]
     return targets.map(target => ({ rel, target }))
@@ -288,7 +296,7 @@ export async function syncCosSite(distDir: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const dist = process.argv[2] ?? 'dist'
+  const dist = process.argv[2] ?? 'dist/site'
   await syncCosSite(dist)
 }
 

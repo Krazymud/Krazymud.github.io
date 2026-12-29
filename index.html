@@ -14,6 +14,14 @@
     <title>拾光</title>
     <script>
       ;(function () {
+        if (/^\/mahjong(?:\/|$)/i.test(location.pathname)) {
+          // A legacy bookmark can land here through the host's 404 fallback.
+          var policy = document.createElement('meta')
+          policy.name = 'referrer'
+          policy.content = 'no-referrer'
+          document.head.appendChild(policy)
+          return
+        }
         var t = 'day'
         try {
           if (localStorage.getItem('shiguang.theme') === 'night') t = 'night'

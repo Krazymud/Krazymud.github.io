@@ -1,3 +1,5 @@
+import { roomLink } from '../shared/mahjong-links.ts'
+import { assertIsolatedSite, tableLanding } from './mahjong-entry.ts'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -16,6 +18,11 @@ import {
 } from './sync-cos-site.ts'
 
 describe('safe publication', () => {
+  it('uses the new origin for invitations without dropping leading zeros', () => {
+    expect(roomLink('001234')).toBe('https://mj.erinamae.site/?room=001234')
+    expect(roomLink('123456&extra=invalid')).toBe('https://mj.erinamae.site/')
+    expect(roomLink('123456', 'http://127.0.0.1:8787')).toBe('http://127.0.0.1:8787/mahjong?room=123456')
+  })
   it('keeps the static site out of the authoritative vault even with empty workflow variables', () => {
     expect(sitePrefix('')).toBe('site')
     expect(sitePrefix('static/site/')).toBe('static/site')
@@ -24,7 +31,12 @@ describe('safe publication', () => {
     }
   })
 
-  it('puts the isolated table at both directory URLs with HTML headers after its scripts', async () => {
+  it('refuses game assets or a replacement game bundle inside the private site', () => {
+    expect(() => assertIsolatedSite(['mahjong/assets/app.js'], null)).toThrow()
+    expect(() => assertIsolatedSite(['mahjong/index.html'], '<script src="other.js"></script>')).toThrow()
+  })
+
+  it('publishes exactly the fixed redirect at all three legacy paths', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'test-table-entry-'))
     const writes: string[] = []
     try {
@@ -38,15 +50,14 @@ describe('safe publication', () => {
         if (!url.endsWith('.js')) {
           expect(headers.get('content-type')).toBe('text/html; charset=utf-8')
           expect(headers.get('cache-control')).toBe('no-cache')
-          expect(String(options.body)).toBe('<title>table</title>')
+          expect(String(options.body)).toBe(tableLanding())
         }
         return new Response(null, { status: 200 })
       })
-      await mkdir(path.join(dir, 'mahjong/assets'), { recursive: true })
-      await writeFile(path.join(dir, 'mahjong/index.html'), '<title>table</title>')
-      await writeFile(path.join(dir, 'mahjong/assets/play.js'), 'play()')
+      await mkdir(path.join(dir, 'mahjong'), { recursive: true })
+      await writeFile(path.join(dir, 'mahjong/index.html'), tableLanding())
       await syncCosSite(dir)
-      expect(writes).toEqual(['/site/mahjong/assets/play.js', '/site/mahjong/index.html', '/site/mahjong', '/site/mahjong/'])
+      expect(writes).toEqual(['/site/mahjong/index.html', '/site/mahjong', '/site/mahjong/'])
     } finally {
       vi.unstubAllGlobals()
       vi.unstubAllEnvs()

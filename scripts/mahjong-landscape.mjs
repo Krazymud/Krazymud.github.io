@@ -15,7 +15,7 @@ if (server) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
 }
-const base = published ? 'https://erinamae.site' : 'http://127.0.0.1:' + server.address().port
+const base = published ? 'https://mj.erinamae.site' : 'http://127.0.0.1:' + server.address().port
 const webkitMode = process.argv.includes('--webkit')
 const errors = []
 const sizes = [

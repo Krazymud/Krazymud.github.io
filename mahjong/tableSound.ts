@@ -86,6 +86,12 @@ export class TableSound {
   private effectTimer=0
   private scheduled=new Set<number>()
   private opportunity=0
+  private atTable=false
+
+  setAtTable(active: boolean) {
+    this.atTable=active
+    if (active && this.mix && this.context) this.warmTracks(this.mix)
+  }
 
   setScene(scene:Scene,air:Ambience){this.stream.setScene(scene,air)}
   conversation(enabled:boolean){
@@ -112,23 +118,30 @@ export class TableSound {
       if (typeof AudioContext !== 'undefined') this.context ??= new AudioContext()
       if (this.context && this.context.state !== 'running') void this.context.resume().catch(() => {})
       this.stream.start(mix,this.context)
-      for (const track of ['voice','effects','mechanics'] as const) {
-        if (!mix[bus(track)]) continue
-        if (this.context) void this.load(track).catch(() => {})
-        else if (!this.players.has(track)) {
-          const player=new MediaTrack(tracks[track])
-          player.volume(this.volume(track))
-          this.players.set(track,player)
-        }
-      }
+      this.warmTracks(mix)
     } catch { /* Text and on-table feedback remain available. */ }
+  }
+
+  private warmTracks(mix: Mixer) {
+    for (const track of ['effects','mechanics','voice'] as const) {
+      if (!mix[bus(track)] || !mix.levels[bus(track)]) continue
+      if (this.context) {
+        // The lobby needs button cues only. Load the other two reels once
+        // seated, or on explicit preview. MediaTrack still needs a gesture.
+        if (this.atTable || track==='effects') void this.load(track).catch(() => {})
+      } else if (!this.players.has(track)) {
+        const player=new MediaTrack(tracks[track])
+        player.volume(this.volume(track))
+        this.players.set(track,player)
+      }
+    }
   }
 
   private load(track: Track) {
     const context = this.context!
     let pending = this.buffers.get(track)
     if (!pending) {
-      pending = fetch(tracks[track].url, { credentials: 'omit' })
+      pending = fetch(tracks[track].url, { credentials: 'omit', priority: 'low' })
         .then(response => {
           if (!response.ok) throw Error('Audio unavailable')
           return response.arrayBuffer()

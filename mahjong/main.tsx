@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { roomLink } from '../shared/mahjong-links'
 import { Avatar, Hero, Icon, Scenery } from './Art'
 import { Piece, TileLibrary } from './Tiles'
 import { additions, extra, patterns, values, type Pattern } from './patterns'
@@ -140,7 +141,7 @@ function EditProfile({ room, client, done }: {room: RoomView;client:Client;done:
 
 function Waiting({ room, client, edit, details, leadIn }: { leadIn:number;room: RoomView; client: Client; edit:()=>void; details:()=>void }) {
   const [copied, setCopied] = useState(false)
-  const url = location.origin + '/mahjong?room=' + room.code
+  const url = roomLink(room.code, location.origin)
   const host = room.owner === room.you
   const guests = room.members.filter((v,i) => i !== room.owner && v.status !== 'open')
   const pending = guests.filter(m => !m.ready || m.status === 'away').length
@@ -280,6 +281,8 @@ function App() {
   const canTalk=!!room?.code && !room.watching
   const voice=useVoice(client.voice,canTalk,(room?.members.filter(m=>m.voice).length ?? 0)>=3)
   const prefs=useTableOptions(scene,voice.joined,setting?.air)
+  const seated=!!room
+  useEffect(()=>{ prefs.sound.setAtTable(seated) },[prefs.sound,seated])
   useEffect(()=>{ if(!room) setModal(m=>m==='好友语音' || m==='本桌战报' || m==='房间与邀请'?null:m) },[room])
   const [review, inspect] = useState<{ record:Replay; pattern?:Pattern } | null>(null)
   const [target, setTarget] = useState<number | null | undefined>()
@@ -332,10 +335,16 @@ function App() {
     close()
     void client.send({op:'auto',enabled:!auto})
   }
+  // Text entry alone should not start the soundtrack or download the audio reels.
+  function enableSound(target:EventTarget,enter=false) {
+    if (!room && !enter && target instanceof HTMLInputElement && target.type==='text') return
+    prefs.unlock()
+  }
   return <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}
-    data-motion={prefs.options.motion ? 'auto' : 'off'} onPointerDownCapture={prefs.unlock} onKeyDownCapture={prefs.unlock}
+    data-motion={prefs.options.motion ? 'auto' : 'off'} onPointerDownCapture={e=>enableSound(e.target)}
+    onKeyDownCapture={e=>enableSound(e.target,e.key==='Enter')}
     onClickCapture={event=>{
-      prefs.unlock()
+      enableSound(event.target)
       if (!(event.target instanceof Element)) return
       if (event.target.closest('.portrait-option,.scenes button,.backs button,.finish-choice button,.variant')) {
         prefs.sound.feedback('tap')

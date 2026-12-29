@@ -14,7 +14,7 @@ if (server) {
   server.listen(0,'127.0.0.1')
   await once(server, 'listening')
 }
-const base = published ? 'https://erinamae.site' : 'http://127.0.0.1:' + server.address().port
+const base = published ? 'https://mj.erinamae.site' : 'http://127.0.0.1:' + server.address().port
 const room = practice(deal('classic'))
 room.code = '123456'
 room.seconds = 37
