@@ -148,6 +148,7 @@ async function client(phone){
   })
   await p.goto(origin)
   await p.getByLabel('口令',{exact:true}).fill(TEST_PASSPHRASE)
+  await p.getByRole('checkbox', { name: '记住此设备' }).check()
   await p.locator('form button[type=submit]').click()
   await p.getByTestId('home-view').waitFor()
   if(phone)await press(p,'我是男生')

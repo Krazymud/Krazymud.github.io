@@ -101,6 +101,7 @@ try {
     assert.ok(fonts.has('/fonts/shiguang-cover.woff2'), 'lock screen font missing')
     assert.ok(!fonts.has('/fonts/lxgw-wenkai-regular.woff2'), 'lock screen fetched the full font')
     await page.getByLabel('口令', { exact: true }).fill(TEST_PASSPHRASE)
+    await page.getByRole('checkbox', { name: '记住此设备' }).check()
     await page.locator('form button[type="submit"]').tap()
     for (const phase of ['unlock', 'reload']) {
       if (phase === 'reload') await page.reload()

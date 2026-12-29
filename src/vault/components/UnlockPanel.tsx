@@ -10,6 +10,7 @@ interface UnlockPanelProps {
 
 export function UnlockPanel({ canRemember, notice, onUnlock }: UnlockPanelProps) {
   const [passphrase, setPassphrase] = useState('')
+  const [remember, setRemember] = useState(false)
   const [revealed, setRevealed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [shaking, setShaking] = useState(false)
@@ -29,7 +30,7 @@ export function UnlockPanel({ canRemember, notice, onUnlock }: UnlockPanelProps)
     setMessage(null)
     let ok: boolean
     try {
-      ok = await onUnlock(passphrase, canRemember)
+      ok = await onUnlock(passphrase, canRemember && remember)
     } catch {
       setBusy(false)
       setMessage('出了点问题，请再试一次')
@@ -129,10 +130,31 @@ export function UnlockPanel({ canRemember, notice, onUnlock }: UnlockPanelProps)
           </button>
         </div>
 
+        {canRemember && (
+          <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2.5 text-left text-sm text-[var(--sg-ink)]">
+            <input
+              type="checkbox"
+              autoComplete="off"
+              checked={remember}
+              onChange={event => setRemember(event.target.checked)}
+              disabled={busy}
+              aria-label="记住此设备"
+              aria-describedby="remember-hint"
+              className="size-4 shrink-0 cursor-pointer accent-[var(--sg-rose)]"
+            />
+            <span>
+              记住此设备
+              <span id="remember-hint" className="mt-0.5 block text-xs leading-5 text-[var(--sg-ink-soft)]">
+                勾选后可自动解锁。共用设备请勿勾选。
+              </span>
+            </span>
+          </label>
+        )}
+
         <button
           type="submit"
           disabled={busy}
-          className="sg-btn-primary mt-5 w-full cursor-pointer rounded-full py-3 text-sm tracking-[0.26em]"
+          className="sg-btn-primary mt-3 w-full cursor-pointer rounded-full py-3 text-sm tracking-[0.26em]"
         >
           {busy ? copy.darkroom.unsealing : copy.darkroom.unseal}
         </button>

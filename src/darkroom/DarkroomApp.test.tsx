@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../config/copy'
 import { makeTestVault, TEST_PASSPHRASE } from '../vault/testVault'
+import { lockSignal } from '../vault/deviceLock'
 import { DarkroomApp } from './DarkroomApp'
 
 vi.mock('../audio/sound', () => ({ playUnseal: vi.fn(async () => undefined) }))
@@ -64,7 +65,7 @@ describe('DarkroomApp', () => {
     expect(await screen.findByText(copy.darkroom.empty)).toBeInTheDocument()
   })
 
-  it('saves the key after unlock and shows no remember checkbox', async () => {
+  it('defaults to session-only and does not save the key', async () => {
     const vault = await makeTestVault()
     const keyStore = {
       load: vi.fn(async () => null),
@@ -73,11 +74,25 @@ describe('DarkroomApp', () => {
     }
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={keyStore} webStore={null} />)
     await screen.findByLabelText('口令')
-    expect(screen.queryByText('在这台设备上记住')).toBeNull()
+    expect(screen.getByRole('checkbox', { name: '记住此设备' })).not.toBeChecked()
     await enter(TEST_PASSPHRASE)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
-    expect(keyStore.save).toHaveBeenCalledTimes(1)
-    expect(keyStore.save).toHaveBeenCalledWith(vault.dek)
+    expect(keyStore.save).not.toHaveBeenCalled()
+  })
+
+  it('keeps this page usable without leaving partial credentials after a failed opt-in', async () => {
+    const vault = await makeTestVault()
+    const store = {
+      load: async () => null,
+      save: vi.fn().mockRejectedValue(new Error('quota exceeded')),
+      clear: vi.fn(async () => undefined),
+    }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={store} webStore={null} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: '记住此设备' }))
+    await enter(TEST_PASSPHRASE)
+    expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
+    expect(screen.getByText(/未能记住设备/)).toBeInTheDocument()
+    expect(store.clear).toHaveBeenCalledTimes(1)
   })
 
   it('opens directly when the saved key still unwraps the vault', async () => {
@@ -92,7 +107,7 @@ describe('DarkroomApp', () => {
     expect(screen.queryByLabelText('口令')).toBeNull()
   })
 
-  it('saves passphrase as initial sync token when webStore has no token', async () => {
+  it('keeps the sync gate in memory without a trusted device store', async () => {
     const vault = await makeTestVault()
     const webStore = {
       loadToken: vi.fn(async () => null),
@@ -111,7 +126,8 @@ describe('DarkroomApp', () => {
     render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={webStore} />)
     await enter(TEST_PASSPHRASE)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
-    expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE, vault.dek)
+    expect(webStore.saveToken).not.toHaveBeenCalled()
+    expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
   it('overwrites any existing stale sync token with the unlock passphrase', async () => {
@@ -130,10 +146,13 @@ describe('DarkroomApp', () => {
       saveVaultPending: vi.fn(async () => undefined),
       clearVaultPending: vi.fn(async () => undefined),
     }
-    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={null} webStore={webStore} />)
+    const keyStore = { load: vi.fn().mockResolvedValue(null), save: vi.fn(), clear: vi.fn() }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={keyStore} webStore={webStore} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: '记住此设备' }))
     await enter(TEST_PASSPHRASE)
     expect(await screen.findByTestId('darkroom-ready')).toBeInTheDocument()
     expect(webStore.saveToken).toHaveBeenCalledWith(TEST_PASSPHRASE, vault.dek)
+    expect(keyStore.save).toHaveBeenCalledWith(vault.dek, 'initial')
   })
 
   it('re-prompts for passphrase when keyStore has DEK but webStore has no saved gate', async () => {
@@ -305,6 +324,42 @@ describe('DarkroomApp navigation & locking', () => {
     fireEvent.click(await screen.findByRole('button', { name: '锁上' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('未能清除本机保存的解锁信息')
     expect(screen.queryByTestId('shiguang-app')).toBeNull()
+  })
+
+  it('cancels an automatic unlock that races a lock in another tab', async () => {
+    const vault = await makeTestVault()
+    let release!: () => void
+    const loading = new Promise<void>(resolve => { release = resolve })
+    const store = { load: vi.fn(async () => { await loading; return vault.dek }), save: vi.fn(), clear: vi.fn() }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={store} webStore={null} />)
+    await waitFor(() => expect(store.load).toHaveBeenCalled())
+    await act(async () => {
+      localStorage.setItem(lockSignal, 'another-lock')
+      window.dispatchEvent(new StorageEvent('storage', { key: lockSignal }))
+      release()
+    })
+    expect(await screen.findByTestId('unlock-panel')).toBeInTheDocument()
+    expect(screen.queryByTestId('darkroom-ready')).toBeNull()
+  })
+
+  it('honors a lock missed while a page was frozen and invalidates a pending save', async () => {
+    const vault = await makeTestVault()
+    let release!: () => void
+    const saving = new Promise<void>(resolve => { release = resolve })
+    const store = { load: async () => null, save: vi.fn(() => saving), clear: vi.fn(async () => {}) }
+    render(<DarkroomApp fetchBytes={vault.fetchBytes} keyStore={store} webStore={null} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: '记住此设备' }))
+    await enter(TEST_PASSPHRASE)
+    await waitFor(() => expect(store.save).toHaveBeenCalled())
+    await act(async () => {
+      localStorage.setItem(lockSignal, 'missed-while-frozen')
+      window.dispatchEvent(new Event('pageshow'))
+      release()
+    })
+    await waitFor(() => expect(store.clear).toHaveBeenCalled())
+    expect(screen.queryByTestId('darkroom-ready')).toBeNull()
+    expect(screen.getByLabelText('口令')).toHaveValue('')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
   })
 
   it('allows locking back to the unlock seal screen', async () => {

@@ -2,20 +2,15 @@ import type { VaultKey } from './crypto'
 import { GARAGE_DB, GARAGE_DB_VERSION, upgradeGarageDb } from './db'
 
 export interface KeyStore {
-  load(): Promise<VaultKey | null>
-  save(key: VaultKey): Promise<void>
+  load(version?: string): Promise<VaultKey | null>
+  save(key: VaultKey, version?: string): Promise<void>
   clear(): Promise<void>
 }
 
 const STORE = 'vault'
-const KEY = 'dek'
-
-function settle<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
+const OLD = 'dek'
+const KEY = 'remembered-key-v2'
+type Remembered = { key: VaultKey; version: string }
 
 export function createKeyStore(factory: IDBFactory | null): KeyStore | null {
   if (!factory) return null
@@ -32,27 +27,53 @@ export function createKeyStore(factory: IDBFactory | null): KeyStore | null {
     return database
   }
 
-  async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  // Remove only old automatic login material. Synced and pending encrypted
+  // edits share this database and must survive upgrades and locking.
+  async function change<T>(action: (keys: IDBObjectStore, web: IDBObjectStore, done: (value: T) => void) => void) {
     const db = await open()
-    const tx = db.transaction(STORE, mode)
-    const request = action(tx.objectStore(STORE))
-    if (mode === 'readonly') return settle(request)
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(request.result)
+    const tx = db.transaction([STORE, 'vault-web'], 'readwrite')
+    return new Promise<T>((resolve, reject) => {
+      let result: T
+      tx.oncomplete = () => resolve(result)
       tx.onabort = () => reject(tx.error ?? new Error('Key storage transaction aborted'))
+      action(tx.objectStore(STORE), tx.objectStore('vault-web'), (value) => {
+        result = value
+      })
     })
   }
 
   return {
-    async load() {
-      const value = (await run('readonly', (store) => store.get(KEY))) as VaultKey | undefined
-      return value ?? null
+    load(version = 'initial') {
+      return change<VaultKey | null>((keys, web, done) => {
+        const legacy = keys.getKey(OLD)
+        const saved = keys.get(KEY)
+        saved.onsuccess = () => {
+          const value = saved.result as Remembered | undefined
+          if (legacy.result !== undefined || (value && value.version !== version)) {
+            keys.delete(OLD)
+            keys.delete(KEY)
+            web.delete('token')
+            done(null)
+          } else {
+            done(value?.key ?? null)
+          }
+        }
+      })
     },
-    async save(key) {
-      await run('readwrite', (store) => store.put(key, KEY))
+    save(key, version = 'initial') {
+      return change<void>((keys, _web, done) => {
+        keys.delete(OLD)
+        keys.put({ key, version } satisfies Remembered, KEY)
+        done()
+      })
     },
-    async clear() {
-      await run('readwrite', (store) => store.delete(KEY))
+    clear() {
+      return change<void>((keys, web, done) => {
+        keys.delete(KEY)
+        keys.delete(OLD)
+        web.delete('token')
+        done()
+      })
     },
   }
 }

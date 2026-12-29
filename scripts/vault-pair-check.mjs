@@ -135,6 +135,7 @@ async function device(phone) {
   })
   await page.goto(site)
   await page.getByLabel('口令', { exact:true }).fill(TEST_PASSPHRASE)
+  await page.getByRole('checkbox', { name: '记住此设备' }).check()
   await page.locator('form button[type=submit]').click()
   await page.getByTestId('home-view').waitFor()
   await ready(page)

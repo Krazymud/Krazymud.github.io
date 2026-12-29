@@ -77,6 +77,7 @@ async function client(phone){
   })
   await page.goto(origin)
   await page.getByLabel('口令',{exact:true}).fill(TEST_PASSPHRASE)
+  await page.getByRole('checkbox', { name: '记住此设备' }).check()
   await page.locator('form button[type=submit]').click()
   await page.getByTestId('home-view').waitFor()
   if(phone)await button(page,'我是男生').tap()

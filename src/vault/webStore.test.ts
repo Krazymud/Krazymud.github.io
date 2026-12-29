@@ -10,7 +10,7 @@ describe('createWebStore', () => {
     expect(createWebStore(null)).toBeNull()
   })
 
-  it('keeps the token after the data key is cleared and keeps a version 1 key', async () => {
+  it('expires version 1 auto-login and clears only credentials when locking after opt-in', async () => {
     const factory = new IDBFactory()
     await new Promise<void>((resolve, reject) => {
       const request = factory.open('midnight-garage', 1)
@@ -36,15 +36,19 @@ describe('createWebStore', () => {
 
     const keys = createKeyStore(factory)!
     const webs = createWebStore(factory)!
+    expect(await keys.load()).toBeNull()
+    const approved = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt','decrypt'])
+    await keys.save(approved)
     const saved = await keys.load()
     const sealed = await encryptBytes(saved!, new Uint8Array([7]))
     await webs.saveToken('github-token', saved!)
     await webs.savePending('{"version":1,"sealed":"abc"}')
     await webs.saveSynced('{"version":1,"sealed":"synced"}')
+    expect(await webs.loadToken(saved!)).toBe('github-token')
     await keys.clear()
 
     expect(await keys.load()).toBeNull()
-    expect(await webs.loadToken(saved!)).toBe('github-token')
+    expect(await webs.loadToken(saved!)).toBeNull()
     expect(await webs.loadPending()).toBe('{"version":1,"sealed":"abc"}')
     expect(await webs.loadSynced()).toBe('{"version":1,"sealed":"synced"}')
     expect(await decryptBytes(saved!, sealed)).toEqual(new Uint8Array([7]))

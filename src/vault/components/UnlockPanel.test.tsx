@@ -23,14 +23,15 @@ describe('UnlockPanel', () => {
     expect(screen.getByLabelText('口令')).toHaveAttribute('autocomplete', 'off')
   })
 
-  it('submits the typed passphrase', () => {
+  it('submits the typed passphrase without opting in', () => {
     const onUnlock = renderPanel()
     fireEvent.click(screen.getByRole('button', { name: '进入' }))
-    expect(onUnlock).toHaveBeenCalledWith('iceland aurora penguin goodnight', true)
+    expect(onUnlock).toHaveBeenCalledWith('iceland aurora penguin goodnight', false)
   })
 
   it('toggles passphrase visibility without altering submit value', () => {
     const onUnlock = renderPanel()
+    fireEvent.click(screen.getByRole('checkbox', { name: '记住此设备' }))
     const input = screen.getByLabelText('口令') as HTMLInputElement
     expect(input.type).toBe('password')
     fireEvent.click(screen.getByRole('button', { name: '显示口令' }))

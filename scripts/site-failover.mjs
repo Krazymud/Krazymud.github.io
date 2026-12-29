@@ -66,6 +66,7 @@ try {
     await page.goto(origin)
     await page.getByTestId('unlock-panel').waitFor()
     await page.getByLabel('口令',{exact:true}).fill(TEST_PASSPHRASE)
+    if (origin===primary) await page.getByRole('checkbox',{name:'记住此设备'}).check()
     await page.locator('form button[type=submit]').tap()
     await page.getByTestId('home-view').waitFor()
     await page.waitForFunction(label=>document.querySelector('[aria-label="云端同步与刷新"]')?.textContent.includes(label),sync)

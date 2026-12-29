@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { playUnseal } from '../audio/sound'
 import { copy } from '../config/copy'
 import { AmbientBackdrop } from '../shiguang/components/AmbientBackdrop'
@@ -10,6 +10,7 @@ import { stopSubscription } from '../shiguang/lib/desktop'
 import { ShiguangApp } from '../shiguang/ShiguangApp'
 import { ThemeProvider } from '../shiguang/theme'
 import { DecryptError } from '../vault/crypto'
+import { announceLock, lockVersion, watchLocks } from '../vault/deviceLock'
 import { defaultKeyStore, type KeyStore } from '../vault/keyStore'
 import { fetchVaultBytes, loadVaultFile, unlockWithKey, unlockWithPassphrase, type FetchBytes, type VaultSession } from '../vault/repo'
 import type { VaultFile } from '../vault/types'
@@ -23,7 +24,7 @@ type DarkroomState =
   | { status: 'error' }
   | { status: 'locking'; file: VaultFile }
   | { status: 'locked'; file: VaultFile; notice?: string }
-  | { status: 'ready'; file: VaultFile; session: VaultSession; gate?: string; autoUnlocked?: boolean }
+  | { status: 'ready'; file: VaultFile; session: VaultSession; gate?: string; autoUnlocked: boolean; remembered: boolean; storageNotice?: string }
 
 interface DarkroomAppProps {
   fetchBytes?: FetchBytes
@@ -53,13 +54,54 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
   const [resolvedWebStore] = useState(() => (webStore === undefined ? defaultWebStore() : webStore))
   const [state, setState] = useState<DarkroomState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const generation = useRef(0)
+  const listener = useRef<ReturnType<typeof watchLocks> | null>(null)
+  // Session-only users still need offline edits and encrypted pending writes.
+  const sessionStore = useMemo<WebStore | null>(() => resolvedWebStore && ({
+    ...resolvedWebStore,
+    loadToken: async () => null,
+    saveToken: async () => {},
+  }), [resolvedWebStore])
+
+  useEffect(() => {
+    function closeLocal(notice?: string) {
+      generation.current++
+      clearBlobUrlCache()
+      setState(prev => prev.status === 'ready' || prev.status === 'locked'
+        ? { status: 'locked', file: prev.file, notice }
+        : prev)
+    }
+    const changes = watchLocks(() => closeLocal('已在其他页面锁上，请重新输入口令。'))
+    listener.current = changes
+    const hide = (event: PageTransitionEvent) => {
+      if (event.persisted) closeLocal()
+    }
+    const restore = (event: PageTransitionEvent) => {
+      // A frozen history entry can miss BroadcastChannel messages.
+      if (!event.persisted) return
+      closeLocal()
+      setState({ status: 'loading' })
+      setAttempt(n => n + 1)
+    }
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', restore)
+    return () => {
+      generation.current++
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', restore)
+      changes.dispose()
+      listener.current = null
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
+    const start = generation.current
+    const version = lockVersion()
     async function open(): Promise<DarkroomState> {
       const file = await loadVaultFile(fetchBytes)
       if (!file) return { status: 'empty' }
-      const saved = store ? await store.load().catch(() => null) : null
+      const saved = store && version !== null ? await store.load(version).catch(() => null) : null
       if (saved) {
         const savedGate = resolvedWebStore
           ? await resolvedWebStore.loadToken(saved).catch(() => null)
@@ -72,16 +114,22 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
               session: await unlockWithKey(file, saved),
               ...(savedGate ? { gate: savedGate } : {}),
               autoUnlocked: true,
+              remembered: true,
             }
-          } catch {
-            await store?.clear().catch(() => undefined)
-          }
+          } catch { /* A stale or incompatible key must not be tried on subsequent visits. */ }
         }
+        // Partial credentials (including a missing gate) cannot authorize auto-unlock.
+        await Promise.allSettled([store?.clear(), resolvedWebStore?.forgetToken()])
       }
       return { status: 'locked', file }
     }
     open().then(
-      (next) => alive && setState(next),
+      (next) => {
+        if (!alive) return
+        if (next.status === 'ready' && (start !== generation.current || lockVersion() !== version)) {
+          setState({ status: 'locked', file: next.file })
+        } else setState(next)
+      },
       () => alive && setState({ status: 'error' }),
     )
     return () => {
@@ -90,7 +138,10 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
   }, [fetchBytes, store, resolvedWebStore, attempt])
 
   const unlock = useCallback(
-    async (file: VaultFile, passphrase: string, _remember: boolean) => {
+    async (file: VaultFile, passphrase: string, remember: boolean) => {
+      const start = generation.current
+      const version = lockVersion()
+      const valid = () => start === generation.current && version === lockVersion()
       let session: VaultSession
       try {
         session = await unlockWithPassphrase(file, passphrase)
@@ -98,11 +149,20 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
         if (error instanceof DecryptError) return false
         throw error
       }
-      if (store) await store.save(session.dek).catch(() => undefined)
+      if (!valid()) return false
       const trimmed = passphrase.trim()
-      if (resolvedWebStore && trimmed !== '') {
-        await resolvedWebStore.saveToken(trimmed, session.dek).catch(() => undefined)
+      let remembered = false
+      if (remember && store && version !== null) {
+        try {
+          await resolvedWebStore?.saveToken(trimmed, session.dek)
+          if (valid()) {
+            await store.save(session.dek, version)
+            remembered = valid()
+          }
+        } catch { /* Unlock this page only. Never leave a partial saved login. */ }
+        if (!remembered) await Promise.allSettled([store.clear(), resolvedWebStore?.forgetToken()])
       }
+      if (!valid()) return false
       void playUnseal()
       setState({
         status: 'ready',
@@ -110,6 +170,8 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
         session,
         ...(trimmed !== '' ? { gate: trimmed } : {}),
         autoUnlocked: false,
+        remembered,
+        storageNotice: remember && !remembered ? '未能记住设备，本次仅在当前页面解锁。' : undefined,
       })
       return true
     },
@@ -118,10 +180,13 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
 
   const resetCredentials = useCallback(
     async (notice?: string) => {
+      generation.current++
       clearBlobUrlCache()
       // Remove private content immediately, then wait for both IndexedDB commits.
       // A reload from the unlock screen must not interrupt credential removal.
       setState(prev => prev.status === 'ready' ? { status: 'locking', file: prev.file } : prev)
+      const version = announceLock()
+      listener.current?.note(version)
       void stopSubscription().catch(() => {})
       const results = await Promise.allSettled([store?.clear(), resolvedWebStore?.forgetToken()])
       const warning = results.some(result => result.status === 'rejected')
@@ -181,7 +246,8 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
         <div className="relative min-h-dvh">
           <AmbientBackdrop />
           <UnlockGate
-            canRemember={store !== null}
+            key={generation.current}
+            canRemember={store !== null && lockVersion() !== null}
             notice={state.notice}
             onUnlock={(passphrase, remember) => unlock(state.file, passphrase, remember)}
           />
@@ -195,11 +261,12 @@ function DarkroomInner({ fetchBytes = fetchVaultBytes, keyStore, webStore, webFe
           fetchBytes={fetchBytes}
           onLock={lock}
           onGateDenied={state.autoUnlocked ? handleAutoGateDenied : undefined}
-          webStore={resolvedWebStore}
+          webStore={state.remembered ? resolvedWebStore : sessionStore}
           webFetch={webFetch}
           initialGate={state.gate}
         >
           <div data-testid="darkroom-ready" className="sg-unlocked relative min-h-dvh">
+            {state.storageNotice && <p role="status" className="px-3 py-2 text-center text-sm">{state.storageNotice}</p>}
             <PetProvider>
               <ConnectionProvider>
                 <CompanionProvider dek={state.session.dek} gate={state.gate} api={webFetch ?? globalThis.fetch}>
