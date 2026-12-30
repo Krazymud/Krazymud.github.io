@@ -1,6 +1,12 @@
-import { memo, type CSSProperties } from 'react'
+import { lazy, memo, Suspense, useContext, type CSSProperties } from 'react'
+import { CastEnabled, portraitStrip, type PortraitMood } from './cast'
 import sign from './art/sign-gold.webp'
 import { isPortrait } from './protocol'
+
+// Keep the original portrait visible if the effect chunk is late or unavailable.
+const PortraitMotion=lazy(()=>import('./PortraitMotion')
+  .then(m=>({default:m.PortraitMotion}))
+  .catch(()=>({default:()=>null})))
 
 const paths = {
   shuffle: 'M3 5h2c6 0 8 14 14 14h2m-4-4 4 4-4 4M3 19h2q2 0 4-3M15 8q2-3 4-3h2m-4-4 4 4-4 4',
@@ -49,11 +55,18 @@ export function Hero() {
   </section>
 }
 
-export function Avatar({ seat }: { seat: number }) {
+export function Avatar({ seat, mood='idle', preview=false, still=false }: {
+  seat:number; mood?:PortraitMood; preview?:boolean; still?:boolean
+}) {
+  const enabled=useContext(CastEnabled)
   const id=isPortrait(seat)?seat:0
   const index=id-4
   const offset=(n:number)=>((n+.5)*101-50)/304*100+'%'
   const position=index>=0 && index<64 ? offset(index%4)+' '+offset(Math.floor(index/4)%4) : undefined
+  const living=enabled && !still && !!portraitStrip(id)
   return <span className="avatar" data-portrait={id} aria-hidden="true" style={{backgroundPosition:position}}
-    data-sheet={position?Math.floor(index/16):undefined}/>
+    data-living={living || undefined} data-mood={living?mood:undefined}
+    data-sheet={position?Math.floor(index/16):undefined}>
+    {living && <Suspense fallback={null}><PortraitMotion key={id} id={id} mood={mood} preview={preview}/></Suspense>}
+  </span>
 }

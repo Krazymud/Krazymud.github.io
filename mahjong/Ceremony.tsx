@@ -1,4 +1,8 @@
-import { useEffect,useRef,type CSSProperties } from 'react'
+import { useContext, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { CastEnabled } from './cast'
+import { lettering, victoryMs } from './spiritPose'
+import { prepareSpirit } from './spiritArt'
+import type { TableSound } from './tableSound'
 import type { Finish } from './Appearance'
 import { sparks } from './sparks'
 import { Piece } from './Tiles'
@@ -29,36 +33,72 @@ export function spiritFor(name:Pattern,finish:Finish): Spirit {
   return 'crane'
 }
 
+const samples={dragon:'大四喜',phoenix:'九莲宝灯',crane:'七小对'} as const
+type PreviewProps={finish:Finish;sound:TableSound;leave:()=>void}
+export function VictoryPreview({finish,sound,leave}:PreviewProps) {
+  const spirit=spiritFor('九莲宝灯',finish)
+  const basePoints=spirit==='crane'?4:24
+  return <Victory spirit={spirit} name={samples[spirit]} winner="掌柜" method="自摸"
+    points={basePoints*3} basePoints={basePoints} sound={sound} leave={leave} preview/>
+}
+
 type VictoryProps = {
   spirit:Spirit; name:Pattern; points:number; basePoints:number; winner:string; method:string
-  leave:()=>void; preview?:boolean
+  sound:TableSound; leave:()=>void; preview?:boolean
 }
-export function Victory({spirit,name,points,basePoints,winner,method,leave,preview}:VictoryProps){
-  const duration=preview?2700:basePoints>=13?2350:basePoints>=5?1810:1250
+export function Victory({spirit,name,points,basePoints,winner,method,sound,leave,preview}:VictoryProps){
+  const duration=victoryMs(basePoints,preview)
   const canvas=useRef<HTMLCanvasElement>(null)
-  useEffect(()=>{
-    const element=canvas.current
-    if(!element || element.closest('[data-motion=off]') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    return sparks(element,spirit,duration)
-  },[spirit,duration])
   const end=useRef(leave)
   end.current=leave
-  useEffect(()=>{
-    const id=window.setTimeout(()=>end.current(),duration)
-    return ()=>clearTimeout(id)
-  },[duration])
+  const animated=useContext(CastEnabled)
+  useLayoutEffect(()=>{
+    const element=canvas.current!
+    const root=element.closest('button')!
+    const start=performance.now()
+    let stopped=false
+    let clean:undefined|(()=>void),silence:undefined|(()=>void)
+    function finish(){
+      if(!stopped)end.current()
+    }
+    function hide(){if(document.hidden)finish()}
+    const timeout=window.setTimeout(finish,duration)
+    let fallback:number|undefined
+    document.addEventListener('visibilitychange',hide)
+    if(animated && !document.hidden){
+      root.dataset.paint='loading'
+      fallback=window.setTimeout(()=>{root.dataset.paint='still'},Math.min(400,duration*.22))
+      void prepareSpirit(spirit).then(art=>{
+        if(stopped || document.hidden || root.dataset.paint==='still')return
+        clearTimeout(fallback)
+        if(art)clean=sparks(element,art,spirit,name,start,duration)
+        root.dataset.paint=clean?'live':'still'
+      })
+      // A strict-mode cleanup before the microtask must not play twice.
+      queueMicrotask(()=>{if(!stopped)silence=sound.playSpirit(spirit,duration)})
+    }else root.dataset.paint='still'
+    return ()=>{
+      stopped=true
+      clearTimeout(timeout);clearTimeout(fallback)
+      document.removeEventListener('visibilitychange',hide)
+      clean?.();silence?.()
+    }
+  },[animated,duration,spirit,name,sound])
+  const stamp=lettering(name)*duration
   return <button className="victory-moment" type="button" data-figure={spirit} onClick={leave}
-    style={{'--duration':duration+'ms'} as CSSProperties} aria-label={preview?'关闭试播':'跳过和牌演出'}>
+    data-lotus={name==='九莲宝灯'} data-tier={basePoints>=13?'grand':basePoints>=5?'high':'base'}
+    style={{'--duration':duration+'ms','--stamp-at':stamp+'ms'} as CSSProperties}
+    aria-label={preview?'关闭试播':'跳过和牌演出'}>
     <span className="silk">
       <span className="ink-wave"/>
+      <canvas ref={canvas} aria-hidden="true"/>
       <span className="gold-border"/>
       <span className="silk-legend">
-        <small>{winner}　·　{method}</small>
-        <strong>{name}</strong>
+        <small><span>{winner}</span><b>{method}</b></small>
+        <strong>{[...name].map((char,i)=><span key={i} style={{'--i':i} as CSSProperties}>{char}</span>)}</strong>
         <span className="tally"><i/>+{points} 分<i/></span>
       </span>
     </span>
-    <canvas ref={canvas} aria-hidden="true"/>
     <span className="skip-moment">{preview?'试播 · 点击关闭':'点击跳过'}</span>
   </button>
 }

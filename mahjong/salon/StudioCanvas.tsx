@@ -6,11 +6,11 @@ import {labels} from './intro'
 type Props=Omit<Feed,'config'>&{
   field:RefObject<HTMLElement|null>;studio:Studio;picked:number;order:number[]
 }
-export function StudioCanvas({field,studio,style3d,room,picked,order,intro,sound,motion,release}:Props){
+export function StudioCanvas({field,studio,style3d,room,picked,order,intro,sound,motion,release,present}:Props){
   const output=useRef<HTMLCanvasElement>(null)
   const stage=useRef<Stage|null>(null)
   const {setStatus,config}=studio
-  const latest=useRef<Feed>({room,style3d,config,intro,sound,motion})
+  const latest=useRef<Feed>({room,style3d,config,intro,sound,motion,present})
   const detail=detailFor(config.quality)
   const t=room.table!
   const preparing=studio.status==='off'||studio.status==='loading'
@@ -20,11 +20,14 @@ export function StudioCanvas({field,studio,style3d,room,picked,order,intro,sound
   const positions=order.join('.')
   const commands=t.choices.map(c=>c.kind).join()
   const failure=useRef<()=>void>(()=>{})
-  useLayoutEffect(()=>{latest.current={room,style3d,config,intro,sound,motion,release}})
+  useLayoutEffect(()=>{latest.current={room,style3d,config,intro,sound,motion,release,present}})
   useLayoutEffect(()=>{
     try{stage.current?.paint(latest.current)}catch{failure.current()}
-  },[current,hand,action,picked,positions,commands,t.remaining,t.turn,t.drawn,room.seconds,room.paused,
+  },[current,hand,action,picked,positions,commands,t.remaining,t.turn,t.drawn,room.paused,
     style3d.back,style3d.surface,intro.start,motion,config])
+  useLayoutEffect(()=>{
+    try{stage.current?.tick(latest.current.room)}catch{failure.current()}
+  },[room.seconds])
   useEffect(()=>{
     const root=field.current,el=output.current
     if(!root||!el)return
@@ -57,7 +60,8 @@ export function StudioCanvas({field,studio,style3d,room,picked,order,intro,sound
     ro.observe(root)
     for (const el of root.querySelectorAll('.stage,.dock,.hand'))ro.observe(el)
     window.addEventListener('resize',later)
-    document.addEventListener('visibilitychange',later)
+    const visibility=()=>{if(document.hidden)stage.current?.suspend();else later()}
+    document.addEventListener('visibilitychange',visibility)
     el.addEventListener('webglcontextlost',failed)
     setStatus('loading')
     void import('./stage').then(async ({launch})=>{
@@ -75,7 +79,7 @@ export function StudioCanvas({field,studio,style3d,room,picked,order,intro,sound
       window.clearTimeout(fallbackTimer)
       ro.disconnect()
       window.removeEventListener('resize',later)
-      document.removeEventListener('visibilitychange',later)
+      document.removeEventListener('visibilitychange',visibility)
       el.removeEventListener('webglcontextlost',failed)
       cancelAnimationFrame(frame)
       clear()

@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Icon } from './Art'
 import { venues,type Background,type Venue } from './salon/venues'
 import { StudioControls } from './salon/StudioControls'
+import { RoomVisit } from './salon/RoomVisit'
 import type { Studio } from './salon/preferences'
-import { Victory, spiritFor } from './Ceremony'
+import { VictoryPreview, spiritFor } from './Ceremony'
+import { prepareSpirit } from './spiritArt'
+import { CastEnabled } from './cast'
+import type { TableSound } from './tableSound'
 import { isPortrait } from './protocol'
 import { PortraitShelf, portraitChoice } from './PortraitShelf'
 import bamboo from './art/bamboo.webp'
@@ -77,15 +81,29 @@ function RoomPreview({image}:{image:string}) {
   }}/></i>
 }
 
-export function Gallery({ appearance, onPreview,studio }: { appearance: Appearance; onPreview?:()=>void;studio:Studio }) {
+export function Gallery({ appearance,sound,studio }: { appearance: Appearance;sound:TableSound;studio:Studio }) {
   const {style,update}=appearance
   const [preview,setPreview]=useState(false)
-  return <div className="gallery">
-    <h3>实景包间</h3>
+  const [visit,showRoom]=useState(false)
+  function selectRoom(venue:Venue){
+    const scene=venues[venue].scene
+    update({venue,scene,back:scenes[scene].back})
+    showRoom(false)
+  }
+  const animated=useContext(CastEnabled)
+  useEffect(()=>{
+    if(!animated)return
+    sound.prepareSpirits()
+    void prepareSpirit(spiritFor('九莲宝灯',style.finish))
+  },[style.finish,animated,sound])
+  return <>
+    {visit && <RoomVisit first={style.venue==='illustrated'?'tea':style.venue} select={selectRoom}
+      close={()=>showRoom(false)} studio={studio} surface={style.surface}
+      back={id=>id===style.venue?style.back:scenes[venues[id].scene].back}/>}
+    <div className="gallery" inert={visit}>
+    <h3 className="room-title">实景包间<button type="button" className="text-btn" onClick={()=>showRoom(true)}><Icon name="scene"/>预览包间</button></h3>
     <div className="venues">{(Object.keys(venues) as Venue[]).map(id=>
-      <button type="button" key={id} aria-pressed={style.venue===id} onClick={()=>update({
-        venue:id,scene:venues[id].scene,back:scenes[venues[id].scene].back,
-      })}>
+      <button type="button" key={id} aria-pressed={style.venue===id} onClick={()=>selectRoom(id)}>
         <RoomPreview image={'venues/'+id}/><span>{venues[id].title}</span>
         {style.venue===id && <Icon name="check"/>}
       </button>)}
@@ -115,7 +133,7 @@ export function Gallery({ appearance, onPreview,studio }: { appearance: Appearan
         </button>)}
     </div>
     <div className="gallery-title"><h3>和牌演出</h3>
-      <button type="button" className="text-btn" onClick={()=>{setPreview(true);onPreview?.()}}><Icon name="play"/>试播</button>
+      <button type="button" className="text-btn" onClick={()=>{setPreview(true);sound.play({effect:4})}}><Icon name="play"/>试播</button>
     </div>
     <div className="finish-choice">
       {(Object.keys(flourishes) as Finish[]).map(id=>
@@ -123,8 +141,8 @@ export function Gallery({ appearance, onPreview,studio }: { appearance: Appearan
           <i/>{flourishes[id]}
         </button>)}
     </div>
-    {preview && <Victory spirit={spiritFor('九莲宝灯',style.finish)} name="九莲宝灯" points={72} basePoints={24} winner="掌柜" method="自摸" leave={()=>setPreview(false)} preview/>}
-  </div>
+    {preview && <VictoryPreview finish={style.finish} sound={sound} leave={()=>setPreview(false)}/>}
+  </div></>
 }
 
 export function PortraitPicker({ appearance, close }: { appearance: Appearance; close: () => void }) {

@@ -43,7 +43,7 @@ export class Porcelain {
   private material:MeshStandardMaterial
   private soft:MeshBasicMaterial
   constructor(scene:Scene,atlas:FaceAtlas,detail:Detail) {
-    const g=new RoundedBoxGeometry(1,1.34,.68,detail==='ultra'?3:2,.092)
+    const g=new RoundedBoxGeometry(1,1.34,.68,detail==='ultra'?3:detail==='balanced'?1:2,.092)
     const n=g.attributes.position.count
     // RoundedBoxGeometry lays out the six face patches in +/- X,Y,Z order.
     const surface=new Float32Array(n)
@@ -54,7 +54,7 @@ export class Porcelain {
     // Face ID is per vertex, not per instance.
     g.setAttribute('tilePlane',new Float32BufferAttribute(surface,1))
     g.setAttribute('imprint',this.stamps)
-    this.material=new MeshStandardMaterial({map:texture(atlas.ink),normalMap:texture(atlas.normals,true),
+    this.material=new MeshStandardMaterial({map:texture(atlas.ink),normalMap:atlas.normals?texture(atlas.normals,true):null,
       roughness:.29,metalness:.018,normalScale:new Vector2(.72,.72)})
     this.material.onBeforeCompile=shader=>{
       shader.uniforms.resin=this.band
@@ -69,7 +69,9 @@ export class Porcelain {
           if (tilePlane < -.5) t.y *= -1.;
           if (tilePlane > .5) t *= typeWeight;
           vMapUv = (cell + clamp(t+.5,vec2(.014),vec2(.986))) / vec2(${columns}.,${rows}.);
-          vNormalMapUv=vMapUv;
+          #ifdef USE_NORMALMAP
+            vNormalMapUv=vMapUv;
+          #endif
           porcelain=vec4(position.z,tilePlane,imprint.z,imprint.w);
           float elevation=(instanceMatrix*vec4(position,1.)).z/length(instanceMatrix[0].xyz);
           glaze=vec2(elevation, max(abs(t.x),abs(t.y)));
@@ -99,6 +101,9 @@ export class Porcelain {
         `).replace('#include <emissivemap_fragment>',`
           #include <emissivemap_fragment>
           totalEmissiveRadiance+=vec3(.26,.10,.008)*porcelain.z*max(.1,diffuseColor.r);
+          // A narrow gold rim and warm reflection leave the ink legible.
+          totalEmissiveRadiance+=vec3(1.,.46,.07)*porcelain.w*
+            (.25*diffuseColor.r+.78*smoothstep(.39,.49,glaze.y));
         `)
     }
     g.clearGroups()
@@ -122,7 +127,7 @@ export class Porcelain {
     this.weight.value=surface==='bold'?.91:1
     this.material.roughness=surface==='porcelain'?.18:surface==='bold'?.53:.31
   }
-  add(p:Pose){
+  add(p:Pose,glint=0){
     if(p.size<.1 || this.count>=capacity)return
     const i=this.count++,s=p.size
     tmp.scale.setScalar(s)
@@ -130,7 +135,7 @@ export class Porcelain {
     tmp.rotation.set(p.pitch+(p.back?Math.PI:0),p.roll,p.yaw,'ZXY')
     tmp.updateMatrix()
     this.mesh.setMatrixAt(i,tmp.matrix)
-    this.stamps.setXYZW(i,p.face<0?37:p.face,this.tint,p.emphasis,0)
+    this.stamps.setXYZW(i,p.face<0?37:p.face,this.tint,p.emphasis,p.face<0?0:glint)
     const high=Math.min(3,Math.max(0,p.z/s-.38))
     tmp.position.x+=s*(.038+high*.08)
     tmp.position.y-=s*(.055+high*.065)

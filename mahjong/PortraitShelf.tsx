@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
+import { CastEnabled, castIds, portraitStrip, type PortraitMood } from './cast'
 import { Avatar, Icon } from './Art'
 import { names } from './rules'
 
@@ -17,6 +18,7 @@ export const portraits = [
 ]
 const collections=[
   {label:'全部',ids:[68,69,70,0,1,2,3,...Array.from({length:64},(_,i)=>i+4)]},
+  {label:'动态',ids:castIds},
   {label:'搞笑动物',ids:range(4,16)},
   {label:'吃货',ids:range(20,16)},
   {label:'戏精',ids:range(36,16)},
@@ -25,6 +27,7 @@ const collections=[
   {label:'雀馆',ids:[68,69,70,0,1,2,3]},
 ]
 function range(start:number,n:number) {return Array.from({length:n},(_,i)=>i+start)}
+const samples={idle:'待机',call:'碰杠',win:'胡牌',loss:'放炮'} as const
 
 // Store only a public portrait number. Never put the room identity or nickname here.
 export function portraitChoice(change?:{avatar?:number}) {
@@ -50,18 +53,36 @@ export function portraitChoice(change?:{avatar?:number}) {
 
 export function PortraitShelf({current,pick,reset}:{current?:number;pick:(i:number)=>void;reset?:()=>void}) {
   const [page,select]=useState(0)
+  const [hover,inspect]=useState<number>()
   const list=useRef<HTMLDivElement>(null)
-  const {ids}=collections[page]
+  const enabled=useContext(CastEnabled)
+  const [sample,setSample]=useState<PortraitMood>('idle')
+  const {ids,label}=collections[page]
+  const special=label==='动态'
   const choices=ids.filter(i=>i!==current)
   return <section className="portrait-shelf" aria-label="头像库">
     <div className="portrait-filters">
-      {collections.map(({label},i)=><button type="button" key={label} aria-pressed={page===i}
-        onClick={()=>{select(i);if(list.current) list.current.scrollTop=0}}>{label}</button>)}
+      {collections.map(({label},i)=><button type="button" key={label} aria-label={label} aria-pressed={page===i}
+        onClick={()=>{select(i);inspect(undefined);setSample('idle');if(list.current) list.current.scrollTop=0}}>{label}
+        {label==='动态' && <small aria-hidden="true">{castIds.length}</small>}</button>)}
     </div>
+    {special && (enabled?
+      <div className="mood-selector" role="group" aria-label="表情预览">
+        <span>表情预览</span>
+        {(Object.keys(samples) as PortraitMood[]).map(key=><button type="button" key={key}
+          aria-pressed={key===sample} onClick={()=>setSample(key)}>{samples[key]}</button>)}
+      </div>:
+      <small className="mood-disabled">当前画质或减弱动态设置使用静态头像，仍可选择。</small>)}
     <div ref={list} className="portrait-grid">
       {ids.map(id=><button className="portrait-option" type="button" key={id} aria-label={portraits[id]}
+        onPointerEnter={e=>{if(e.pointerType==='mouse' && !special && portraitStrip(id))inspect(id)}}
+        onPointerLeave={()=>inspect(undefined)}
+        onFocus={()=>{if(!special && portraitStrip(id))inspect(id)}} onBlur={()=>inspect(undefined)}
         aria-pressed={current===id} onClick={()=>pick(id)}>
-        <Avatar seat={id}/><span>{portraits[id]}</span>{id===current && <Icon name="check"/>}
+        <Avatar seat={id} still={!special && hover!==id} mood={sample} preview={!special}/>
+        <span>{portraits[id]}</span>
+        {!special && portraitStrip(id) && <i className="motion-mark" aria-label="动态头像"/>}
+        {id===current && <Icon name="check"/>}
       </button>)}
     </div>
     <footer>

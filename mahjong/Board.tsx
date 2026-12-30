@@ -1,17 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Finish } from './Appearance'
 import callInk from './art/brush-calls.webp'
-import silk from './art/victory-silk.webp'
+import { prepareSpirit, warmAutomatic } from './spiritArt'
 import { LiveWall, supplements } from './LiveWall'
-import { revealMs,type Release } from './salon/moves'
+import { revealMs } from './actionScore'
+import type { Release } from './salon/moves'
 import { useIntro } from './salon/useIntro'
 import { StudioCanvas } from './salon/StudioCanvas'
-import type { Studio } from './salon/preferences'
+import { is3D,type Studio } from './salon/preferences'
 import type { Style3D } from './salon/stage'
 import { useFlights } from './flights'
 import { arrange, useHandGesture } from './handGesture'
 import { Opening, Victory, spiritFor } from './Ceremony'
 import { Avatar, Icon } from './Art'
+import { CastEnabled, reaction } from './cast'
 import { Piece } from './Tiles'
 import { lastHand, nextDealer, roundName, wind, type Move } from './game'
 import type { RoomView } from './protocol'
@@ -48,16 +50,17 @@ interface Props {
 }
 const signed = (value: number) => (value > 0 ? '+' : '') + value
 
-function Profile({ room, seat, interact }: { room: RoomView; seat: number; interact?: (seat:number)=>void }) {
+function Profile({ room, seat, interact, flash }: { room: RoomView; seat: number; interact?: (seat:number)=>void; flash:Flash|null }) {
   const t = room.table!
   const member = room.members[seat]
   const position = wind(t, seat)
+  const portrait=<Avatar seat={member.avatar ?? seat} mood={reaction(t,seat,flash)}/>
   const managed = member.auto || member.status === 'away'
-  return <div className={'profile' + (!t.result && t.turn === seat ? ' active' : '')}>
+  return <div data-player={seat} className={'profile' + (!t.result && t.turn === seat ? ' active' : '')}>
     <div className="portrait">
       {interact && member.status==='online' ? <button className="friend-portrait" aria-label={'与'+member.name+'互动'} onClick={()=>interact(seat)}>
-        <Avatar seat={member.avatar ?? seat}/>
-      </button> : <Avatar seat={member.avatar ?? seat}/>}
+        {portrait}
+      </button> : portrait}
       <b className={position ? '' : 'dealer'}>{winds[position]}</b>
       {managed && <span className="auto-badge" aria-label="电脑托管中">托</span>}
     </div>
@@ -169,7 +172,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack,
     {shape && <WaitStrip waits={analysis?.waits ?? null} seen={seen} picked={picked} hand={hand} mode={room.mode}
       suggested={suggested && !room.code && picked >= 0 && !choices.length}/>}
     <div className="command-row">
-      <Profile room={room} seat={room.you}/>
+      <Profile room={room} seat={room.you} flash={flash}/>
       <div className="prompt" role="status">
         {!canDiscard && !t.offer && last?.kind === '打' && <span className="previous">{room.members[last.seat].name} 打出 {tileName(last.tile)}</span>}
         {highlight !== undefined && <span className="last-tile"><Piece f={highlight}/></span>}
@@ -216,7 +219,7 @@ function Hand({ room, busy, act, options, picked, select, mark, flash, takeBack,
   </section>
 }
 
-function Result({ room, next, busy, leave, review, ready, report, finish, fresh }: Props & {fresh:boolean}) {
+function Result({ room, sound, next, busy, leave, review, ready, report, finish, fresh }: Props & {fresh:boolean}) {
   const [dismissed,dismiss]=useState(false)
   // The accessible board has no physical reveal delay. Its committed win
   // cue may arrive one layout pass after the result first mounted.
@@ -234,7 +237,7 @@ function Result({ room, next, busy, leave, review, ready, report, finish, fresh 
   const moment=!!(showIntro && !dismissed && name && winner!==null)
   return <div className="result-layer" data-figure={figure} data-draw={!win}>
     {moment && winner!==null && name && <Victory spirit={figure} name={name} winner={label(winner)} method={method==='点炮'?'接炮胡':method}
-      points={delta[winner]} basePoints={win.points} leave={()=>dismiss(true)}/>}
+      points={delta[winner]} basePoints={win.points} sound={sound} leave={()=>dismiss(true)}/>}
     <section className="panel result" role="dialog" aria-label="本局结算" inert={moment}>
       {win && <span className="win-seal" aria-hidden="true">胡</span>}
       <p className="eyebrow">{roundName(t)} · {last ? '全桌结算' : '本局结算'}{t.series && (t.series.limit===0?' · 自由局':' · '+t.series.number+'/'+t.series.limit+' 把')}
@@ -257,7 +260,7 @@ function Result({ room, next, busy, leave, review, ready, report, finish, fresh 
       <table><thead><tr><th>玩家</th><th>本局</th><th>累计</th></tr></thead>
         <tbody>{seats.slice().sort((a, b) => t.points[b] - t.points[a]).map(i => <tr key={i} data-seat={i} data-winner={i===winner}>
           <td><span className="result-player">
-            <Avatar seat={room.members[i].avatar}/><span className="result-name">{label(i)}</span>
+            <Avatar seat={room.members[i].avatar} mood={reaction(t,i)}/><span className="result-name">{label(i)}</span>
             {i===successor && <small className="next-dealer" title="下一把的庄家">{i===t.dealer?'连庄':'接庄'}</small>}
           </span></td>
           <td className={delta[i] > 0 ? 'positive' : ''}>{signed(delta[i])}</td><td>{signed(t.points[i])}</td>
@@ -281,20 +284,26 @@ export function Board(props: Props) {
   const [custom,arrangeHand]=useState<{id:string;tiles:number[]}>()
   const order=custom?.id===t.handId?custom.tiles:[]
   const intro=useIntro(room,props.studio,options.motion,props.present)
-  const live=props.studio.status==='hd' || props.studio.status==='ultra'
-  const flash = useCues(room, sound, options.motion,intro.handled,live)
+  const live=is3D(props.studio.status)
+  const {flash,present} = useCues(room, sound, options.motion,intro.handled,live)
   const field=useRef<HTMLElement>(null)
+  const animated=useContext(CastEnabled)
+  const primary=t.result?.win?.parts[0]?.name
+  const theme=primary?spiritFor(primary,props.finish):props.finish
   useEffect(()=>{
-    // Warm only the two illustrated cues on entering a live hand. A cold
-    // network should never postpone the discard buttons or the result.
-    if(!options.motion || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    for (const src of [callInk,silk]){
-      const img=new Image()
-      img.fetchPriority='low'
-      img.src=src
-      void img.decode().catch(()=>{})
-    }
-  },[options.motion])
+    if(!options.motion || matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const img=new Image()
+    img.fetchPriority='low'
+    img.src=callInk
+    void img.decode().catch(()=>{})
+    if(animated)sound.prepareSpirits()
+  },[animated,options.motion,sound])
+  const inProgress=t.history.length>0 && !t.result
+  useEffect(()=>{
+    if(!animated)return
+    if(theme!=='automatic')void prepareSpirit(theme)
+    else if(inProgress)return warmAutomatic()
+  },[animated,theme,inProgress])
   const release=useRef<Release|undefined>(undefined)
   const end=useRef(t.result)
   const [revealing,showTiles]=useState(false)
@@ -327,7 +336,7 @@ export function Board(props: Props) {
         <path fill="currentColor" stroke="none" d="M16 12l7 -6 -7 -5 -6 5Zm46 28q13 -9 25 -3 -13 5 -25 3M32 53q4 14 0 20 -9 -10 0 -20"/>
       </svg>)}
     </div>
-    <StudioCanvas release={release.current} motion={options.motion} intro={intro} sound={sound} field={field} room={room} studio={props.studio} style3d={props.style3d} picked={picked} order={order}/>
+    <StudioCanvas present={present} release={release.current} motion={options.motion} intro={intro} sound={sound} field={field} room={room} studio={props.studio} style3d={props.style3d} picked={picked} order={order}/>
     <section className="stage">
       <LiveWall tail={supplements(t.history)} remaining={t.remaining} dice={t.dice} dealer={t.dealer} you={you}/>
       <Center t={t} you={you} seconds={room.seconds}/>
@@ -338,7 +347,7 @@ export function Board(props: Props) {
         const claimant = action && action.kind !== '打' && action.seat === seat
         return <div className={'side side-' + pos} key={pos} data-claim={claimant}>
           {pos !== 0 && <>
-            <Profile room={room} seat={seat} interact={props.interact}/>
+            <Profile room={room} seat={seat} interact={props.interact} flash={flash}/>
             <div className="rack" aria-label={room.members[seat].name + '的牌'}>
               <Sets melds={p.melds} mark={mark}/>
               {p.hand.map((f, i) => <span key={i} data-drawing={flash?.draw === seat && drawn && i === p.hand.length - 1}
@@ -359,10 +368,11 @@ export function Board(props: Props) {
         </div>
       })}
       {flash && action && !t.result && <div key={flash.id} role="status" data-side={(action.seat-you+4)%4}
+        data-kind={action.kind} style={{'--impact':flash.score.impact+'ms'} as CSSProperties}
         className={'cue' + (action.kind === '打' ? ' thrown' : ' claimed')}>
         <span className="cue-from">{flash.from !== undefined && winds[wind(t, flash.from)] + ' → '}{winds[wind(t, action.seat)]}家</span>
+        {action.kind.endsWith('杠') && <i aria-hidden="true" className="claim-type">{action.kind[0]}</i>}
         <strong data-call={action.kind}>{action.kind}</strong>
-        {action.kind.endsWith('杠') && <i className="claim-type">{action.kind[0]}</i>}
         {action.tile >= 0 && <Piece f={action.tile}/>}
       </div>}
     </section>

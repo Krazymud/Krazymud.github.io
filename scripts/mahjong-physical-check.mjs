@@ -113,7 +113,7 @@ try {
   await example.waitForTimeout(330)
   assert.equal(await frameCount(),frames,'An idle practice table must stop drawing frames')
   await example.close()
-  const p=await page(844,390,'hd','fast')
+  const p=await page(844,390,process.argv.includes('--balanced')?'balanced':'hd','fast')
   const images=new Set()
   p.on('request',r=>{if(r.resourceType()==='image')images.add(r.url().split('/').pop())})
   for(const [i,name] of hands.entries()){

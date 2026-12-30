@@ -56,7 +56,8 @@ export function rollBowl(output:HTMLCanvasElement,lost:()=>void){
   const gl=output.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'low-power'})
   if(!gl)return null
   const renderer=new WebGLRenderer({canvas:output,context:gl,alpha:true,antialias:true})
-  renderer.setSize(576,576,false)
+  const side=Math.min(576,Math.max(320,Math.ceil((output.clientWidth||288)*Math.min(2,devicePixelRatio))))
+  renderer.setSize(side,side,false)
   renderer.setClearColor(0,0)
   const scene=new Scene(),cup=new Group(),camera=new PerspectiveCamera()
   alignCamera(camera,7.15,7.15)
@@ -79,7 +80,7 @@ export function rollBowl(output:HTMLCanvasElement,lost:()=>void){
     band.position.z=z
     cup.add(band)
   }
-  const dice=diePair()
+  const dice=diePair(side<470?28:44)
   cup.add(dice.group)
   const fade=canvas(96,96)
   const shade=fade.createRadialGradient(48,48,3,48,48,48)

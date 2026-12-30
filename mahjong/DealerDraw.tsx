@@ -109,7 +109,29 @@ function useDrawClock(draw:DealerView,animated:boolean){
   return {zero,elapsed}
 }
 
-export function DealerDraw({room,client,motion,physical,vibrate,sound}:Props) {
+// Keep the already drawn results panel alive through the room's
+// first WebGL submission. Never copy a live game or delay its clock.
+export function DealerScene({transition,...props}:Props & {transition:boolean}){
+  const {room}=props
+  const [saved,save]=useState<RoomView|null>(null)
+  const inDraw=!!room.draw
+  const canHold=transition && props.motion && props.physical && !room.watching &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  useLayoutEffect(()=>{
+    if(inDraw && canHold)save(room)
+    else if(!canHold || !room.table || room.table.history.length || room.table.result)save(null)
+  },[inDraw,canHold,room])
+  const closing=!inDraw && !!saved && canHold && !!room.table && !room.table.history.length && !room.table.result
+  useEffect(()=>{
+    if(!closing)return
+    const timer=window.setTimeout(()=>save(null),5200)
+    return ()=>clearTimeout(timer)
+  },[closing])
+  if(!inDraw && !closing)return null
+  return <DealerDraw {...props} room={inDraw?room:saved!} leaving={closing} finish={()=>save(null)}/>
+}
+
+function DealerDraw({room,client,motion,physical,vibrate,sound,leaving,finish}:Props & {leaving:boolean;finish:()=>void}) {
   const draw=room.draw!
   const {members,you}=room
   const [held,hold]=useState(false)
@@ -166,6 +188,8 @@ export function DealerDraw({room,client,motion,physical,vibrate,sound}:Props) {
   const activeRound=draw.round===1?'两骰相加，最高点坐庄 · 同为最高点时加摇'
     :'第 '+draw.round+' 轮 · 上轮同为 '+draw.tiedAt+' 点的玩家重新摇骰'
   return <main className="dealer-screen" data-round={draw.round} data-animated={animated}
+    inert={leaving} data-leaving={leaving}
+    onAnimationEnd={e=>{if(leaving && e.animationName==='tea-curtain' && e.currentTarget===e.target)finish()}}
     data-finished={winner!==undefined} data-tied={tied}>
     <section className="dealer-mat" aria-label="开桌定庄">
       <header className="dealer-head">

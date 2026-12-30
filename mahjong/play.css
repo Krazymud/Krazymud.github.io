@@ -97,7 +97,6 @@
   background: linear-gradient(90deg,transparent,#ffd98d);
 }
 .cue.claimed::after { right: auto; left: 100%; transform: rotate(180deg) }
-.side[data-claim=true] .set:last-child { animation: reveal-set .32s ease both }
 .side[data-claim=true] .portrait { box-shadow: 0 0 0 3px #ffdb81,0 0 24px #fecb7b9c }
 .river .recent { animation: none }
 .river [data-dropping=true].recent { animation: land-tile .245s cubic-bezier(.15,.68,.26,1) both }
@@ -118,7 +117,6 @@
   from { transform: translate(38%,-45%) rotate(6deg); opacity: .35 }
   to { transform: none; opacity: 1 }
 }
-@keyframes reveal-set { from { transform: translateY(-25%); filter: brightness(1.7) } }
 @keyframes cue-rise {
   0% { opacity: 0; transform: translate(-50%,-34%) scale(.94) }
   15%,80% { opacity: 1; transform: translate(-50%,-50%) }

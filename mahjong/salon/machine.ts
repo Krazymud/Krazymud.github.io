@@ -63,7 +63,7 @@ function controlPanel(){
   return {hud,refresh,map}
 }
 
-export function machine(scene:Scene) {
+export function machine(scene:Scene,balanced=false) {
   const root=new Group(),head=new Group(),assembly=new Group()
   root.add(head);head.add(assembly);scene.add(root)
   const brass=alloy('#d4a458',.72,.23),steel=alloy('#65747a',.66,.32),ink=alloy('#101e23',.22,.32)
@@ -97,7 +97,7 @@ export function machine(scene:Scene) {
   assembly.add(dome)
   const gleam=new Mesh(new TorusGeometry(1.57,.027,6,34,1.26),new MeshBasicMaterial({color:0xfaffff,transparent:true,opacity:.58}))
   gleam.position.z=1.43;gleam.rotation.z=1.3;gleam.renderOrder=4;assembly.add(gleam)
-  const dice=diePair()
+  const dice=diePair(balanced?24:44)
   assembly.add(dice.group)
   dice.group.scale.setScalar(.70)
   dice.group.position.z=.42
@@ -146,7 +146,7 @@ export function machine(scene:Scene) {
   }
   return {
     layout,
-    animate(shot:Shot,room:RoomView,t:number) {
+    animate(shot:Shot,room:RoomView|null,t:number) {
       if(shot.id!==prev){
         dice.set(shot.id,shot.dice)
         prev=shot.id
@@ -156,9 +156,9 @@ export function machine(scene:Scene) {
         c.textBaseline='middle';c.textAlign='center';c.font='bold 38px KaiTi,serif'
         for(let n=0;n<4;n++){
           const a=Math.PI/2-n*Math.PI/2
-          const seat=(n+room.you)%4
+          const seat=(n+shot.you)%4
           c.fillStyle=seat===shot.dealer?'#39220b':'#ffedbe'
-          c.fillText(winds[wind(room.table!,seat)],Math.cos(a)*192,Math.sin(a)*192)
+          c.fillText(winds[wind(shot,seat)],Math.cos(a)*192,Math.sin(a)*192)
           c.strokeStyle='#cfac61';c.lineWidth=3;c.beginPath();c.arc(0,0,222,a-.47,a+.47);c.stroke()
           for(let tick=-4;tick<=4;tick++){
             const th=a+tick*.046
@@ -172,11 +172,11 @@ export function machine(scene:Scene) {
       }
       const {door,opening,rolling}=machineTime(t)
       head.position.z=(1-opening)*2.5
-      dice.place(rolling,room.you)
+      dice.place(rolling,shot.you)
       const live=t>.626
       panel.hud.visible=live
       assembly.visible=t<.647
-      if(live){
+      if(live && room){
         panel.refresh(room)
         panel.hud.material.opacity=ease((t-.626)/.021)
         panel.hud.position.z=.321

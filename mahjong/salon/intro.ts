@@ -6,7 +6,112 @@ import { seatAxis,stackTile } from './layout'
 export const labels=['升盘','收牌','洗牌','升牌','掷开门骰','确定牌口','抓牌','理牌'] as const
 export const beats=[0,.061,.184,.264,.383,.59,.644,.938]
 export function phaseAt(u:number){return Math.max(0,beats.findLastIndex(t=>u>=t))}
-export interface Shot {id:string;dice:[number,number];dealer:number;you:number;duration:number;arrival?:number[]}
+export interface Shot {id:string;dice:[number,number];dealer:number;you:number;duration:number;arrival?:number[];tea?:boolean}
+
+interface Collect {
+  r0:number;rimR:number;rTarget:number;thetaRim:number;swirl:number
+  tStart:number;tRim:number;tEnd:number;s1:number
+  yawDrift:number;yawDrop:number;maxTilt:number;zExtra:number
+}
+
+// Machine aperture in machine.ts is r=3.13 with a brass ring at r=3.12±.06.
+// Keep tiles flat on the felt until their centre crosses the inner rim chord
+// (r=3.05, where hypot(3.05,.67)<3.13), then tip nose-first into the well
+// outside the r=.68 central pillar and finish before the lid lowers at u=.204.
+const HOLE_RIM=3.05,T_RIM_FIRST=.068,T_RIM_LAST=.186
+
+function teaCollect(view:View,items:{prior:Pose;rank:number}[]):Collect[] {
+  const unit=view.unit
+  const meta=items.map(({prior:p,rank})=>{
+    const dx=p.x,dy=p.y-view.cy
+    const r0=Math.hypot(dx,dy)
+    const theta0=r0>1e-4?Math.atan2(dy,dx):(rank*2.399963)%(Math.PI*2)
+    const dist=Math.max(0,r0/unit-HOLE_RIM)
+    const swirl=.017*dist
+    const thetaRim=theta0+swirl
+    const zExtra=Math.max(0,p.z-rest(p.pitch,p.roll)*p.size)
+    const score=r0/unit-(zExtra/unit)*.9+.42*Math.sin(thetaRim*2+.6)
+    return {p,rank,r0,dist,swirl,thetaRim,zExtra,score}
+  })
+  const order=[...meta].sort((a,b)=>a.score-b.score||a.rank-b.rank)
+  const scheduled:{thetaRim:number;dist:number;t:number}[]=[]
+  const rawRim=new Map<number,number>()
+  const step=.014,arcClear=1.56
+  for(const it of order){
+    let t=T_RIM_FIRST+.0052*it.dist+.0022*Math.sin(it.thetaRim*2+.6)
+    for(const prev of scheduled){
+      const dTheta=Math.abs(Math.atan2(Math.sin(it.thetaRim-prev.thetaRim),Math.cos(it.thetaRim-prev.thetaRim)))
+      const arc=dTheta*HOLE_RIM
+      if(arc<arcClear){
+        const need=prev.t+step*(.42+.58*Math.sqrt(1-arc/arcClear))
+        if(need>t)t=need
+      }
+      if(dTheta<.28 && it.dist>prev.dist){
+        const needStart=prev.t-.0033*prev.dist+.0033*it.dist+.0038
+        if(needStart>t)t=needStart
+      }
+    }
+    rawRim.set(it.rank,t)
+    scheduled.push({thetaRim:it.thetaRim,dist:it.dist,t})
+  }
+  const values=[...rawRim.values()]
+  const minR=Math.min(...values),maxR=Math.max(...values)
+  const span=maxR-minR
+  const scale=span>1e-5?(T_RIM_LAST-T_RIM_FIRST)/span:1
+  return meta.map(it=>{
+    const tRim=span>1e-5?T_RIM_FIRST+(rawRim.get(it.rank)!-minR)*scale:T_RIM_FIRST
+    const dDrop=.0145+.0018*(((it.rank*7)%5)/4)
+    const rawSlide=.012+.0033*it.dist
+    const dSlide=Math.max(.011,Math.min(tRim-.048,rawSlide*scale))
+    const tStart=tRim-dSlide
+    const rimR=Math.min(it.r0,HOLE_RIM*unit)
+    const rTarget=Math.min(rimR,(1.76+.30*(((it.rank*13)%11)/10))*unit)
+    const vDrop0=2*Math.max(0,rimR-rTarget)/dDrop
+    const s1=it.dist>.05?Math.max(.85,Math.min(2,vDrop0*dSlide/(it.r0-rimR))):1.5
+    return {
+      r0:it.r0,rimR,rTarget,thetaRim:it.thetaRim,swirl:it.swirl,
+      tStart,tRim,tEnd:tRim+dDrop,s1,
+      yawDrift:it.swirl+Math.sin(it.rank*2.7)*.22,
+      yawDrop:Math.sin(it.rank*5.1)*.14,
+      maxTilt:1.05+.17*(((it.rank*17)%7)/6),
+      zExtra:it.zExtra,
+    }
+  })
+}
+
+function teaPose(view:View,p:Pose,c:Collect,u:number):Pose|null {
+  if(u>=c.tEnd)return null
+  if(u<=c.tStart)return p
+  const unit=view.unit
+  if(u<=c.tRim){
+    const f=clamp((u-c.tStart)/(c.tRim-c.tStart))
+    const g=f*f*((3-c.s1)+(c.s1-2)*f)
+    const r=lerp(c.r0,c.rimR,g)
+    const theta=c.thetaRim-c.swirl*(1-g)
+    const size=lerp(p.size,unit,ease(f/.5))
+    const flat=ease(f/.42)
+    const pitch=lerp(p.pitch,0,flat),roll=lerp(p.roll,0,flat)
+    const z=rest(pitch,roll)*size+c.zExtra*(1-ease(f/.48))
+    return {
+      ...p,x:Math.cos(theta)*r,y:view.cy+Math.sin(theta)*r,z,size,pitch,roll,
+      yaw:p.yaw+c.yawDrift*g,emphasis:p.emphasis*(1-ease(f*4)),
+    }
+  }
+  const q=clamp((u-c.tRim)/(c.tEnd-c.tRim))
+  const h=1-(1-q)*(1-q)
+  const r=lerp(c.rimR,c.rTarget,h)
+  const theta=c.thetaRim+.032*h
+  const yaw=p.yaw+c.yawDrift+c.yawDrop*q
+  const alpha=ease(q/.55)*c.maxTilt
+  const sinA=Math.sin(alpha),cosA=Math.cos(alpha)
+  const s=p.back?-1:1
+  const roll=Math.asin(Math.max(-.999,Math.min(.999,s*sinA*-Math.cos(theta-yaw))))
+  const pitch=Math.atan2(sinA*Math.sin(theta-yaw),cosA)
+  return {
+    ...p,x:Math.cos(theta)*r,y:view.cy+Math.sin(theta)*r,
+    z:unit*(.34-1.52*q*q*q),size:unit,pitch,roll,yaw,emphasis:0,
+  }
+}
 
 // Build a deterministic choreography from *public* locations and the local
 // hand only. The closed pieces never contain an opponent's hidden face.
@@ -47,7 +152,7 @@ export function scattered(v:View,id:string){
 export function choreography(view:View,shot:Shot,previous?:View) {
   const scatteredTiles=previous?.pieces.length===136?[]:scattered(view,shot.id)
   const first=breakIndex(shot.dealer,shot.dice)
-  const all: {source:Pose;dest?:Pose;prior:Pose;rank:number;batch:number;spot:number}[]=[]
+  const all: {source:Pose;dest?:Pose;prior:Pose;rank:number;batch:number;spot:number;collect?:Collect}[]=[]
   const hands=Array.from({length:4},(_,seat)=>view.pieces.filter(p=>p.place==='hand'&&p.seat===seat))
   for(let side=0;side<4;side++)for(let pile=0;pile<17;pile++)for(let level=0;level<2;level++) {
     const source=stackTile(view,side,pile,level)
@@ -58,6 +163,10 @@ export function choreography(view:View,shot:Shot,previous?:View) {
       ...source,...scatteredTiles[rank],z:view.unit*.34,back:true,
     }
     all.push({source,dest:rank<53?hands[seat][slot]:undefined,prior,rank,batch,spot})
+  }
+  if(shot.tea){
+    const schedule=teaCollect(view,all)
+    for(let i=0;i<all.length;i++)all[i].collect=schedule[i]
   }
   return all
 }
@@ -74,7 +183,12 @@ export function machineTime(u:number) {
 export function assemble(view:View,plan:ReturnType<typeof choreography>,u:number,put:(piece:Pose)=>void) {
   const unit=view.unit
   if(u<.204){
-    for(const {prior:p,rank} of plan) {
+    for(const {prior:p,rank,collect} of plan) {
+      if(collect){
+        const pose=teaPose(view,p,collect,u)
+        if(pose)put(pose)
+        continue
+      }
       const r=Math.hypot(p.x,p.y-view.cy)
       const travel=clamp(r/(unit*20))
       const start=.051+.047*travel+.006*Math.sin(rank*8)

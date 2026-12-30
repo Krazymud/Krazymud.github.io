@@ -28,24 +28,6 @@
 .signal-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px }
 .signal-grid button { display: grid; justify-items: center; font-size: 13px; gap: 2px; border-radius: 9px; padding: 4px 0 }
 .signal-grid button:hover,.signal-grid button:focus-visible { background: #ffe39a21 }
-.stamp { width: 46px; aspect-ratio: 1; filter: drop-shadow(0 2px 2px #0003) }
-.floating-signal {
-  position: absolute; z-index: 5; left: var(--x); top: var(--y); transform: translate(-50%,-50%);
-  text-align: center; display: grid; justify-items: center; gap: 3px; pointer-events: none;
-  animation: send-token 2.25s both cubic-bezier(.2,.65,.2,1);
-}
-.floating-signal .stamp { width: clamp(38px,7cqw,76px); filter: drop-shadow(0 3px 6px #0006) }
-.floating-signal span {
-  background: var(--night); border-radius: 9px; color: #ffe6ae; padding: 4px 10px;
-  border: 1px solid var(--gold); font-size: 13px; white-space: nowrap;
-}
-@keyframes send-token {
-  0% { opacity: 0; left:var(--sx); top:var(--sy); transform: translate(-50%,-50%) scale(.5) }
-  10% { opacity: 1; left:var(--sx); top:var(--sy); transform: translate(-50%,-50%) scale(1) }
-  21% { transform: translate(-50%,-75%) scale(1.12) rotate(-7deg) }
-  37%,84% { left:var(--x); top:var(--y); opacity: 1; transform: translate(-50%,-50%) scale(1) }
-  100% { opacity: 0; transform: translate(-50%,-65%) scale(.95) }
-}
 .edit-name { color: var(--gold); font: inherit; max-width: 100%; min-width: 0; justify-content: center }
 .edit-name span { color: #fcd380; font-size: 15px }
 .edit-profile { display: grid; gap: 15px }
@@ -53,7 +35,28 @@
 .edit-profile input:focus { border-color: var(--gold) }
 .edit-profile p { color: #f5c991; font-size: 13px }
 .device[data-keyboard] .edit-profile .portrait-shelf { display: none }
-
+.stamp {
+  display:block;width:46px;aspect-ratio:1;background-size:300% 200%;
+  background-repeat:no-repeat;filter:drop-shadow(0 3px 3px #08041155)
+}
+.floating-signal {
+  position:absolute;z-index:5;transform:translate(-50%,-50%);
+  width:var(--gift-size);height:var(--gift-size);text-align:center;
+  pointer-events:none;user-select:none;display:grid;place-items:center
+}
+.floating-signal>* {pointer-events:none}
+.floating-signal canvas {
+  display:none;position:absolute;width:235%;height:235%;left:-67.5%;top:-67.5%;
+  filter:drop-shadow(0 3px 4px #10081169)
+}
+.floating-signal[data-painted=true] canvas {display:block}
+.floating-signal[data-painted=true] .stamp {visibility:hidden}
+.floating-signal .stamp {width:86%}
+.floating-signal>span {
+  position:absolute;left:50%;top:103%;transform:translateX(-50%);border-radius:9px;
+  background:var(--night);color:#ffe6ae;padding:4px 10px;
+  border:1px solid var(--gold);font-size:13px;white-space:nowrap;
+}
 @container device (max-height: 600px) and (orientation: landscape) {
   .app.playing .top nav { gap: clamp(5px,1.3cqw,13px) }
   .app .top .social-toggle { width: 25px }
@@ -73,7 +76,6 @@
   .signal-grid { gap: 3px }
   .signal-grid button { padding-block: 3px; font-size: 12px; gap: 0 }
   .signal-grid .stamp { width: clamp(28px,9.6cqh,42px) }
-  .floating-signal .stamp { width: clamp(30px,13cqh,55px) }
   .floating-signal span { font-size: 11px; padding: 2px 5px }
   .edit-profile { gap: 8px }
   .edit-profile .avatar { width: min(18cqh,84px) }

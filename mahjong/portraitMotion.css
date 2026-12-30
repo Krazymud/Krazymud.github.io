@@ -1,0 +1,536 @@
+/* Animated portrait strip & per-character procedural rim accents.
+ * Strictly internal to `.avatar` (position:relative; overflow:hidden).
+ * Never intercepts pointer events, never distorts or shakes the portrait art.
+ */
+
+.pm,
+.pm * {
+  pointer-events: none;
+  user-select: none;
+}
+
+.pm {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: inherit;
+  contain: layout style paint;
+  container-type: inline-size;
+}
+
+.pm-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background-repeat: no-repeat;
+  background-size: 400% 100%;
+  background-position: 0% 50%;
+  opacity: 1;
+}
+
+.pm[data-frame="1"] .pm-art {
+  background-position: calc(100% / 3) 50%;
+}
+
+.pm[data-frame="2"] .pm-art {
+  background-position: calc(200% / 3) 50%;
+}
+
+.pm[data-frame="3"] .pm-art {
+  background-position: 100% 50%;
+}
+
+.pm[data-active="true"] .pm-art[data-instant="false"] {
+  animation: pm-reveal 160ms ease-out;
+}
+
+.pm-fx {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Pause all decorative motion immediately when offscreen or tab is hidden. */
+.pm:not([data-active="true"]) .pm-fx,
+.pm:not([data-active="true"]) .pm-fx * {
+  animation-play-state: paused !important;
+}
+
+/* At ultra-compact avatar sizes (<=28px), keep only primary readable motifs. */
+@container (max-width: 28px) {
+  .pm-minor {
+    display: none;
+  }
+}
+
+/* ---------- Shared call (碰/杠) surprise gold stars ---------- */
+.pm-call-ring {
+  opacity: 0;
+  animation: pm-ring-flash 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pm-call-star {
+  opacity: 0;
+  animation: pm-star-burst 820ms cubic-bezier(0.18, 0.9, 0.28, 1) forwards;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Duck (id 4 · 熬夜鸭) ---------- */
+.pm-duck-moon {
+  opacity: 0.78;
+  animation: pm-drowsy-sway 4.4s ease-in-out infinite;
+}
+
+.pm[data-mood="win"] .pm-duck-moon {
+  opacity: 1;
+  animation: pm-star-glow 1.5s ease-in-out infinite;
+}
+
+.pm-duck-star {
+  opacity: 0.6;
+  animation: pm-twinkle-soft 3.1s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm-duck-drop {
+  opacity: 0;
+}
+
+.pm[data-phase="quirk"] .pm-duck-drop-quirk {
+  animation: pm-tear-slip 860ms ease-in forwards;
+}
+
+.pm-duck-drop-loss {
+  opacity: 0;
+  animation: pm-tear-cascade 1.55s ease-in infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Boss Capybara (id 5 · 豚总) ---------- */
+.pm-boss-steam {
+  opacity: 0;
+  animation: pm-steam-rise 4.2s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-boss-steam {
+  animation-duration: 2.8s;
+}
+
+.pm-boss-steam-loss {
+  opacity: 0;
+  animation: pm-steam-droop 2.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm-boss-halo {
+  opacity: 0;
+}
+
+.pm[data-phase="quirk"] .pm-boss-halo {
+  animation: pm-halo-breathe 920ms ease-out forwards;
+}
+
+.pm[data-mood="win"] .pm-boss-halo {
+  animation: pm-halo-zen 2.1s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm-boss-glint {
+  opacity: 0;
+  animation: pm-glint-pop 760ms ease-out forwards;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Shiba (id 6 · 柴不服) ---------- */
+.pm-shiba-puff {
+  opacity: 0;
+}
+
+.pm[data-mood="idle"][data-phase="rest"] .pm-shiba-puff-main {
+  animation: pm-puff-soft 4.2s ease-out infinite;
+}
+
+.pm[data-phase="quirk"] .pm-shiba-puff,
+.pm[data-mood="call"] .pm-shiba-puff {
+  animation: pm-puff-snappy 720ms ease-out forwards;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-shiba-puff {
+  animation: pm-puff-soft 2.2s ease-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="loss"] .pm-shiba-puff {
+  animation: pm-puff-snappy 1.15s ease-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm-shiba-anger {
+  opacity: 0;
+  animation: pm-anger-throb 960ms ease-in-out infinite;
+}
+
+.pm-shiba-smug {
+  opacity: 0;
+  animation: pm-twinkle-crisp 1.5s ease-in-out infinite;
+}
+
+/* ---------- Panda (id 7 · 笑到打滚) ---------- */
+.pm-panda-leaf {
+  opacity: 0.85;
+  animation: pm-leaf-sway 3.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-panda-leaf {
+  animation: pm-leaf-dance 1.9s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm-panda-leaf-fall {
+  opacity: 0;
+  animation: pm-leaf-tumble 2.4s ease-in-out infinite;
+}
+
+.pm-panda-tear {
+  opacity: 0;
+}
+
+.pm[data-phase="quirk"] .pm-panda-tear {
+  animation: pm-happy-tear 800ms ease-out forwards;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-panda-tear {
+  animation: pm-happy-tear 1.35s ease-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Pufferfish (id 9 · 一碰就炸) ---------- */
+.pm-puffer-bubble {
+  opacity: 0;
+  animation: pm-bubble-float 3.4s ease-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-puffer-bubble,
+.pm[data-mood="loss"] .pm-puffer-bubble {
+  animation-duration: 1.75s;
+}
+
+.pm-puffer-shock {
+  opacity: 0;
+}
+
+.pm[data-mood="call"] .pm-puffer-shock {
+  animation: pm-shock-pop 680ms ease-out forwards;
+}
+
+.pm[data-mood="loss"] .pm-puffer-shock {
+  animation: pm-shock-pulse 1.05s ease-in-out infinite;
+}
+
+/* ---------- Chili (id 23 · 辣翻天) ---------- */
+.pm-chili-ember {
+  opacity: 0;
+  animation: pm-ember-rise 2.9s ease-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-phase="quirk"] .pm-chili-ember,
+.pm[data-mood="call"] .pm-chili-ember {
+  animation: pm-ember-burst 760ms ease-out forwards;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-chili-ember {
+  animation-duration: 1.65s;
+}
+
+.pm-chili-smoke {
+  opacity: 0;
+  animation: pm-smoke-billow 2.2s ease-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Dice King (id 32 · 骰子大王) ---------- */
+.pm-dice-glint {
+  opacity: 0.2;
+  animation: pm-twinkle-crisp 2.8s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-dice-glint {
+  animation-duration: 1.45s;
+}
+
+.pm[data-phase="quirk"] .pm-dice-crown,
+.pm[data-mood="call"] .pm-dice-crown {
+  animation: pm-glint-pop 740ms ease-out forwards;
+}
+
+.pm-dice-arc {
+  stroke-dasharray: 24 90;
+  stroke-dashoffset: 32;
+  opacity: 0;
+}
+
+.pm[data-phase="quirk"] .pm-dice-arc {
+  animation: pm-arc-sweep 760ms ease-out forwards;
+}
+
+.pm[data-mood="win"] .pm-dice-arc {
+  animation: pm-arc-sweep 1.85s ease-in-out infinite;
+}
+
+.pm-dice-dizzy {
+  opacity: 0.85;
+  animation: pm-dizzy-orbit 1.9s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Granny (id 36 · 卷王奶奶) ---------- */
+.pm-granny-lens {
+  opacity: 0;
+}
+
+.pm[data-mood="idle"][data-phase="rest"] .pm-granny-lens-main {
+  animation: pm-twinkle-soft 4.4s ease-in-out infinite;
+}
+
+.pm[data-phase="quirk"] .pm-granny-lens,
+.pm[data-mood="call"] .pm-granny-lens {
+  animation: pm-lens-flash 780ms ease-out forwards;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-granny-lens {
+  animation: pm-twinkle-crisp 1.55s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm-granny-petal {
+  opacity: 0;
+  animation: pm-petal-drift 3.8s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+.pm[data-mood="win"] .pm-granny-petal {
+  animation-duration: 2.1s;
+}
+
+.pm-granny-petal-loss {
+  opacity: 0;
+  animation: pm-leaf-tumble 2.4s ease-in-out infinite;
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes pm-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pm-ring-flash {
+  0% { opacity: 0; stroke-dashoffset: 48; }
+  28% { opacity: 0.82; }
+  100% { opacity: 0; stroke-dashoffset: -48; }
+}
+
+@keyframes pm-star-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.32) rotate(-28deg); }
+  24% { opacity: 1; transform: translate(calc(var(--tx, 0px) * 0.65), calc(var(--ty, 0px) * 0.65)) scale(1.12) rotate(12deg); }
+  68% { opacity: 0.92; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(0.95) rotate(36deg); }
+  100% { opacity: 0; transform: translate(calc(var(--tx, 0px) * 1.2), calc(var(--ty, 0px) * 1.2)) scale(0.38) rotate(56deg); }
+}
+
+@keyframes pm-drowsy-sway {
+  0%, 100% { opacity: 0.62; transform: translate(0, 0) rotate(-7deg); }
+  50% { opacity: 0.92; transform: translate(0, -1.6px) rotate(6deg); }
+}
+
+@keyframes pm-star-glow {
+  0%, 100% { opacity: 0.78; transform: scale(0.94) rotate(-4deg); }
+  50% { opacity: 1; transform: scale(1.1) rotate(8deg); }
+}
+
+@keyframes pm-twinkle-soft {
+  0%, 100% { opacity: 0.12; transform: scale(0.62) rotate(0deg); }
+  45% { opacity: 0.9; transform: scale(1.04) rotate(18deg); }
+  70% { opacity: 0.35; transform: scale(0.78) rotate(26deg); }
+}
+
+@keyframes pm-twinkle-crisp {
+  0%, 100% { opacity: 0.15; transform: scale(0.55) rotate(-10deg); }
+  38% { opacity: 1; transform: scale(1.14) rotate(16deg); }
+  68% { opacity: 0.45; transform: scale(0.84) rotate(28deg); }
+}
+
+@keyframes pm-glint-pop {
+  0% { opacity: 0; transform: scale(0.28) rotate(-24deg); }
+  32% { opacity: 1; transform: scale(1.18) rotate(10deg); }
+  100% { opacity: 0; transform: scale(0.55) rotate(38deg); }
+}
+
+@keyframes pm-lens-flash {
+  0% { opacity: 0; transform: scale(0.25) rotate(-14deg); }
+  25% { opacity: 1; transform: scale(1.22) rotate(4deg); }
+  55% { opacity: 0.85; transform: scale(0.96) rotate(8deg); }
+  100% { opacity: 0; transform: scale(0.45) rotate(20deg); }
+}
+
+@keyframes pm-tear-slip {
+  0% { opacity: 0; transform: translate(0, -2px) scale(0.72); }
+  25% { opacity: 0.95; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(0, 7.5px) scale(0.86); }
+}
+
+@keyframes pm-tear-cascade {
+  0% { opacity: 0; transform: translate(0, -3px) scale(0.75); }
+  20% { opacity: 0.95; transform: translate(0, 0) scale(1); }
+  80% { opacity: 0.8; transform: translate(0, 8px) scale(0.9); }
+  100% { opacity: 0; transform: translate(0, 11px) scale(0.7); }
+}
+
+@keyframes pm-steam-rise {
+  0% { opacity: 0; transform: translate(0, 4.5px) scaleY(0.82); }
+  28% { opacity: 0.72; transform: translate(-1px, 0) scaleY(1); }
+  72% { opacity: 0.48; transform: translate(1.2px, -4.5px) scaleY(1.04); }
+  100% { opacity: 0; transform: translate(0.5px, -8px) scaleY(0.9); }
+}
+
+@keyframes pm-steam-droop {
+  0% { opacity: 0; transform: translate(0, -1px) rotate(-6deg); }
+  35% { opacity: 0.68; transform: translate(2px, 2px) rotate(4deg); }
+  100% { opacity: 0; transform: translate(4px, 6px) rotate(12deg); }
+}
+
+@keyframes pm-halo-breathe {
+  0% { opacity: 0; transform: translate(0, 1.5px) scale(0.84); }
+  40% { opacity: 0.88; transform: translate(0, -1px) scale(1.05); }
+  100% { opacity: 0; transform: translate(0, -3px) scale(1.12); }
+}
+
+@keyframes pm-halo-zen {
+  0%, 100% { opacity: 0.28; transform: translate(0, 1px) scale(0.92); }
+  50% { opacity: 0.95; transform: translate(0, -2px) scale(1.08); }
+}
+
+@keyframes pm-puff-soft {
+  0%, 58% { opacity: 0; transform: translate(-2px, 0.5px) scale(0.68); }
+  74% { opacity: 0.82; transform: translate(1px, -0.5px) scale(1); }
+  100% { opacity: 0; transform: translate(4.5px, -2px) scale(1.12); }
+}
+
+@keyframes pm-puff-snappy {
+  0% { opacity: 0; transform: translate(-2.5px, 0.5px) scale(0.62); }
+  30% { opacity: 0.95; transform: translate(1px, -0.5px) scale(1.06); }
+  100% { opacity: 0; transform: translate(5.5px, -2.5px) scale(1.15); }
+}
+
+@keyframes pm-anger-throb {
+  0%, 100% { opacity: 0.82; transform: scale(0.86) rotate(-4deg); }
+  42% { opacity: 1; transform: scale(1.14) rotate(5deg); }
+  72% { opacity: 0.9; transform: scale(0.96) rotate(-2deg); }
+}
+
+@keyframes pm-leaf-sway {
+  0%, 100% { opacity: 0.78; transform: translate(0, 0) rotate(-10deg); }
+  50% { opacity: 0.98; transform: translate(1.8px, -2px) rotate(12deg); }
+}
+
+@keyframes pm-leaf-dance {
+  0%, 100% { opacity: 0.85; transform: translate(-1.5px, 1.5px) rotate(-18deg) scale(0.95); }
+  50% { opacity: 1; transform: translate(2.5px, -3.5px) rotate(20deg) scale(1.08); }
+}
+
+@keyframes pm-leaf-tumble {
+  0% { opacity: 0; transform: translate(-1px, -5px) rotate(-16deg); }
+  25% { opacity: 0.88; transform: translate(1.5px, 0) rotate(10deg); }
+  75% { opacity: 0.72; transform: translate(-1.5px, 6px) rotate(-12deg); }
+  100% { opacity: 0; transform: translate(1px, 11px) rotate(18deg); }
+}
+
+@keyframes pm-happy-tear {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.55); }
+  26% { opacity: 1; transform: translate(calc(var(--tx, 3px) * 0.55), -2px) scale(1.04); }
+  100% { opacity: 0; transform: translate(var(--tx, 4px), 4.5px) scale(0.72); }
+}
+
+@keyframes pm-bubble-float {
+  0% { opacity: 0; transform: translate(0, 5px) scale(0.52); }
+  24% { opacity: 0.9; transform: translate(-1.2px, 1px) scale(0.94); }
+  76% { opacity: 0.86; transform: translate(1.2px, -4.5px) scale(1.06); }
+  90% { opacity: 0.95; transform: translate(0.6px, -6.5px) scale(1.18); }
+  100% { opacity: 0; transform: translate(0.6px, -7.5px) scale(1.3); }
+}
+
+@keyframes pm-shock-pop {
+  0% { opacity: 0; transform: scale(0.9); }
+  28% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+
+@keyframes pm-shock-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  45% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes pm-ember-rise {
+  0% { opacity: 0; transform: translate(0, 5px) scale(0.62); }
+  28% { opacity: 0.95; transform: translate(-1px, 0) scale(1.04); }
+  75% { opacity: 0.72; transform: translate(1.2px, -5px) scale(0.86); }
+  100% { opacity: 0; transform: translate(0.4px, -9px) scale(0.48); }
+}
+
+@keyframes pm-ember-burst {
+  0% { opacity: 0; transform: translate(0, 2px) scale(0.55); }
+  28% { opacity: 1; transform: translate(var(--tx, 2px), -3px) scale(1.16); }
+  100% { opacity: 0; transform: translate(calc(var(--tx, 2px) * 1.5), -9px) scale(0.42); }
+}
+
+@keyframes pm-smoke-billow {
+  0% { opacity: 0; transform: translate(0, 4px) scale(0.68); }
+  32% { opacity: 0.78; transform: translate(1px, -1px) scale(1); }
+  100% { opacity: 0; transform: translate(2.5px, -8px) scale(1.24); }
+}
+
+@keyframes pm-arc-sweep {
+  0% { opacity: 0; stroke-dashoffset: 32; }
+  24% { opacity: 0.88; }
+  78% { opacity: 0.55; }
+  100% { opacity: 0; stroke-dashoffset: -74; }
+}
+
+@keyframes pm-dizzy-orbit {
+  0%, 100% { opacity: 0.7; transform: translate(-2.5px, 0) scale(0.86) rotate(0deg); }
+  25% { opacity: 0.95; transform: translate(0, -2px) scale(1.04) rotate(90deg); }
+  50% { opacity: 0.7; transform: translate(2.5px, 0) scale(0.86) rotate(180deg); }
+  75% { opacity: 0.95; transform: translate(0, 2px) scale(1.04) rotate(270deg); }
+}
+
+@keyframes pm-petal-drift {
+  0% { opacity: 0; transform: translate(-1px, -3px) rotate(-14deg) scale(0.76); }
+  28% { opacity: 0.88; transform: translate(1px, 0.5px) rotate(6deg) scale(1); }
+  74% { opacity: 0.7; transform: translate(-1px, 4.5px) rotate(-8deg) scale(0.92); }
+  100% { opacity: 0; transform: translate(1.2px, 8px) rotate(14deg) scale(0.68); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pm,
+  .pm * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.device[data-motion="off"] .pm,
+.device[data-motion="off"] .pm * {
+  animation: none !important;
+  transition: none !important;
+}

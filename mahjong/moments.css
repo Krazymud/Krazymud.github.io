@@ -4,26 +4,51 @@
   left:50%;top:50%; width:max-content; gap:12px; padding:6px 28px;
   border:0;box-shadow:none; border-radius:0; isolation:isolate;
   background:linear-gradient(90deg,transparent,#071e2ae8 23%,#142329f2 65%,transparent);
+  --glint:#ffd676; --stamp:#942d11;
   color:#fff2c3; animation:show-call 1.13s ease-out both;
 }
 .app .cue.claimed::before,.app .cue.claimed::after {
   content:''; display:block; position:absolute; left:-8%; width:116%; right:auto; height:2px; top:13%;
   background:linear-gradient(to right,transparent,#ffb942 35%,#fff9b1 60%,transparent);
   transform:rotate(-3deg); box-shadow:none; z-index:-1;
+  animation:call-flare .32s var(--impact) ease-out;
 }
 .app .cue.claimed::after {top:89%; transform:rotate(-1deg)}
 .cue.claimed .cue-from {font-weight:600;text-shadow:0 2px 3px #000}
 .app .cue.claimed strong {
   display:block; width:var(--size); aspect-ratio:1;
   font-size:0; background:url('./art/brush-calls.webp') left center/300% 100% no-repeat;
-  filter:drop-shadow(0 2px 6px #faac3166); animation:brush-hit .4s ease-out both;
+  filter:drop-shadow(0 2px 5px color-mix(in srgb,var(--glint) 48%,transparent));
+  animation:ink-press var(--impact) cubic-bezier(.3,.8,.65,1) both, ink-settle .23s var(--impact) ease-out forwards;
 }
 .app .cue.claimed strong:not([data-call=碰]) { background-position:center }
 .app .claim-type {
-  color:#ffffc8; margin-left:-13px; font:700 18px var(--brush); padding:0 .17em;
-  transform:rotate(6deg); background:#b93218; border:1px solid #fae095; border-radius:5px;
+  color:#ffffc8; margin-right:-10px; font:700 clamp(15px,3cqh,21px) var(--brush); padding:0 .17em;
+  transform:rotate(6deg); background:var(--stamp); border:1px solid var(--glint); border-radius:5px;
+  animation:stamp-set .19s calc(var(--impact) - 135ms) ease-out both;
 }
 .app .cue.claimed .piece {width:calc(var(--size)*.41); transform:rotate(7deg)}
+.app .cue[data-kind=碰] {--glint:#91ffdf}
+.app .cue[data-kind=补杠] {--glint:#baf9d9;--stamp:#086250}
+.app .cue[data-kind=暗杠] {--glint:#ffab66;--stamp:#6d2435}
+@keyframes ink-press {
+  from {transform:scale(1.53) rotate(7deg);opacity:.2}
+  to {transform:scale(.92) rotate(-5deg);opacity:1}
+}
+@keyframes ink-settle {
+  from {transform:scale(.92) rotate(-5deg);filter:brightness(1.65) drop-shadow(0 1px 7px var(--glint))}
+  42% {transform:scale(1.06) rotate(-2deg)}
+  to {transform:none}
+}
+@keyframes stamp-set {
+  from {opacity:.75;transform:scale(1.35) rotate(-10deg)}
+  to {opacity:1;transform:rotate(6deg)}
+}
+@keyframes call-flare {
+  0% {scale:.7 1;box-shadow:0 0 12px 2px var(--glint)}
+  24% {scale:1.13 1.25}
+  100% {scale:1 1;box-shadow:none}
+}
 @keyframes brush-hit {0% {transform:scale(2) rotate(8deg);opacity:.2} 60% {transform:scale(.93) rotate(-6deg)}}
 @keyframes show-call {
   0% {opacity:0;transform:translate(-61%,-50%)} 18%,73% {opacity:1;transform:translate(-50%,-50%)}
@@ -36,45 +61,85 @@
 [data-figure=phoenix] {--aura:#ffca65;--light:#c84007}
 [data-figure=crane] {--aura:#ffd5df;--light:#91425d}
 .app .victory-moment,.app .gallery button.victory-moment {
-  position:absolute; inset:0; margin:0; width:100%; height:100%; padding:0; z-index:8;
-  display:grid; justify-items:center; align-items:center; overflow:hidden; isolation:isolate;
-  border:0; border-radius:inherit; color:#ffeaba; background:linear-gradient(180deg,#05121f7d,#030d18e3 50%,#070e189c);
-  cursor:pointer; animation:moment-fade var(--duration) ease both;transform:none;
+  position:absolute; inset:0; z-index:8; width:100%; height:100%; padding:0; margin:0;
+  display:grid; place-items:center; isolation:isolate; overflow:hidden; container-type:size;
+  border:0; border-radius:inherit; color:#ffeaba; transform:none; cursor:pointer;
+  background:radial-gradient(ellipse at 30% 45%,color-mix(in srgb,var(--light) 32%,#061124d9),#030816ed 86%);
+  animation:moment-fade var(--duration) ease both;
 }
 .app:has(.victory-moment) .table {isolation:isolate}
-.victory-moment canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
 .silk {
-  position:relative;display:grid;align-items:center; width:min(100%,165cqh); aspect-ratio:3.06;
-  container-type:inline-size; animation:unfurl calc(var(--duration)*.28) cubic-bezier(.25,.7,.18,1) both;
-  border-block:1px solid #f6d7978c;
-  box-shadow:0 0 45px color-mix(in srgb,var(--light) 65%,transparent);
+  position:relative; width:min(100cqw,211cqh); aspect-ratio:1200/550; overflow:hidden;
+  display:block; container-type:inline-size; background:#07101b;
+  animation:unfurl calc(var(--duration)*.19) cubic-bezier(.17,.74,.18,1) both;
+  border-block:1px solid #ffeab8af;
+  box-shadow:0 0 58px color-mix(in srgb,var(--light) 65%,transparent);
 }
-.ink-wave {
-  position:absolute;inset:0; background:var(--night) url('./art/victory-silk.webp') center var(--figure-y)/100% 304% no-repeat;
+.silk canvas,.ink-wave,.silk::after {position:absolute; inset:0; width:100%;height:100%;pointer-events:none}
+.ink-wave {background:var(--night) url('./art/victory-silk.webp') center var(--figure-y)/100% 303% no-repeat}
+.victory-moment:not([data-paint=still]) .ink-wave,.victory-moment[data-paint=still] canvas {display:none}
+.victory-moment[data-paint=still] .silk {aspect-ratio:3.06}
+.silk::after {
+  content:'';box-shadow:inset 0 0 4.8cqw #02061199;
+  background:linear-gradient(90deg,transparent 46%,#05091c25 63%,#08061535);
 }
-.ink-wave::after {
-  content:''; position:absolute;inset:0;
-  background:linear-gradient(115deg,transparent 38%,#fff1c14f 52%,transparent 60%);
-  background-size:270% 100%;mix-blend-mode:screen;animation:gloss calc(var(--duration)*.69) ease-out both;
+.gold-border {
+  position:absolute;inset:1.2cqw;z-index:1;opacity:.85;
+  border-block:1px solid;border-image:linear-gradient(90deg,#ffcd70,transparent 34%,#fddd8f,transparent 91%,#ffdd91) 1;
 }
-.gold-border,.gold-border::after {position:absolute;top:1.7%;left:1%;width:98%;height:1px;background:linear-gradient(90deg,transparent,#ffd17e 20%,#fff1a1 60%,#fdb339,transparent)}
-.gold-border::after {content:'';top:31.1cqw}
-.silk-legend {position:absolute;left:44%;width:54%;text-align:center;line-height:1.1;filter:drop-shadow(0 4px 8px var(--light))}
-.silk-legend small {color:#fff6db;font-size:2.2cqw;letter-spacing:.14em;text-shadow:0 2px 3px #000}
+.gold-border::before,.gold-border::after {
+  position:absolute;content:'';width:2.5cqw;height:2.5cqw;top:.5cqw;left:.55cqw;
+  border-left:.19cqw solid #ffdd91;border-top:.19cqw solid #ffdd91
+}
+.gold-border::after{inset:auto .55cqw .5cqw auto;transform:rotate(180deg)}
+.silk-legend {
+  position:absolute;left:49%;width:49%;top:50%;transform:translateY(-50%);z-index:2;
+  display:block;text-align:center;line-height:1.12;color:#fff4d3;
+}
+[data-paint=live][data-lotus=true] .silk-legend {top:47%}
+.silk-legend small {display:flex;justify-content:center;align-items:center;gap:1.2cqw;font:600 2.25cqw/1.35 var(--serif);
+  letter-spacing:.1em;text-shadow:0 2px 5px #000;animation:point-rise .24s calc(var(--stamp-at)*.5) backwards}
+.silk-legend small span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%}
+.silk-legend b {
+  padding:.02em .3em;transform:rotate(-4deg);border:1px solid #ffdaa0;
+  border-radius:.35cqw;color:#fff5cd;background:#a52814;letter-spacing:.08em;font-family:var(--brush)
+}
 .silk-legend strong {
-  display:block; margin:.1em 0 .14em; font:900 9.6cqw/1.16 var(--brush);letter-spacing:.06em;
-  color:#ffe6a8; background:linear-gradient(#ffe3a1 4%,#fffce6 28%,#ffd585 62%,#f4a746 83%,#ffebb5);
-  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 2px #823513);animation:brush-hit .51s .11s cubic-bezier(.2,.85,.2,1) backwards;
+  display:flex;justify-content:center;white-space:nowrap;gap:.025em;
+  margin:.12em auto .14em;font:900 9.9cqw/1.19 var(--brush);letter-spacing:0;
+  filter:drop-shadow(0 .22cqw #783c0d) drop-shadow(0 0 .96cqw var(--light))
 }
-.tally {display:flex;align-items:center;justify-content:center;gap:.6em;font:700 3.7cqw/1 var(--serif);color:#fff3ce;animation:tally .42s .25s ease-out backwards}
-.tally i {width:20%; height:1px;background:linear-gradient(90deg,transparent,var(--aura))}
+.silk-legend strong span {
+  display:block;color:#ffe6a8;padding:0 .05em;
+  background:linear-gradient(166deg,#ffdf93 7%,#ffffdb 26%,#ffdaa2 49%,#e5a441 67%,#ffefb7 90%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  animation:character-in calc(var(--duration)*.105) cubic-bezier(.2,.84,.35,1.1) backwards;
+  animation-delay:calc(var(--stamp-at) + var(--i)*var(--duration)*.027);
+}
+.tally {display:flex;align-items:center;justify-content:center;gap:1.45cqw;
+  font:700 4.25cqw/1.25 var(--serif);color:#fff5cf;text-shadow:0 0 1.5cqw var(--light);
+  animation:point-rise calc(var(--duration)*.13) calc(var(--stamp-at) + var(--duration)*.14) backwards}
+.tally i {position:relative;width:9cqw;height:1px;background:linear-gradient(90deg,transparent,var(--aura))}
+.tally i::after {content:'';position:absolute;right:0;top:0;width:.55cqw;height:.55cqw;transform:translateY(-50%) rotate(45deg);background:var(--aura)}
 .tally i:last-child {transform:rotate(180deg)}
-.skip-moment {position:absolute;bottom:5%;right:5%;color:#eee1c4;font-weight:400;font-size:clamp(12px,1.8cqw,15px)}
-@keyframes tally {from {opacity:0;transform:translateY(40%)}}
-@keyframes moment-fade {0%,100%{opacity:0} 10%,83%{opacity:1}}
-@keyframes unfurl {from {clip-path:polygon(0 40%,0 40%,0 60%,0 60%)} to {clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}}
-@keyframes gloss {from{background-position:100% 0}to{background-position:0 0}}
+.skip-moment {position:absolute;bottom:3.5%;right:3%;z-index:2;color:#fff6da;font-weight:400;
+  font-size:clamp(11px,1.35cqw,15px);padding:3px 9px;background:#04081299;border-radius:1em}
+@keyframes point-rise {from {opacity:0;transform:translateY(40%)}}
+@keyframes character-in {
+  from {opacity:0;transform:translateY(-35%) scale(1.43) rotate(6deg);filter:brightness(2.5)}
+  75% {opacity:1;transform:scale(.96) rotate(-2deg)}
+}
+@keyframes moment-fade {0%,100%{opacity:0} 7%,91%{opacity:1}}
+@keyframes unfurl {from {clip-path:inset(48% 0 48%)} to {clip-path:inset(0)}}
+@container (max-aspect-ratio: 1/1) {
+  .victory-moment .silk {aspect-ratio:1; background:#090d1e}
+  .victory-moment .silk canvas {height:100%;width:100%}
+  .victory-moment .silk-legend,.victory-moment[data-paint=live][data-lotus=true] .silk-legend {width:96%;left:2%;top:73%}
+  .victory-moment .silk-legend small {font-size:3.6cqw}
+  .victory-moment .silk-legend strong {font-size:13cqw}
+  .victory-moment .tally {font-size:6cqw}
+  .victory-moment[data-paint=still] .ink-wave {height:55%;background-position:left var(--figure-y);background-size:167% 303%}
+}
 .result-layer:has(.victory-moment) .result { visibility:hidden }
 .app .result-layer {
   background:radial-gradient(ellipse,color-mix(in srgb,var(--light) 18%,#040f18aa),#010b15bb);

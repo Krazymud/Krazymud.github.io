@@ -31,15 +31,17 @@ async function paint(index:number,side:number) {
 }
 
 export async function prepareFaces(detail:Detail) {
-  const h=detail==='ultra'?320:192, w=h*3/4
+  const h=detail==='ultra'?320:detail==='balanced'?144:192, w=h*3/4
   const plate=canvas(columns*w,rows*h,true)
   const ink=canvas(w,h,true)
-  const slopes=canvas(columns*w,rows*h)
+  const slopes=detail==='balanced'?null:canvas(columns*w,rows*h)
   const pics=await Promise.all(Array.from({length:37},(_,id)=>paint(id,h)))
   plate.fillStyle='#fff'
   plate.fillRect(0,0,plate.canvas.width,plate.canvas.height)
-  slopes.fillStyle='#8080ff'
-  slopes.fillRect(0,0,slopes.canvas.width,slopes.canvas.height)
+  if(slopes){
+    slopes.fillStyle='#8080ff'
+    slopes.fillRect(0,0,slopes.canvas.width,slopes.canvas.height)
+  }
   let slice=performance.now()
   for (const [i,pic] of pics.entries()){
     // Atlas generation can span many frames on a phone. Keep the waiting
@@ -52,22 +54,24 @@ export async function prepareFaces(detail:Detail) {
     ink.clearRect(0,0,w,h)
     const m=i<34?.068:.055
     ink.drawImage(pic,w*m,h*m,w*(1-2*m),h*(1-2*m))
-    const mask=ink.getImageData(0,0,w,h).data
-    const normals=ink.createImageData(w,h)
-    const edges=normals.data
-    const step=detail==='ultra'?2:1
-    const dy=w*4*step,dx=4*step
-    for(let k=3;k<mask.length;k+=4){
-      const a=(mask[k+dx]??0)-(mask[k-dx]??0)
-      const b=(mask[k-dy]??0)-(mask[k+dy]??0)
-      const z=i<34?185:-300
-      const f=127/Math.hypot(a,b,z)
-      edges[k-3]=128+(z<0?-a:a)*f
-      edges[k-2]=128+(z<0?-b:b)*f
-      edges[k-1]=128+Math.abs(z)*f
-      edges[k]=255
+    if(slopes){
+      const mask=ink.getImageData(0,0,w,h).data
+      const normals=ink.createImageData(w,h)
+      const edges=normals.data
+      const step=detail==='ultra'?2:1
+      const dy=w*4*step,dx=4*step
+      for(let k=3;k<mask.length;k+=4){
+        const a=(mask[k+dx]??0)-(mask[k-dx]??0)
+        const b=(mask[k-dy]??0)-(mask[k+dy]??0)
+        const z=i<34?185:-300
+        const f=127/Math.hypot(a,b,z)
+        edges[k-3]=128+(z<0?-a:a)*f
+        edges[k-2]=128+(z<0?-b:b)*f
+        edges[k-1]=128+Math.abs(z)*f
+        edges[k]=255
+      }
+      slopes.putImageData(normals,x,y)
     }
-    slopes.putImageData(normals,x,y)
     if(i>=34){
       const base=plate.createLinearGradient(x,y,x+w,y+h)
       const paints=[['#418f75','#0c5442'],['#c94e35','#711d22'],['#547cb5','#203359']][i-34]
@@ -84,7 +88,7 @@ export async function prepareFaces(detail:Detail) {
     plate.drawImage(ink.canvas,x,y)
     plate.restore()
   }
-  return {ink:plate.canvas,normals:slopes.canvas}
+  return {ink:plate.canvas,normals:slopes?.canvas}
 }
 export type FaceAtlas=Awaited<ReturnType<typeof prepareFaces>>
 export function texture(source:HTMLCanvasElement,normal=false) {

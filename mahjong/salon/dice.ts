@@ -21,9 +21,9 @@ function spots(n:number){
     return {x:((a%3)-1)*.242,y:(Math.floor(a/3)-1)*.242,r:n===1?.136:.086}
   })
 }
-function diceMesh(){
+function diceMesh(segments:number){
   const img=canvas(192*6,192)
-  const box=new BoxGeometry(1,1,1,44,44,44)
+  const box=new BoxGeometry(1,1,1,segments,segments,segments)
   const pos=box.attributes.position,uv=box.attributes.uv
   const p=new Vector3(),v=new Vector3(),dir=new Vector3()
   for(const [i,n] of dieFaces.entries()){
@@ -87,9 +87,9 @@ export class ThrowTrack {
   }
 }
 
-export function diePair(){
+export function diePair(segments=44){
   const group=new Group()
-  const one=diceMesh(), pair=[one,one.clone()]
+  const one=diceMesh(segments), pair=[one,one.clone()]
   for(const die of pair){die.castShadow=die.receiveShadow=true;group.add(die)}
   let track:ThrowTrack
   return {

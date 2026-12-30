@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { actionScore, type ActionScore } from './actionScore'
 import type { RoomView } from './protocol'
 import { nextCue, type Cue } from './events'
 import type { TableSound } from './tableSound'
 
-export type Flash = Cue & { id: string }
+export type Flash = Cue & { id: string; score: ActionScore; time: number }
 
 export function useCues(room: RoomView, sound: TableSound, motion:boolean,mechanical=false,physical=false) {
   const [flash, setFlash] = useState<Flash | null>(null)
@@ -49,25 +50,46 @@ export function useCues(room: RoomView, sound: TableSound, motion:boolean,mechan
     }
   }, [sound])
 
+  // React commits the canvas and the board in separate layout effects.
+  // Whichever presents this update first establishes one clock for both.
+  const present = useMemo(() => {
+    let frame: Flash | null | undefined
+    return () => {
+      if (frame !== undefined) return frame
+      const before = last.current
+      const t = room.table
+      if (!t || !before?.table || document.hidden || room.paused || before.code !== room.code ||
+          before.you !== room.you) return frame = null
+      const cue = nextCue(before.table,t)
+      if (!cue) return frame = null
+      const animated = motion && !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        t.history.length - before.table.history.length <= 2
+      return frame = {
+        ...cue, id: [t.handId,t.history.length,t.remaining].join('-'),
+        score: actionScore(cue,physical,animated), time: performance.now(),
+      }
+    }
+  }, [room,physical,motion])
+
   useLayoutEffect(() => {
     const before = last.current
+    const cue = present()
     last.current = room
-    if (document.hidden || !before?.table || !room.table || before.code !== room.code) return
-    const cue = nextCue(before.table, room.table)
-    if (before.table.handId !== room.table.handId || before.table.dealer !== room.table.dealer) {
+    const t = room.table!
+    if (before?.table && (before.code !== room.code || before.you !== room.you ||
+        before.table.handId !== t.handId || before.table.dealer !== t.dealer ||
+        before.table.history.length > t.history.length || room.paused && !before.paused)) {
       clearTimeout(timer.current)
       setFlash(null)
       sound.stopCues()
       return
     }
-    if (!cue) return
-    sound.play(cue,room.you,motion && !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      room.table.result?.win?.points??0,room.table.choices.some(m=>m.kind==='胡'),physical)
-    const id = [room.table.handId, room.table.history.length, room.table.remaining].join('-')
+    if (!cue || before === room) return
+    sound.play(cue,room.you,t.result?.win?.points??0,t.choices.some(m=>m.kind==='胡'),physical)
     clearTimeout(timer.current)
-    setFlash({ ...cue, id })
-    timer.current = setTimeout(() => setFlash(null), cue.action?.kind === '胡' ? 2550 : cue.action?.kind === '打' ? 820 : 1150)
-  }, [room, sound, motion,physical])
+    setFlash(cue)
+    timer.current = setTimeout(() => setFlash(null), cue.score.banner)
+  }, [room,sound,physical,present])
 
-  return flash
+  return {flash,present}
 }

@@ -1,7 +1,9 @@
-import { StrictMode, useEffect, useRef, useState } from 'react'
+import { lazy, StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { roomLink } from '../shared/mahjong-links'
 import { Avatar, Hero, Icon, Scenery } from './Art'
+import { CastEnabled, useCastEnabled } from './cast'
+import { Innkeeper } from './Innkeeper'
 import { Piece, TileLibrary } from './Tiles'
 import { additions, extra, patterns, values, type Pattern } from './patterns'
 import { modes, titles, tileName, type Mode } from './rules'
@@ -13,19 +15,17 @@ import { groups, switches, useTableOptions } from './useTableOptions'
 import { themes, type Scene } from './soundtrack'
 import { sourceOf } from './events'
 import { Board } from './Board'
-import { DealerDraw, DealerReceipt } from './DealerDraw'
+import { DealerScene, DealerReceipt } from './DealerDraw'
 import { lastHand, roundName } from './game'
-import { Victory,spiritFor } from './Ceremony'
+import { VictoryPreview } from './Ceremony'
+import type { TableSound } from './tableSound'
 import type { Appearance } from './Appearance'
 import { Gallery, PortraitPicker, scenes, useAppearance } from './Appearance'
 import { PortraitShelf } from './PortraitShelf'
 import { useArchive } from './archive'
-import { RecordBook, Review } from './Review'
 import { Social } from './Social'
 import { RoomDetails, Spectator } from './RoomExtras'
 import { useVoice, VoicePanel } from './VoicePanel'
-import { TableReport } from './Reports'
-import { tables } from './honors'
 import type { Replay } from './replay'
 import type { RoomView } from './protocol'
 import bamboo from './bamboo.svg'
@@ -34,17 +34,16 @@ import './landscape.css'
 import './wideTable.css'
 import './play.css'
 import './studio.css'
-import './review.css'
 import './social.css'
 import './room.css'
 import './ceremony.css'
-import './reports.css'
 import './voice.css'
 import './portraits.css'
 import './teahouse.css'
 import './playing-field.css'
 import './moments.css'
-import { useStudio, detailFor, type Studio } from './salon/preferences'
+import './innkeeper.css'
+import { useStudio, detailFor, is3D, type Studio } from './salon/preferences'
 import { NaturalScale } from './salon/StudioControls'
 import { leadTime } from './salon/useIntro'
 import './salon/studio.css'
@@ -59,8 +58,14 @@ const descriptions = {
 const faces = { classic: 18, big: 32, red: 31 }
 const practiceOnly=import.meta.env.VITE_MAHJONG_PRACTICE==='1'
 
-function Lobby({ client, display, avatar, pick, preview, finish }: {
-  preview:()=>void; finish:Appearance['style']['finish']
+// All three screens share one lazy boundary, so switching from a report
+// to its replay never suspends a second time.
+const HistoryPanel=lazy(()=>import('./Review').then(m=>({default:m.HistoryPanel}))
+  .catch(()=>({default:()=><p role="status">战绩页面加载失败。本局结束后可刷新重试。</p>})))
+
+function Lobby({ client, display, avatar, pick, sound, finish, keeper, paused, onMissing }: {
+  keeper:boolean;paused:boolean;onMissing:()=>void
+  sound:TableSound; finish:Appearance['style']['finish']
   client: Client; display: ReturnType<typeof useDisplay>; avatar?: number; pick: () => void
 }) {
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room')?.match(/^\d{6}$/)?.[0] ?? '')
@@ -69,7 +74,7 @@ function Lobby({ client, display, avatar, pick, preview, finish }: {
   const [name, setName] = useState('')
   const [showcase,present]=useState(false)
   return <main className="lobby">
-    <Hero/>
+    {keeper ? <Innkeeper paused={paused || showcase} onMissing={onMissing}><Hero/></Innkeeper> : <Hero/>}
     <form className="panel" onSubmit={e => {
       e.preventDefault()
       if (client.busy) return
@@ -114,13 +119,12 @@ function Lobby({ client, display, avatar, pick, preview, finish }: {
       <button type="submit" className="primary full" disabled={client.busy || (join && code.length !== 6)}>
         {practiceOnly?'开始练习':client.busy ? '连接中…' : join ? '加入房间' : '创建房间'}<Icon name="arrow"/>
       </button>
-      {practiceOnly ? <button type="button" className="text-btn solo" onClick={()=>{present(true);preview()}}><Icon name="play"/>演出试播</button>
+      {practiceOnly ? <button type="button" className="text-btn solo" onClick={()=>{present(true);sound.play({effect:4})}}><Icon name="play"/>演出试播</button>
         : !join && <button type="button" className="text-btn solo" disabled={client.busy} onClick={() => { void display.enter(); client.solo(mode) }}>
         <Icon name="play"/>单人练习
       </button>}
     </form>
-    {practiceOnly && showcase && <Victory spirit={spiritFor('九莲宝灯',finish)}
-      name="九莲宝灯" points={72} basePoints={24} winner="掌柜" method="自摸" preview leave={()=>present(false)}/>}
+    {practiceOnly && showcase && <VictoryPreview finish={finish} sound={sound} leave={()=>present(false)}/>}
   </main>
 }
 
@@ -215,7 +219,7 @@ function Settings({prefs,scene,studio}:{prefs:ReturnType<typeof useTableOptions>
     </div>
     <div className="play-group">
     <div className="mix-title"><strong>牌桌与操作</strong><small>好友通话可单独静音</small></div>
-    {(studio.status==='hd'||studio.status==='ultra') && <NaturalScale studio={studio}/>}
+    {is3D(studio.status) && <NaturalScale studio={studio}/>}
     {(Object.keys(switches) as (keyof typeof switches)[]).map(key =>
       <button type="button" role="switch" className="setting" key={key} aria-label={switches[key][0]}
         aria-checked={options[key]} onClick={() => toggle(key)}>
@@ -252,7 +256,7 @@ function Guide() {
     </table>
     <h3>装扮与声音</h3>
     <p>大厅点头像可选 71 款形象。等待室可更换名片。点「装扮」更换场景、牌背、牌面或试播和牌演出。装扮只影响本机，头像会同步给同桌好友。</p>
-    <p>高清与极致画质使用 3D 牌桌。手牌默认放大，便于点按。在「装扮」或「对局设置」打开「等比手牌」，四家的牌就会用同一尺寸。首次沉浸开局可以随时跳过。</p>
+    <p>「自动」按设备选择画质。手机上想保留立体牌桌又减少绘制开销，可选「均衡」。高清与极致保留更多细节，流畅使用平面牌桌。三维牌桌的手牌默认放大，在「装扮」或「对局设置」打开「等比手牌」可让四家牌张一样大。开场可随时跳过。</p>
     <p>对局设置可分别调整报牌、音效、配乐和溪水声。报牌和通话时背景声自动减弱。关闭对局动效可跳过演出。</p>
     <h3>手势与理牌</h3>
     <p>长按手牌放大，按住左右移动可以调整牌序。新摸的牌单独放在最右。可在对局设置开启上滑出牌，快速向桌面上滑松手即可打出，滑回原位可取消。</p>
@@ -282,6 +286,9 @@ function App() {
   const voice=useVoice(client.voice,canTalk,(room?.members.filter(m=>m.voice).length ?? 0)>=3)
   const prefs=useTableOptions(scene,voice.joined,setting?.air)
   const seated=!!room
+  const animateCast=useCastEnabled(prefs.options.motion && !!detailFor(studio.config.quality))
+  const [missingHost,hostFailed]=useState(false)
+  const keeper=animateCast && !missingHost && !room && !client.connecting
   useEffect(()=>{ prefs.sound.setAtTable(seated) },[prefs.sound,seated])
   useEffect(()=>{ if(!room) setModal(m=>m==='好友语音' || m==='本桌战报' || m==='房间与邀请'?null:m) },[room])
   const [review, inspect] = useState<{ record:Replay; pattern?:Pattern } | null>(null)
@@ -298,8 +305,8 @@ function App() {
     if(!waitingForDeal || document.hidden)return
     const detail=detailFor(studio.config.quality)
     if(!detail)return
-    void import('./salon/stage').then(({preflight})=>preflight(detail,scene)).catch(()=>{})
-  },[waitingForDeal,studio.config.quality,scene])
+    void import('./salon/stage').then(({preflight})=>preflight(detail,scene,venue)).catch(()=>{})
+  },[waitingForDeal,studio.config.quality,scene,venue])
   const current = table?.result && room ? shelf.records.find(r=>r.id===table.handId+'.'+room.you) : undefined
   const social = room?.code && table && prefs.options.social && room.members.some((m,i)=>i!==room.you && m.status==='online')
   function openRecord(record:Replay,pattern?:Pattern) {
@@ -340,7 +347,8 @@ function App() {
     if (!room && !enter && target instanceof HTMLInputElement && target.type==='text') return
     prefs.unlock()
   }
-  return <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}
+  return <CastEnabled.Provider value={animateCast}>
+  <div className="device" ref={display.frame} data-layout={display.phone ? display.layout : undefined}
     data-motion={prefs.options.motion ? 'auto' : 'off'} onPointerDownCapture={e=>enableSound(e.target)}
     onKeyDownCapture={e=>enableSound(e.target,e.key==='Enter')}
     onClickCapture={event=>{
@@ -355,7 +363,8 @@ function App() {
     <div className={'app' + (table ? ' playing' : room || client.connecting ? ' gathering' : ' home')} data-scene={scene} data-back={back}
       data-venue={venue} data-surface={appearance.style.surface}>
     <TileLibrary back={back}/>
-    <Scenery src={room || client.connecting ? setting?.image??scenes[scene].image : scenes[scene].home} motion={prefs.options.motion && !table}/>
+    <Scenery src={room || client.connecting ? setting?.image??scenes[scene].image
+      : keeper ? scenes[scene].image : scenes[scene].home} motion={prefs.options.motion && !table}/>
     <header className="top">
       {room ? <div className="room-heading">
         <button className="text-btn" aria-label="离开牌桌" onClick={() => setModal('离开牌桌')}><Icon name="exit"/></button>
@@ -378,9 +387,10 @@ function App() {
         <button className="text-btn settings-btn" aria-label="对局设置" title="对局设置" onClick={() => setModal('对局设置')}><Icon name="settings"/></button>
       </nav>
     </header>
-    {room ? room.draw ? <DealerDraw room={room} client={client} motion={prefs.options.motion} sound={prefs.sound}
-      physical={!!detailFor(studio.config.quality)} vibrate={prefs.options.vibrate}/>
-      : room.watching ? <Spectator room={room} client={client}/> : table ? <Board present={client.present} room={room} studio={studio} style3d={appearance.style} busy={busy || client.retrying} act={client.act} options={prefs.options} sound={prefs.sound}
+    {room && <DealerScene room={room} client={client} motion={prefs.options.motion} sound={prefs.sound}
+      transition={venue!=='illustrated' && studio.config.pace!=='fast' && studio.config.camera}
+      physical={!!detailFor(studio.config.quality)} vibrate={prefs.options.vibrate}/>}
+    {room ? room.draw ? null : room.watching ? <Spectator room={room} client={client}/> : table ? <Board present={client.present} room={room} studio={studio} style3d={appearance.style} busy={busy || client.retrying} act={client.act} options={prefs.options} sound={prefs.sound}
       finish={appearance.style.finish} review={current ? pattern => openRecord(current,pattern) : undefined}
       report={current ? ()=>setModal('本桌战报'):undefined}
       interact={social ? setTarget : undefined}
@@ -392,20 +402,20 @@ function App() {
         ? <main className="waiting"><section className="panel"><h2>正在返回牌桌…</h2>
           <button className="text-btn" onClick={client.reset}>返回大厅</button></section></main>
         : <Lobby client={client} display={display} avatar={avatar}
-          preview={()=>prefs.sound.play({effect:4},0,true,24)} finish={appearance.style.finish} pick={()=>setModal('选择头像')}/>}
-    {room?.code && table && <Social key={table.handId} room={room} target={target} setTarget={setTarget}
+          keeper={keeper} paused={!!modal} onMissing={()=>hostFailed(true)}
+          sound={prefs.sound} finish={appearance.style.finish} pick={()=>setModal('选择头像')}/>}
+    {room?.code && table && <Social key={table.handId} sound={prefs.sound} room={room} target={target} setTarget={setTarget}
       enabled={prefs.options.social} readAloud={prefs.options.voice} muted={voice.muted} send={client.react}/>}
     {modal && <Modal title={modal} close={close}>
       {modal === '好友语音' && room ? <VoicePanel room={room} voice={voice} send={client.react} enabled={prefs.options.social} close={close}/>
-      : modal === '本桌战报' && current ? <TableReport rows={tables(shelf.records).find(rows=>rows.includes(current))!} honors={shelf.honors} open={openRecord}/>
       : modal === '房间与邀请' && room ? <RoomDetails room={room} client={client}/>
-      : modal === '本机战绩' ? <RecordBook shelf={shelf} open={openRecord}/>
-      : modal === '牌局复盘' && review ? <Review key={review.record.id} record={review.record} initial={review.pattern}
-          back={!room ? ()=>setModal('本机战绩') : undefined}/>
+      : modal === '本机战绩' || modal === '本桌战报' || modal === '牌局复盘'
+        ? <HistoryPanel shelf={shelf} open={openRecord} current={modal==='本桌战报'?current:undefined}
+            review={modal==='牌局复盘'?review:null} back={!room?()=>setModal('本机战绩'):undefined}/>
       : modal === '编辑名片' && room ? <EditProfile room={room} client={client}
           done={avatar=>{appearance.update({avatar});close()}}/>
       : modal === '选择头像' ? <PortraitPicker appearance={appearance} close={close}/>
-      : modal === '牌桌装扮' ? <Gallery studio={studio} appearance={appearance} onPreview={()=>prefs.sound.play({effect:4},0,true,24)}/>
+      : modal === '牌桌装扮' ? <Gallery studio={studio} appearance={appearance} sound={prefs.sound}/>
       : modal === '对局设置' ? <>
         <div className="room-tools">
           {room?.code && <button className="secondary" onClick={()=>setModal('房间与邀请')}>房间与邀请</button>}
@@ -456,6 +466,7 @@ function App() {
     {(notice || client.retrying) && <div className="toast" role="status" onClick={() => setNotice('')}>{notice || '连接中断，正在重连…'}</div>}
     </div>
   </div>
+  </CastEnabled.Provider>
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>)

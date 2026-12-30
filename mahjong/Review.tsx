@@ -10,8 +10,22 @@ import { values, type Pattern } from './patterns'
 import { historyLimit, type useArchive } from './archive'
 import { tables } from './honors'
 import { MedalCase, TableReport, Trend } from './Reports'
+import './review.css'
+import './reports.css'
 
 type Shelf = ReturnType<typeof useArchive>
+
+export function HistoryPanel({shelf,open,current,review,back}:{
+  shelf:Shelf;open:(record:Replay,pattern?:Pattern)=>void;current?:Replay
+  review:{record:Replay;pattern?:Pattern}|null;back?:()=>void
+}){
+  if(review)return <Review key={review.record.id} record={review.record} initial={review.pattern} back={back}/>
+  if(current){
+    const rows=tables(shelf.records).find(group=>group.includes(current))
+    if(rows)return <TableReport rows={rows} honors={shelf.honors} open={open}/>
+  }
+  return <RecordBook shelf={shelf} open={open}/>
+}
 const signed = (n:number) => n>0 ? '+'+n : String(n)
 const position = (r:Replay,seat:number) => winds[wind(r,seat)]+'家'+(r.you===seat?'（你）':'')
 const round = roundName
