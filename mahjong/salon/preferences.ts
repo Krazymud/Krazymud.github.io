@@ -20,7 +20,7 @@ export interface Preferences {
   camera:boolean
   natural:boolean
 }
-export const defaults:Preferences={quality:'auto',pace:'auto',hand:'panda',camera:true,natural:false}
+export const defaults:Preferences={quality:'ultra',pace:'auto',hand:'panda',camera:true,natural:false}
 const storage='zhujian.mahjong.salon.v1'
 
 export function loadPreferences() {

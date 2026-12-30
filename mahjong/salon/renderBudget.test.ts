@@ -8,7 +8,17 @@ afterEach(()=>{
   vi.restoreAllMocks()
   sessionStorage.removeItem('zhujian.mahjong.salon.v1')
 })
-it('低内存保留平面牌桌，四核用轻量三维，触控设备不会被自动切到极致',()=>{
+it('新会话和没有有效画质记录的旧会话默认极致，保留其他设置',()=>{
+  const key='zhujian.mahjong.salon.v1'
+  sessionStorage.removeItem(key)
+  expect(loadPreferences()).toMatchObject({quality:'ultra',pace:'auto'})
+  sessionStorage.setItem(key,JSON.stringify({pace:'fast',camera:false}))
+  expect(loadPreferences()).toMatchObject({quality:'ultra',pace:'fast',camera:false})
+  sessionStorage.setItem(key,JSON.stringify({quality:'unknown'}))
+  expect(loadPreferences().quality).toBe('ultra')
+})
+
+it('手选自动时，低内存保留平面牌桌，四核用轻量三维，触控设备不会被自动切到极致',()=>{
   expect(autoDetail(2,8,true)).toBeNull()
   expect(autoDetail(4,8,true)).toBe('balanced')
   expect(autoDetail(undefined,4,true)).toBe('balanced')
